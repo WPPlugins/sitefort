@@ -1,0 +1,27 @@
+.login.sitefort-login-visible-captcha #login {
+	width: 360px;
+	max-width: calc(100% - 32px);
+}
+
+.sitefort-login-captcha {
+	clear: both;
+	display: flex;
+	justify-content: center;
+	width: 100%;
+	max-width: 100%;
+	margin: 12px 0 16px;
+}
+
+.sitefort-login-captcha .cf-turnstile,
+.sitefort-login-captcha .g-recaptcha,
+.sitefort-login-captcha iframe {
+	max-width: 100%;
+}
+
+.sitefort-captcha-error {
+	clear: both;
+	margin: 8px 0 12px;
+	color: #b32d2e;
+	font-size: 14px;
+	line-height: 1.5;
+}

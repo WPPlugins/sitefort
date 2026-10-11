@@ -1,0 +1,132 @@
+.admin-color-light #adminmenu #toplevel_page_sitefort .wp-menu-image {
+	background-image: var(--sitefort-admin-menu-dark-icon) !important;
+}
+#adminmenu .sitefort-upgrade-nav-link {
+	color: #818cf8 !important;
+	font-weight: 500;
+}
+#adminmenu .sitefort-upgrade-icon {
+	font-size: 14px !important;
+	width: 14px !important;
+	height: 14px !important;
+	margin-right: 5px;
+	position: relative;
+	top: 3px;
+	color: #818cf8 !important;
+}
+#adminmenu .sitefort-upgrade-ext {
+	font-size: 12px !important;
+	width: 12px !important;
+	height: 12px !important;
+	margin-left: 4px;
+	position: relative;
+	top: 2px;
+	opacity: 0.55;
+	color: #818cf8 !important;
+}
+#adminmenu a:hover .sitefort-upgrade-nav-link,
+#adminmenu a:hover .sitefort-upgrade-icon,
+#adminmenu a:hover .sitefort-upgrade-ext {
+	color: #a5b4fc !important;
+}
+#sitefort-setup-notice.sitefort-setup-notice {
+	display: flex;
+	align-items: center;
+	gap: 16px;
+	padding: 14px 20px;
+	background: #fff;
+	border-left: 4px solid #1e3a5f;
+	box-shadow: 0 1px 3px rgba(0, 0, 0, .08);
+	margin: 8px 20px 0 2px;
+	border-radius: 0 4px 4px 0;
+}
+#sitefort-setup-notice .sitefort-setup-notice-icon {
+	width: 20px;
+	height: 20px;
+	flex-shrink: 0;
+	color: #1e3a5f;
+}
+#sitefort-setup-notice .sitefort-setup-notice-body {
+	flex: 1;
+	min-width: 0;
+}
+#sitefort-setup-notice .sitefort-setup-notice-title {
+	font-weight: 600;
+	color: #111827;
+	font-size: 13px;
+}
+#sitefort-setup-notice .sitefort-setup-notice-copy {
+	color: #6b7280;
+	font-size: 13px;
+	margin-left: 8px;
+}
+#sitefort-setup-notice .sitefort-setup-notice-action {
+	flex-shrink: 0;
+	display: inline-flex;
+	align-items: center;
+	padding: 7px 16px;
+	background: #1e3a5f;
+	color: #fff;
+	font-size: 13px;
+	font-weight: 500;
+	border-radius: 4px;
+	text-decoration: none;
+	line-height: 1.4;
+}
+#sitefort-setup-notice .sitefort-setup-notice-action:hover,
+#sitefort-setup-notice .sitefort-setup-notice-action:focus {
+	background: #162d4a;
+	color: #fff;
+}
+#sitefort-setup-notice .sitefort-setup-notice-dismiss {
+	flex-shrink: 0;
+	background: none;
+	border: none;
+	cursor: pointer;
+	color: #9ca3af;
+	padding: 4px;
+	line-height: 1;
+	border-radius: 3px;
+}
+#sitefort-setup-notice .sitefort-setup-notice-dismiss:hover,
+#sitefort-setup-notice .sitefort-setup-notice-dismiss:focus {
+	color: #374151;
+}
+#sitefort-setup-notice .sitefort-setup-notice-dismiss-icon {
+	width: 16px;
+	height: 16px;
+	display: block;
+}
+.sitefort-plan-notice {
+	position: relative;
+	padding-right: 48px;
+}
+.sitefort-compatibility-notice .sitefort-compatibility-notice-content {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 16px;
+}
+.sitefort-compatibility-notice .sitefort-compatibility-notice-message {
+	flex: 1 1 auto;
+	margin: 0.75em 0;
+}
+.sitefort-compatibility-notice .sitefort-compatibility-notice-action {
+	flex: 0 0 auto;
+	margin: 0.75em 0 0.75em auto;
+}
+@media screen and (max-width: 782px) {
+	#sitefort-setup-notice.sitefort-setup-notice {
+		align-items: flex-start;
+		flex-wrap: wrap;
+		margin-right: 12px;
+	}
+	#sitefort-setup-notice .sitefort-setup-notice-copy {
+		display: block;
+		margin: 4px 0 0;
+	}
+	.sitefort-compatibility-notice .sitefort-compatibility-notice-content {
+		align-items: flex-start;
+		flex-wrap: wrap;
+	}
+}

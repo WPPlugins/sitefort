@@ -1,0 +1,110 @@
+{
+  "buildVersion": "1.8.6",
+  "style": "style.css",
+  "entries": {
+    "dashboard": "pages/dashboard.js",
+    "scanner": "pages/scanner.js",
+    "firewall": "pages/firewall.js",
+    "hardening": "pages/hardening.js",
+    "login-security": "pages/login-security.js",
+    "vulnerability": "pages/vulnerability.js",
+    "audit-log": "pages/audit-log.js",
+    "settings": "pages/settings.js",
+    "tools": "pages/tools.js",
+    "network": "pages/network.js"
+  },
+  "translationChunks": {
+    "pages/dashboard.js": [
+      "chunks/Firewall.js",
+      "chunks/Hardening.js",
+      "chunks/LicenseTab.js",
+      "chunks/cloudflarePlan.js",
+      "chunks/displayLabels.js",
+      "chunks/locale.js",
+      "chunks/renderAdminPage.js",
+      "chunks/safeHref.js",
+      "chunks/shared.js",
+      "chunks/vendor-react.js"
+    ],
+    "pages/scanner.js": [
+      "chunks/displayLabels.js",
+      "chunks/locale.js",
+      "chunks/renderAdminPage.js",
+      "chunks/safeHref.js",
+      "chunks/settingsState.js",
+      "chunks/shared.js",
+      "chunks/vendor-react.js"
+    ],
+    "pages/firewall.js": [
+      "chunks/Firewall.js",
+      "chunks/cloudflarePlan.js",
+      "chunks/displayLabels.js",
+      "chunks/locale.js",
+      "chunks/renderAdminPage.js",
+      "chunks/shared.js",
+      "chunks/vendor-react.js"
+    ],
+    "pages/hardening.js": [
+      "chunks/Hardening.js",
+      "chunks/renderAdminPage.js",
+      "chunks/safeHref.js",
+      "chunks/shared.js",
+      "chunks/vendor-react.js"
+    ],
+    "pages/login-security.js": [
+      "chunks/Hardening.js",
+      "chunks/renderAdminPage.js",
+      "chunks/safeHref.js",
+      "chunks/shared.js",
+      "chunks/vendor-react.js"
+    ],
+    "pages/vulnerability.js": [
+      "chunks/displayLabels.js",
+      "chunks/locale.js",
+      "chunks/renderAdminPage.js",
+      "chunks/shared.js",
+      "chunks/vendor-react.js"
+    ],
+    "pages/audit-log.js": [
+      "chunks/displayLabels.js",
+      "chunks/locale.js",
+      "chunks/renderAdminPage.js",
+      "chunks/shared.js",
+      "chunks/vendor-react.js"
+    ],
+    "pages/settings.js": [
+      "chunks/LicenseTab.js",
+      "chunks/cloudflarePlan.js",
+      "chunks/locale.js",
+      "chunks/renderAdminPage.js",
+      "chunks/settingsState.js",
+      "chunks/shared.js",
+      "chunks/vendor-react.js"
+    ],
+    "pages/tools.js": [
+      "chunks/locale.js",
+      "chunks/renderAdminPage.js",
+      "chunks/shared.js",
+      "chunks/vendor-react.js"
+    ],
+    "pages/network.js": [
+      "chunks/renderAdminPage.js",
+      "chunks/shared.js",
+      "chunks/vendor-react.js"
+    ]
+  },
+  "pageMap": {
+    "sitefort": "dashboard",
+    "sitefort-scanner": "scanner",
+    "sitefort-firewall": "firewall",
+    "sitefort-hardening": "hardening",
+    "sitefort-login-security": "login-security",
+    "sitefort-vulnerability": "vulnerability",
+    "sitefort-audit-log": "audit-log",
+    "sitefort-settings": "settings",
+    "sitefort-tools": "tools",
+    "sitefort-network": "network"
+  },
+  "defaultEntry": "dashboard",
+  "networkEntry": "network"
+}

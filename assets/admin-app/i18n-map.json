@@ -1,0 +1,356 @@
+{
+  "admin/app/src/components/wizard/LaunchWizard.tsx": [
+    "assets/admin-app/pages/dashboard.js"
+  ],
+  "admin/app/src/components/Dashboard.tsx": [
+    "assets/admin-app/pages/dashboard.js"
+  ],
+  "admin/app/src/entries/dashboard.tsx": [
+    "assets/admin-app/pages/dashboard.js"
+  ],
+  "admin/app/src/utils/scannerPresentation.ts": [
+    "assets/admin-app/pages/scanner.js"
+  ],
+  "admin/app/src/components/scanner/common/ActionButton.tsx": [
+    "assets/admin-app/pages/scanner.js"
+  ],
+  "admin/app/src/components/scanner/common/FindingDetailField.tsx": [
+    "assets/admin-app/pages/scanner.js"
+  ],
+  "admin/app/src/components/scanner/layouts/GenericIssueLayout.tsx": [
+    "assets/admin-app/pages/scanner.js"
+  ],
+  "admin/app/src/components/scanner/layouts/MalwareIssueLayout.tsx": [
+    "assets/admin-app/pages/scanner.js"
+  ],
+  "admin/app/src/components/scanner/layouts/UserIssueLayout.tsx": [
+    "assets/admin-app/pages/scanner.js"
+  ],
+  "admin/app/src/components/scanner/layouts/VulnerabilityGroupLayout.tsx": [
+    "assets/admin-app/pages/scanner.js"
+  ],
+  "admin/app/src/components/scanner/layouts/ContentGroupLayout.tsx": [
+    "assets/admin-app/pages/scanner.js"
+  ],
+  "admin/app/src/components/scanner/IssueCard.tsx": [
+    "assets/admin-app/pages/scanner.js"
+  ],
+  "admin/app/src/components/scanner/RemediationModal.tsx": [
+    "assets/admin-app/pages/scanner.js"
+  ],
+  "admin/app/src/components/scanner/QuarantineVault.tsx": [
+    "assets/admin-app/pages/scanner.js"
+  ],
+  "admin/app/src/components/scanner/ScannerStateStepper.tsx": [
+    "assets/admin-app/pages/scanner.js"
+  ],
+  "admin/app/src/components/scanner/ScanLogViewer.tsx": [
+    "assets/admin-app/pages/scanner.js"
+  ],
+  "admin/app/src/components/scanner/ScanOverview.tsx": [
+    "assets/admin-app/pages/scanner.js"
+  ],
+  "admin/app/src/components/Scanner.tsx": [
+    "assets/admin-app/pages/scanner.js"
+  ],
+  "admin/app/src/entries/scanner.tsx": [
+    "assets/admin-app/pages/scanner.js"
+  ],
+  "admin/app/src/entries/firewall.tsx": [
+    "assets/admin-app/pages/firewall.js"
+  ],
+  "admin/app/src/entries/hardening.tsx": [
+    "assets/admin-app/pages/hardening.js"
+  ],
+  "admin/app/src/entries/login-security.tsx": [
+    "assets/admin-app/pages/login-security.js"
+  ],
+  "admin/app/src/components/Vulnerability.tsx": [
+    "assets/admin-app/pages/vulnerability.js"
+  ],
+  "admin/app/src/entries/vulnerability.tsx": [
+    "assets/admin-app/pages/vulnerability.js"
+  ],
+  "admin/app/src/components/AuditLog.tsx": [
+    "assets/admin-app/pages/audit-log.js"
+  ],
+  "admin/app/src/entries/audit-log.tsx": [
+    "assets/admin-app/pages/audit-log.js"
+  ],
+  "admin/app/src/components/settings/ScannerTab.tsx": [
+    "assets/admin-app/pages/settings.js"
+  ],
+  "admin/app/src/components/settings/NotificationsTab.tsx": [
+    "assets/admin-app/pages/settings.js"
+  ],
+  "admin/app/src/components/settings/CaptchaIntegrationChallenge.tsx": [
+    "assets/admin-app/pages/settings.js"
+  ],
+  "admin/app/src/components/settings/IntegrationsTab.tsx": [
+    "assets/admin-app/pages/settings.js"
+  ],
+  "admin/app/src/components/settings/AdvancedTab.tsx": [
+    "assets/admin-app/pages/settings.js"
+  ],
+  "admin/app/src/components/Settings.tsx": [
+    "assets/admin-app/pages/settings.js"
+  ],
+  "admin/app/src/entries/settings.tsx": [
+    "assets/admin-app/pages/settings.js"
+  ],
+  "admin/app/src/components/tools/FilePermissionsPanel.tsx": [
+    "assets/admin-app/pages/tools.js"
+  ],
+  "admin/app/src/components/Tools.tsx": [
+    "assets/admin-app/pages/tools.js"
+  ],
+  "admin/app/src/entries/tools.tsx": [
+    "assets/admin-app/pages/tools.js"
+  ],
+  "admin/app/src/components/NetworkAdmin.tsx": [
+    "assets/admin-app/pages/network.js"
+  ],
+  "admin/app/src/entries/network.tsx": [
+    "assets/admin-app/pages/network.js"
+  ],
+  "admin/app/src/components/common/TranslatedText.tsx": [
+    "assets/admin-app/chunks/shared.js"
+  ],
+  "admin/app/src/services/wpI18n.ts": [
+    "assets/admin-app/chunks/shared.js"
+  ],
+  "admin/app/src/components/common/Skeleton.tsx": [
+    "assets/admin-app/chunks/shared.js"
+  ],
+  "admin/app/src/components/common/Button.tsx": [
+    "assets/admin-app/chunks/shared.js"
+  ],
+  "admin/app/src/context/ToastContext.tsx": [
+    "assets/admin-app/chunks/shared.js"
+  ],
+  "admin/app/src/services/wpApiFetch.ts": [
+    "assets/admin-app/chunks/shared.js"
+  ],
+  "admin/app/src/services/api.ts": [
+    "assets/admin-app/chunks/shared.js"
+  ],
+  "admin/app/src/utils/branding.ts": [
+    "assets/admin-app/chunks/shared.js"
+  ],
+  "admin/app/src/components/common/SiteMigrationBanner.tsx": [
+    "assets/admin-app/chunks/shared.js"
+  ],
+  "admin/app/src/components/common/PlanNotice.tsx": [
+    "assets/admin-app/chunks/shared.js"
+  ],
+  "admin/app/src/components/common/ConsoleGateBanner.tsx": [
+    "assets/admin-app/chunks/shared.js"
+  ],
+  "admin/app/src/components/common/Input.tsx": [
+    "assets/admin-app/chunks/shared.js"
+  ],
+  "admin/app/src/components/settings/keyErrorMeta.ts": [
+    "assets/admin-app/chunks/shared.js"
+  ],
+  "admin/app/src/components/common/FilesystemCredentialsModal.tsx": [
+    "assets/admin-app/chunks/shared.js"
+  ],
+  "admin/app/src/hooks/useFilesystemCredentialsChallenge.tsx": [
+    "assets/admin-app/chunks/shared.js"
+  ],
+  "admin/app/src/components/common/GppMaybeIcon.tsx": [
+    "assets/admin-app/chunks/shared.js"
+  ],
+  "admin/app/src/components/settings/KeyErrorBanner.tsx": [
+    "assets/admin-app/chunks/shared.js"
+  ],
+  "admin/app/src/components/common/PageContainer.tsx": [
+    "assets/admin-app/chunks/shared.js"
+  ],
+  "admin/app/src/components/skeletons/DashboardSkeleton.tsx": [
+    "assets/admin-app/chunks/shared.js"
+  ],
+  "admin/app/src/utils/time.ts": [
+    "assets/admin-app/chunks/shared.js"
+  ],
+  "admin/app/src/components/common/ConfirmModal.tsx": [
+    "assets/admin-app/chunks/shared.js"
+  ],
+  "admin/app/src/components/skeletons/TabContentSkeleton.tsx": [
+    "assets/admin-app/chunks/shared.js"
+  ],
+  "admin/app/src/components/common/VerifiedUserIcon.tsx": [
+    "assets/admin-app/chunks/shared.js"
+  ],
+  "admin/app/src/components/skeletons/HardeningSkeleton.tsx": [
+    "assets/admin-app/chunks/shared.js"
+  ],
+  "admin/app/src/components/common/Toggle.tsx": [
+    "assets/admin-app/chunks/shared.js"
+  ],
+  "admin/app/src/components/common/SaveButton.tsx": [
+    "assets/admin-app/chunks/shared.js"
+  ],
+  "admin/app/src/components/common/Badge.tsx": [
+    "assets/admin-app/chunks/shared.js"
+  ],
+  "admin/app/src/components/common/SectionCard.tsx": [
+    "assets/admin-app/chunks/shared.js"
+  ],
+  "admin/app/src/components/common/SettingDetail.tsx": [
+    "assets/admin-app/chunks/shared.js"
+  ],
+  "admin/app/src/components/common/typography.ts": [
+    "assets/admin-app/chunks/shared.js"
+  ],
+  "admin/app/src/components/common/SettingRow.tsx": [
+    "assets/admin-app/chunks/shared.js"
+  ],
+  "admin/app/src/components/common/RoleScopeSelector.tsx": [
+    "assets/admin-app/chunks/shared.js"
+  ],
+  "admin/app/src/components/common/VerticalNav.tsx": [
+    "assets/admin-app/chunks/shared.js"
+  ],
+  "admin/app/src/components/common/HorizontalNav.tsx": [
+    "assets/admin-app/chunks/shared.js"
+  ],
+  "admin/app/src/components/common/GoogleShieldIcon.tsx": [
+    "assets/admin-app/chunks/shared.js"
+  ],
+  "admin/app/src/components/skeletons/FirewallSkeleton.tsx": [
+    "assets/admin-app/chunks/shared.js"
+  ],
+  "admin/app/src/components/common/SectionHeading.tsx": [
+    "assets/admin-app/chunks/shared.js"
+  ],
+  "admin/app/src/components/common/ErrorBoundary.tsx": [
+    "assets/admin-app/chunks/shared.js"
+  ],
+  "admin/app/src/components/skeletons/ScannerSkeleton.tsx": [
+    "assets/admin-app/chunks/shared.js"
+  ],
+  "admin/app/src/components/common/FileDiffModal.tsx": [
+    "assets/admin-app/chunks/shared.js"
+  ],
+  "admin/app/src/services/IssueClassifier.ts": [
+    "assets/admin-app/chunks/shared.js"
+  ],
+  "admin/app/src/components/skeletons/VulnerabilitySkeleton.tsx": [
+    "assets/admin-app/chunks/shared.js"
+  ],
+  "admin/app/src/components/skeletons/AuditLogSkeleton.tsx": [
+    "assets/admin-app/chunks/shared.js"
+  ],
+  "admin/app/src/components/common/MaskedSecretField.tsx": [
+    "assets/admin-app/chunks/shared.js"
+  ],
+  "admin/app/src/components/skeletons/ToolsSkeleton.tsx": [
+    "assets/admin-app/chunks/shared.js"
+  ],
+  "admin/app/src/utils/locale.ts": [
+    "assets/admin-app/chunks/locale.js"
+  ],
+  "admin/app/src/utils/displayLabels.ts": [
+    "assets/admin-app/chunks/displayLabels.js"
+  ],
+  "admin/app/src/utils/authActivity.ts": [
+    "assets/admin-app/chunks/Hardening.js"
+  ],
+  "admin/app/src/components/hardening/LoginProtectionOperations.tsx": [
+    "assets/admin-app/chunks/Hardening.js"
+  ],
+  "admin/app/src/components/TwoFactor.tsx": [
+    "assets/admin-app/chunks/Hardening.js"
+  ],
+  "admin/app/src/components/Headers.tsx": [
+    "assets/admin-app/chunks/Hardening.js"
+  ],
+  "admin/app/src/utils/siteUrls.ts": [
+    "assets/admin-app/chunks/Hardening.js"
+  ],
+  "admin/app/src/components/Hardening.tsx": [
+    "assets/admin-app/chunks/Hardening.js"
+  ],
+  "admin/app/src/components/settings/LicenseTab.tsx": [
+    "assets/admin-app/chunks/LicenseTab.js"
+  ],
+  "admin/app/src/components/firewall/FirewallLogTab.tsx": [
+    "assets/admin-app/chunks/Firewall.js"
+  ],
+  "admin/app/src/components/firewall/WizardFeatureRow.tsx": [
+    "assets/admin-app/chunks/Firewall.js"
+  ],
+  "admin/app/src/components/firewall/ServerLevelWafSection.tsx": [
+    "assets/admin-app/chunks/Firewall.js"
+  ],
+  "admin/app/src/utils/ipValidation.ts": [
+    "assets/admin-app/chunks/Firewall.js"
+  ],
+  "admin/app/src/components/firewall/FirewallGeneralSettingsSection.tsx": [
+    "assets/admin-app/chunks/Firewall.js"
+  ],
+  "admin/app/src/components/firewall/WizardFirewallActivationPanel.tsx": [
+    "assets/admin-app/chunks/Firewall.js"
+  ],
+  "admin/app/src/components/firewall/detectedIpState.ts": [
+    "assets/admin-app/chunks/Firewall.js"
+  ],
+  "admin/app/src/components/firewall/trustedProxies.ts": [
+    "assets/admin-app/chunks/Firewall.js"
+  ],
+  "admin/app/src/components/firewall/detectionCopy.ts": [
+    "assets/admin-app/chunks/Firewall.js"
+  ],
+  "admin/app/src/components/firewall/SettingsTab.tsx": [
+    "assets/admin-app/chunks/Firewall.js"
+  ],
+  "admin/app/src/components/firewall/WizardFirewallIpSection.tsx": [
+    "assets/admin-app/chunks/Firewall.js"
+  ],
+  "admin/app/src/utils/lockout.ts": [
+    "assets/admin-app/chunks/Firewall.js"
+  ],
+  "admin/app/src/components/firewall/FirewallBuilderTab.tsx": [
+    "assets/admin-app/chunks/Firewall.js"
+  ],
+  "admin/app/src/components/firewall/RulesTab.tsx": [
+    "assets/admin-app/chunks/Firewall.js"
+  ],
+  "admin/app/src/components/firewall/ProtectionTab.tsx": [
+    "assets/admin-app/chunks/Firewall.js"
+  ],
+  "admin/app/src/components/firewall/CloudflareTab.tsx": [
+    "assets/admin-app/chunks/Firewall.js"
+  ],
+  "admin/app/src/components/firewall/AdvancedTab.tsx": [
+    "assets/admin-app/chunks/Firewall.js"
+  ],
+  "admin/app/src/components/Firewall.tsx": [
+    "assets/admin-app/chunks/Firewall.js"
+  ],
+  "admin/app/src/index.css": [
+    "assets/admin-app/chunks/renderAdminPage.js"
+  ],
+  "admin/app/src/entries/renderAdminPage.tsx": [
+    "assets/admin-app/chunks/renderAdminPage.js"
+  ],
+  "admin/app/src/utils/safeHref.ts": [
+    "assets/admin-app/chunks/safeHref.js"
+  ],
+  "admin/app/src/utils/formatSyncTime.ts": [
+    "assets/admin-app/chunks/cloudflarePlan.js"
+  ],
+  "admin/app/src/utils/cloudflarePlan.ts": [
+    "assets/admin-app/chunks/cloudflarePlan.js"
+  ],
+  "admin/app/src/components/scanner/defaultSettings.ts": [
+    "assets/admin-app/chunks/settingsState.js"
+  ],
+  "admin/app/src/components/scanner/ScanSettings.tsx": [
+    "assets/admin-app/chunks/settingsState.js"
+  ],
+  "admin/app/src/components/scanner/settingsState.ts": [
+    "assets/admin-app/chunks/settingsState.js"
+  ]
+}
