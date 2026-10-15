@@ -4,7 +4,7 @@ Tags: security, malware scanner, firewall, 2fa, vulnerability
 Requires at least: 6.0
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 1.8.6
+Stable tag: 1.8.7
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -141,7 +141,7 @@ SiteFort supports shared hosting, managed WordPress hosting, VPS, and dedicated 
 
 ### Free vs Pro
 
-**SiteFort Free** includes security hardening, firewall and bot protection, login security and 2FA, vulnerability scanning, activity logging, and 3,000 monthly cloud scan credits. Pro removes the cloud analysis limit and adds automation, repair, monitoring, alerts, and reporting.
+**SiteFort Free** includes security hardening, firewall and bot protection, login security and 2FA, vulnerability scanning, activity logging, and 10,000 monthly cloud scan credits. Pro removes the cloud analysis limit and adds automation, repair, monitoring, alerts, and reporting.
 
 **SiteFort Pro adds:**
 
@@ -260,6 +260,15 @@ Some SiteFort checks send loopback requests to the protected site's own public U
 
 == Changelog ==
 
+= 1.8.7 - 2026-10-15 =
+* Made the dashboard's security status and next steps clearer.
+* Added date filters and activity comparisons.
+* Made it easier to review blocked traffic and block IPs from the dashboard.
+* Dashboard loads with fewer, cheaper queries, and admin pages run 18 fewer queries each.
+* The Two-Factor settings now load faster and match the rest of the Hardening screens.
+* Made scan findings, progress, and quarantine actions easier to review.
+* The Vulnerabilities page now lists the most serious issues first, with tidier tables and severity filters.
+
 = 1.8.6 - 2026-10-11 =
 * Fixed false core file alerts when the WordPress package locale differs from the site language.
 * Made scan failure messages clearer and updated the German and Brazilian Portuguese translations.
@@ -307,5 +316,5 @@ Some SiteFort checks send loopback requests to the protected site's own public U
 
 == Upgrade Notice ==
 
-= 1.8.6 =
-Improves external link reputation checks and makes blacklist findings clearer and more actionable. Recommended for all sites.
+= 1.8.7 =
+Update for clearer dashboard and scan results, faster Two-Factor settings.

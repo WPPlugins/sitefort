@@ -1437,13 +1437,21 @@ class Scanner extends Module {
 
 	        switch ( $component ) {
 	            case 'plugin':
-	                return sprintf( /* translators: %s: file operation, such as delete or repair. */ __('You do not have permission to %s plugin files.', 'sitefort'), $action );
+	                return $action === 'delete'
+	                    ? __( 'You do not have permission to delete plugin files.', 'sitefort' )
+	                    : __( 'You do not have permission to repair plugin files.', 'sitefort' );
 	            case 'theme':
-	                return sprintf( /* translators: %s: file operation, such as delete or repair. */ __('You do not have permission to %s theme files.', 'sitefort'), $action );
+	                return $action === 'delete'
+	                    ? __( 'You do not have permission to delete theme files.', 'sitefort' )
+	                    : __( 'You do not have permission to repair theme files.', 'sitefort' );
 	            case 'core':
-	                return sprintf( /* translators: %s: file operation, such as delete or repair. */ __('You do not have permission to %s WordPress core files.', 'sitefort'), $action );
+	                return $action === 'delete'
+	                    ? __( 'You do not have permission to delete WordPress core files.', 'sitefort' )
+	                    : __( 'You do not have permission to repair WordPress core files.', 'sitefort' );
 	            default:
-	                return sprintf( /* translators: %s: file operation, such as delete or repair. */ __('You do not have permission to %s this file.', 'sitefort'), $action );
+	                return $action === 'delete'
+	                    ? __( 'You do not have permission to delete this file.', 'sitefort' )
+	                    : __( 'You do not have permission to repair this file.', 'sitefort' );
 	        }
 	    }
 

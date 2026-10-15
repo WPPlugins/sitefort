@@ -1,5 +1,8 @@
 {
-  "admin/app/src/components/wizard/LaunchWizard.tsx": [
+  "admin/app/src/utils/activityRange.ts": [
+    "assets/admin-app/pages/dashboard.js"
+  ],
+  "admin/app/src/components/dashboard/ActivityRangePicker.tsx": [
     "assets/admin-app/pages/dashboard.js"
   ],
   "admin/app/src/components/Dashboard.tsx": [
@@ -7,12 +10,6 @@
   ],
   "admin/app/src/entries/dashboard.tsx": [
     "assets/admin-app/pages/dashboard.js"
-  ],
-  "admin/app/src/utils/scannerPresentation.ts": [
-    "assets/admin-app/pages/scanner.js"
-  ],
-  "admin/app/src/components/scanner/common/ActionButton.tsx": [
-    "assets/admin-app/pages/scanner.js"
   ],
   "admin/app/src/components/scanner/common/FindingDetailField.tsx": [
     "assets/admin-app/pages/scanner.js"
@@ -119,6 +116,9 @@
   "admin/app/src/services/wpI18n.ts": [
     "assets/admin-app/chunks/shared.js"
   ],
+  "admin/app/src/utils/displayLabels.ts": [
+    "assets/admin-app/chunks/shared.js"
+  ],
   "admin/app/src/components/common/Skeleton.tsx": [
     "assets/admin-app/chunks/shared.js"
   ],
@@ -170,58 +170,16 @@
   "admin/app/src/components/skeletons/DashboardSkeleton.tsx": [
     "assets/admin-app/chunks/shared.js"
   ],
-  "admin/app/src/utils/time.ts": [
-    "assets/admin-app/chunks/shared.js"
-  ],
   "admin/app/src/components/common/ConfirmModal.tsx": [
     "assets/admin-app/chunks/shared.js"
   ],
-  "admin/app/src/components/skeletons/TabContentSkeleton.tsx": [
-    "assets/admin-app/chunks/shared.js"
-  ],
-  "admin/app/src/components/common/VerifiedUserIcon.tsx": [
-    "assets/admin-app/chunks/shared.js"
-  ],
-  "admin/app/src/components/skeletons/HardeningSkeleton.tsx": [
-    "assets/admin-app/chunks/shared.js"
-  ],
-  "admin/app/src/components/common/Toggle.tsx": [
-    "assets/admin-app/chunks/shared.js"
-  ],
-  "admin/app/src/components/common/SaveButton.tsx": [
-    "assets/admin-app/chunks/shared.js"
-  ],
-  "admin/app/src/components/common/Badge.tsx": [
-    "assets/admin-app/chunks/shared.js"
-  ],
-  "admin/app/src/components/common/SectionCard.tsx": [
-    "assets/admin-app/chunks/shared.js"
-  ],
-  "admin/app/src/components/common/SettingDetail.tsx": [
-    "assets/admin-app/chunks/shared.js"
-  ],
-  "admin/app/src/components/common/typography.ts": [
-    "assets/admin-app/chunks/shared.js"
-  ],
-  "admin/app/src/components/common/SettingRow.tsx": [
-    "assets/admin-app/chunks/shared.js"
-  ],
-  "admin/app/src/components/common/RoleScopeSelector.tsx": [
-    "assets/admin-app/chunks/shared.js"
-  ],
-  "admin/app/src/components/common/VerticalNav.tsx": [
-    "assets/admin-app/chunks/shared.js"
-  ],
-  "admin/app/src/components/common/HorizontalNav.tsx": [
+  "admin/app/src/utils/time.ts": [
     "assets/admin-app/chunks/shared.js"
   ],
   "admin/app/src/components/common/GoogleShieldIcon.tsx": [
     "assets/admin-app/chunks/shared.js"
   ],
-  "admin/app/src/components/skeletons/FirewallSkeleton.tsx": [
-    "assets/admin-app/chunks/shared.js"
-  ],
-  "admin/app/src/components/common/SectionHeading.tsx": [
+  "admin/app/src/components/common/buttonStyles.ts": [
     "assets/admin-app/chunks/shared.js"
   ],
   "admin/app/src/components/common/ErrorBoundary.tsx": [
@@ -236,6 +194,60 @@
   "admin/app/src/services/IssueClassifier.ts": [
     "assets/admin-app/chunks/shared.js"
   ],
+  "admin/app/src/components/common/typography.ts": [
+    "assets/admin-app/chunks/shared.js"
+  ],
+  "admin/app/src/components/common/severity.ts": [
+    "assets/admin-app/chunks/shared.js"
+  ],
+  "admin/app/src/components/common/tagStyles.ts": [
+    "assets/admin-app/chunks/shared.js"
+  ],
+  "admin/app/src/components/common/Tag.tsx": [
+    "assets/admin-app/chunks/shared.js"
+  ],
+  "admin/app/src/components/common/SectionCard.tsx": [
+    "assets/admin-app/chunks/shared.js"
+  ],
+  "admin/app/src/components/common/Toggle.tsx": [
+    "assets/admin-app/chunks/shared.js"
+  ],
+  "admin/app/src/components/skeletons/TabContentSkeleton.tsx": [
+    "assets/admin-app/chunks/shared.js"
+  ],
+  "admin/app/src/components/skeletons/FirewallSkeleton.tsx": [
+    "assets/admin-app/chunks/shared.js"
+  ],
+  "admin/app/src/components/common/VerticalNav.tsx": [
+    "assets/admin-app/chunks/shared.js"
+  ],
+  "admin/app/src/components/common/SaveButton.tsx": [
+    "assets/admin-app/chunks/shared.js"
+  ],
+  "admin/app/src/components/common/SectionHeading.tsx": [
+    "assets/admin-app/chunks/shared.js"
+  ],
+  "admin/app/src/components/skeletons/HardeningSkeleton.tsx": [
+    "assets/admin-app/chunks/shared.js"
+  ],
+  "admin/app/src/components/common/Badge.tsx": [
+    "assets/admin-app/chunks/shared.js"
+  ],
+  "admin/app/src/components/common/SettingDetail.tsx": [
+    "assets/admin-app/chunks/shared.js"
+  ],
+  "admin/app/src/components/common/SettingRow.tsx": [
+    "assets/admin-app/chunks/shared.js"
+  ],
+  "admin/app/src/components/common/RoleScopeSelector.tsx": [
+    "assets/admin-app/chunks/shared.js"
+  ],
+  "admin/app/src/components/common/VerifiedUserIcon.tsx": [
+    "assets/admin-app/chunks/shared.js"
+  ],
+  "admin/app/src/services/twoFactorOverview.ts": [
+    "assets/admin-app/chunks/shared.js"
+  ],
   "admin/app/src/components/skeletons/VulnerabilitySkeleton.tsx": [
     "assets/admin-app/chunks/shared.js"
   ],
@@ -248,32 +260,50 @@
   "admin/app/src/components/skeletons/ToolsSkeleton.tsx": [
     "assets/admin-app/chunks/shared.js"
   ],
+  "admin/app/src/components/wizard/LaunchWizard.tsx": [
+    "assets/admin-app/chunks/LaunchWizard.js"
+  ],
   "admin/app/src/utils/locale.ts": [
     "assets/admin-app/chunks/locale.js"
   ],
-  "admin/app/src/utils/displayLabels.ts": [
-    "assets/admin-app/chunks/displayLabels.js"
-  ],
   "admin/app/src/utils/authActivity.ts": [
-    "assets/admin-app/chunks/Hardening.js"
+    "assets/admin-app/chunks/authActivity.js"
   ],
-  "admin/app/src/components/hardening/LoginProtectionOperations.tsx": [
-    "assets/admin-app/chunks/Hardening.js"
+  "admin/app/src/index.css": [
+    "assets/admin-app/chunks/renderAdminPage.js"
   ],
-  "admin/app/src/components/TwoFactor.tsx": [
-    "assets/admin-app/chunks/Hardening.js"
+  "admin/app/src/entries/renderAdminPage.tsx": [
+    "assets/admin-app/chunks/renderAdminPage.js"
   ],
-  "admin/app/src/components/Headers.tsx": [
-    "assets/admin-app/chunks/Hardening.js"
+  "admin/app/src/utils/safeHref.ts": [
+    "assets/admin-app/chunks/safeHref.js"
   ],
-  "admin/app/src/utils/siteUrls.ts": [
-    "assets/admin-app/chunks/Hardening.js"
+  "admin/app/src/utils/scannerPresentation.ts": [
+    "assets/admin-app/chunks/VulnerabilityAssetAction.js"
   ],
-  "admin/app/src/components/Hardening.tsx": [
-    "assets/admin-app/chunks/Hardening.js"
+  "admin/app/src/components/scanner/common/ActionButton.tsx": [
+    "assets/admin-app/chunks/VulnerabilityAssetAction.js"
   ],
-  "admin/app/src/components/settings/LicenseTab.tsx": [
-    "assets/admin-app/chunks/LicenseTab.js"
+  "admin/app/src/components/scanner/common/FindingCardParts.tsx": [
+    "assets/admin-app/chunks/VulnerabilityAssetAction.js"
+  ],
+  "admin/app/src/components/scanner/common/findingCardStyles.ts": [
+    "assets/admin-app/chunks/VulnerabilityAssetAction.js"
+  ],
+  "admin/app/src/components/vulnerability/VulnerabilityTable.tsx": [
+    "assets/admin-app/chunks/VulnerabilityAssetAction.js"
+  ],
+  "admin/app/src/components/vulnerability/VulnerabilityAssetAction.tsx": [
+    "assets/admin-app/chunks/VulnerabilityAssetAction.js"
+  ],
+  "admin/app/src/components/scanner/defaultSettings.ts": [
+    "assets/admin-app/chunks/settingsState.js"
+  ],
+  "admin/app/src/components/scanner/ScanSettings.tsx": [
+    "assets/admin-app/chunks/settingsState.js"
+  ],
+  "admin/app/src/components/scanner/settingsState.ts": [
+    "assets/admin-app/chunks/settingsState.js"
   ],
   "admin/app/src/components/firewall/FirewallLogTab.tsx": [
     "assets/admin-app/chunks/Firewall.js"
@@ -329,28 +359,28 @@
   "admin/app/src/components/Firewall.tsx": [
     "assets/admin-app/chunks/Firewall.js"
   ],
-  "admin/app/src/index.css": [
-    "assets/admin-app/chunks/renderAdminPage.js"
-  ],
-  "admin/app/src/entries/renderAdminPage.tsx": [
-    "assets/admin-app/chunks/renderAdminPage.js"
-  ],
-  "admin/app/src/utils/safeHref.ts": [
-    "assets/admin-app/chunks/safeHref.js"
-  ],
   "admin/app/src/utils/formatSyncTime.ts": [
     "assets/admin-app/chunks/cloudflarePlan.js"
   ],
   "admin/app/src/utils/cloudflarePlan.ts": [
     "assets/admin-app/chunks/cloudflarePlan.js"
   ],
-  "admin/app/src/components/scanner/defaultSettings.ts": [
-    "assets/admin-app/chunks/settingsState.js"
+  "admin/app/src/components/hardening/LoginProtectionOperations.tsx": [
+    "assets/admin-app/chunks/Hardening.js"
   ],
-  "admin/app/src/components/scanner/ScanSettings.tsx": [
-    "assets/admin-app/chunks/settingsState.js"
+  "admin/app/src/components/TwoFactor.tsx": [
+    "assets/admin-app/chunks/Hardening.js"
   ],
-  "admin/app/src/components/scanner/settingsState.ts": [
-    "assets/admin-app/chunks/settingsState.js"
+  "admin/app/src/components/Headers.tsx": [
+    "assets/admin-app/chunks/Hardening.js"
+  ],
+  "admin/app/src/utils/siteUrls.ts": [
+    "assets/admin-app/chunks/Hardening.js"
+  ],
+  "admin/app/src/components/Hardening.tsx": [
+    "assets/admin-app/chunks/Hardening.js"
+  ],
+  "admin/app/src/components/settings/LicenseTab.tsx": [
+    "assets/admin-app/chunks/LicenseTab.js"
   ]
 }

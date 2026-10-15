@@ -11,6 +11,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 use SiteFort\Modules\Firewall\FirewallConfigService;
 use SiteFort\Modules\Hardening\Hardening;
 use SiteFort\Includes\ServerConfigWriter;
+use SiteFort\Core\Database\SchemaInspector;
 
 /**
  * SiteHealthScore - Computes a normalized 0-100 security posture score.
@@ -98,11 +99,14 @@ class SiteHealthScore {
 	 *   breakdown: array<string, int>,
 	 *   issues: string[]
 	 * }
+	 *
+	 * @param array<string,array<string,int>>|null $issue_breakdown Result of active_issue_breakdown()
+	 *        when the caller already read it; null reads it here.
 	 */
-	public static function calculate(): array {
+	public static function calculate( ?array $issue_breakdown = null ): array {
 		$breakdown = [];
 		$issues    = [];
-		$scanner_summary = self::get_active_scanner_summary();
+		$scanner_summary = self::summarize_active_issues( $issue_breakdown ?? self::active_issue_breakdown() );
 		$has_scan_baseline = (int) \SiteFort\Includes\SettingsStore::get_field( \SiteFort\Includes\SettingsStore::COL_STATE, 'last_scan_time', 0 ) > 0;
 
 		$breakdown['firewall']      = self::score_firewall( $issues );
@@ -230,10 +234,45 @@ class SiteHealthScore {
 	}
 
 	/**
-	 * Summarize active scanner findings across all finding types.
+	 * Open, unignored findings counted by type and severity. Severity is
+	 * lower-cased and a missing one counts as low.
 	 *
-	 * Ignored and resolved findings are excluded by design.
+	 * @return array<string,array<string,int>> type => severity => count
+	 */
+	public static function active_issue_breakdown(): array {
+		global $wpdb;
+
+		$table_name = $wpdb->prefix . 'sitefort_issues';
+		if ( ! SchemaInspector::table_exists( $table_name ) ) {
+			return [];
+		}
+		$table = self::table_identifier( $table_name );
+
+		// phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.PreparedSQL.InterpolatedNotPrepared,PluginCheck.Security.DirectDB.UnescapedDBParameter
+		$rows = $wpdb->get_results(
+			"SELECT type, COALESCE(LOWER(severity), 'low') AS severity, COUNT(*) AS cnt
+			 FROM {$table}
+			 WHERE is_ignored = 0 AND resolved_at = 0
+			 GROUP BY type, COALESCE(LOWER(severity), 'low')",
+			ARRAY_A
+		);
+		// phpcs:enable WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.PreparedSQL.InterpolatedNotPrepared,PluginCheck.Security.DirectDB.UnescapedDBParameter
+
+		$breakdown = [];
+		foreach ( (array) $rows as $row ) {
+			$type     = (string) ( $row['type'] ?? '' );
+			$severity = (string) ( $row['severity'] ?? '' );
+			$breakdown[ $type ][ $severity ] = ( $breakdown[ $type ][ $severity ] ?? 0 ) + (int) ( $row['cnt'] ?? 0 );
+		}
+
+		return $breakdown;
+	}
+
+	/**
+	 * Scanner summary from an issue breakdown. Informational types (system
+	 * errors, skipped items) are notices, not active findings.
 	 *
+	 * @param array<string,array<string,int>> $issue_breakdown
 	 * @return array{
 	 *   total_active: int,
 	 *   by_severity: array{critical:int,high:int,medium:int,low:int},
@@ -241,9 +280,7 @@ class SiteHealthScore {
 	 *   by_type: array<string,int>
 	 * }
 	 */
-	private static function get_active_scanner_summary(): array {
-		global $wpdb;
-
+	private static function summarize_active_issues( array $issue_breakdown ): array {
 		$summary = [
 			'total_active' => 0,
 			'by_severity'  => [ 'critical' => 0, 'high' => 0, 'medium' => 0, 'low' => 0 ],
@@ -251,72 +288,28 @@ class SiteHealthScore {
 			'by_type'      => [],
 		];
 
-		$table      = self::table_identifier( $wpdb->prefix . 'sitefort_issues' );
-		$table_name = trim( $table, '`' );
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Checks existence of a plugin-owned summary table before reading aggregates.
-		$table_exists = $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $wpdb->esc_like( $table_name ) ) );
-		if ( $table_exists !== $table_name ) {
-			return $summary;
-		}
+		$skip_types = array_flip( \SiteFort\Modules\Scanner\Service\IssueType::informationalTypes() );
+		foreach ( $issue_breakdown as $type => $severities ) {
+			$type = (string) $type;
+			if ( isset( $skip_types[ $type ] ) ) {
+				continue;
+			}
 
-		// Informational types (system errors, skipped items) are notices, not active findings.
-		$skip_types        = \SiteFort\Modules\Scanner\Service\IssueType::informationalTypes();
-		$skip_placeholders = implode( ',', array_fill( 0, count( $skip_types ), '%s' ) );
-
-		// phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.PreparedSQL.InterpolatedNotPrepared,WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare,PluginCheck.Security.DirectDB.UnescapedDBParameter
-		$severity_rows = $wpdb->get_results(
-			$wpdb->prepare(
-				"SELECT LOWER(severity) AS severity, COUNT(*) AS cnt
-			 FROM {$table}
-			 WHERE is_ignored = 0 AND resolved_at = 0 AND type NOT IN ($skip_placeholders)
-			 GROUP BY LOWER(severity)",
-				...$skip_types
-			),
-			ARRAY_A
-		);
-		// phpcs:enable WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.PreparedSQL.InterpolatedNotPrepared,WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare,PluginCheck.Security.DirectDB.UnescapedDBParameter
-
-		$priority = [ 'critical' => 4, 'high' => 3, 'medium' => 2, 'low' => 1 ];
-		$max_rank = 0;
-
-		if ( is_array( $severity_rows ) ) {
-			foreach ( $severity_rows as $row ) {
-				$severity = isset( $row['severity'] ) ? strtolower( (string) $row['severity'] ) : 'low';
-				$count    = isset( $row['cnt'] ) ? (int) $row['cnt'] : 0;
-				if ( ! isset( $summary['by_severity'][ $severity ] ) ) {
-					continue;
+			foreach ( $severities as $severity => $count ) {
+				if ( $type !== '' ) {
+					$summary['by_type'][ $type ] = ( $summary['by_type'][ $type ] ?? 0 ) + (int) $count;
 				}
-
-				$summary['by_severity'][ $severity ] = $count;
-				$summary['total_active']            += $count;
-
-				if ( isset( $priority[ $severity ] ) && $priority[ $severity ] > $max_rank ) {
-					$max_rank = $priority[ $severity ];
-					$summary['max_severity'] = $severity;
+				if ( isset( $summary['by_severity'][ $severity ] ) ) {
+					$summary['by_severity'][ $severity ] += (int) $count;
+					$summary['total_active']             += (int) $count;
 				}
 			}
 		}
 
-		// phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.PreparedSQL.InterpolatedNotPrepared,WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare,PluginCheck.Security.DirectDB.UnescapedDBParameter
-		$type_rows = $wpdb->get_results(
-			$wpdb->prepare(
-				"SELECT type, COUNT(*) AS cnt
-			 FROM {$table}
-			 WHERE is_ignored = 0 AND resolved_at = 0 AND type NOT IN ($skip_placeholders)
-			 GROUP BY type",
-				...$skip_types
-			),
-			ARRAY_A
-		);
-		// phpcs:enable WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.PreparedSQL.InterpolatedNotPrepared,WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare,PluginCheck.Security.DirectDB.UnescapedDBParameter
-
-		if ( is_array( $type_rows ) ) {
-			foreach ( $type_rows as $row ) {
-				$type  = isset( $row['type'] ) ? (string) $row['type'] : '';
-				$count = isset( $row['cnt'] ) ? (int) $row['cnt'] : 0;
-				if ( $type !== '' ) {
-					$summary['by_type'][ $type ] = $count;
-				}
+		foreach ( [ 'critical', 'high', 'medium', 'low' ] as $severity ) {
+			if ( $summary['by_severity'][ $severity ] > 0 ) {
+				$summary['max_severity'] = $severity;
+				break;
 			}
 		}
 
@@ -467,10 +460,8 @@ class SiteHealthScore {
 
 		// Check admin enrollment.
 		global $wpdb;
-		$table      = self::table_identifier( $wpdb->prefix . 'sitefort_two_factor' );
-		$table_name = trim( $table, '`' );
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Checks existence of a plugin-owned 2FA table before reading enrollment state.
-		if ( $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $table_name ) ) === $table_name ) {
+		$table = self::table_identifier( $wpdb->prefix . 'sitefort_two_factor' );
+		if ( SchemaInspector::table_exists( $wpdb->prefix . 'sitefort_two_factor' ) ) {
 			$admin_ids  = get_users( [ 'role' => 'administrator', 'fields' => 'ID' ] );
 			// phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.PreparedSQL.InterpolatedNotPrepared,PluginCheck.Security.DirectDB.UnescapedDBParameter
 			$enrolled   = $wpdb->get_col( $wpdb->prepare( "SELECT user_id FROM {$table} WHERE is_enabled = %d AND confirmed_at IS NOT NULL", 1 ) );

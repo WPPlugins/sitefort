@@ -25,10 +25,6 @@ final class TransientCleanup {
 	 */
 	private const CACHE_TRANSIENT_KEYS = [
 		'sitefort_dashboard_stats',
-		'sitefort_dashboard_stats_disabled',
-		'sitefort_dashboard_stats_pending_validation',
-		'sitefort_dashboard_stats_monitor',
-		'sitefort_dashboard_stats_enforce',
 		'sitefort_self_update_check',
 		'sitefort_cloud_intel_blocklist',
 		'sitefort_network_report_buffer',

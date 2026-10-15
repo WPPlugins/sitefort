@@ -26,6 +26,8 @@ final class LockoutRegistry {
 	private const MAX_SUBJECT_KEY_LENGTH = 320;
 	private const MAX_DISPLAY_LENGTH = 255;
 	private const BACKFILL_LIMIT = 100;
+	/** Set after the one-time upgrade backfill; the registry is authoritative from then on. */
+	private const BACKFILL_DONE_OPTION = 'sitefort_lockout_registry_backfilled';
 
 	/**
 	 * Persist an active IP lockout candidate.
@@ -250,9 +252,11 @@ final class LockoutRegistry {
 	 * @return array{ip: array<string,array<string,mixed>>, user: array<string,array<string,mixed>>}
 	 */
 	private static function maybe_backfill_from_audit_log( array $registry ): array {
-		if ( ! empty( $registry['ip'] ) || ! empty( $registry['user'] ) ) {
+		if ( ! empty( $registry['ip'] ) || ! empty( $registry['user'] ) || get_option( self::BACKFILL_DONE_OPTION ) ) {
 			return $registry;
 		}
+		// An empty registry is the normal state, so this must not rerun on every read.
+		update_option( self::BACKFILL_DONE_OPTION, '1', true );
 
 		global $wpdb;
 

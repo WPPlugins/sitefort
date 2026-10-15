@@ -1,1 +1,1 @@
-import{j as r}from"../chunks/vendor-react.js?ver=1.8.6";import{H as m}from"../chunks/Hardening.js?ver=1.8.6";import{r as o}from"../chunks/renderAdminPage.js?ver=1.8.6";import"../chunks/shared.js?ver=1.8.6";import"../chunks/safeHref.js?ver=1.8.6";o(r.jsx(m,{}));
+import{j as r}from"../chunks/vendor-react.js?ver=1.8.7";import{H as m}from"../chunks/Hardening.js?ver=1.8.7";import{r as o}from"../chunks/renderAdminPage.js?ver=1.8.7";import"../chunks/shared.js?ver=1.8.7";import"../chunks/authActivity.js?ver=1.8.7";import"../chunks/safeHref.js?ver=1.8.7";o(r.jsx(m,{}));

@@ -1535,7 +1535,7 @@ class IssueDisplayContractBuilder {
 					$post_id = ( $data['entity_type'] ?? '' ) === 'post' ? (int) ( $data['post_id'] ?? 0 ) : 0;
 					if ( $post_id > 0 && current_user_can( 'edit_post', $post_id ) ) {
 						$edit_label = get_post_type( $post_id ) === 'page' ? __('Edit Page', 'sitefort') : __('Edit Post', 'sitefort');
-						$set_primary( $policy, 'edit', $edit_label, 'warning' );
+						$set_primary( $policy, 'edit', $edit_label, 'primary' );
 					}
                 }
                 break;
@@ -1661,7 +1661,7 @@ class IssueDisplayContractBuilder {
                 if ( $component_type === 'theme' ) {
                     $set_primary( $policy, 'update', __('Update Theme', 'sitefort'), 'primary' );
                 } elseif ( $component_type === 'core' ) {
-                    $set_primary( $policy, 'update', __('Update WordPress', 'sitefort'), 'warning' );
+                    $set_primary( $policy, 'update', __('Update WordPress', 'sitefort'), 'primary' );
                 } else {
                     $set_primary( $policy, 'update', __('Update Plugin', 'sitefort'), 'primary' );
                 }
@@ -1704,7 +1704,7 @@ class IssueDisplayContractBuilder {
                         $policy,
                         'repair',
                         __('Repair File', 'sitefort'),
-                        'warning',
+                        'primary',
                         false,
                         '',
                         [
@@ -1716,7 +1716,7 @@ class IssueDisplayContractBuilder {
                         $policy,
                         'repair',
                         __('Repair File', 'sitefort'),
-                        'warning',
+                        'primary',
                         false,
                         '',
                         $repair_upgrade_action
@@ -1747,7 +1747,7 @@ class IssueDisplayContractBuilder {
                 if ( ! empty( $data['edit_url'] ) ) {
                     $table = sanitize_key( (string) ( $data['table'] ?? '' ) );
                     $label = ( $table === 'comments' ) ? __('Edit Comment', 'sitefort') : ( $table === 'posts' ? __('Edit Post', 'sitefort') : __('Edit', 'sitefort') );
-                    $set_primary( $policy, 'edit', $label, 'warning' );
+                    $set_primary( $policy, 'edit', $label, 'primary' );
                 }
                 break;
 

@@ -268,6 +268,7 @@ class FirewallApi {
                     'page'        => [ 'type' => 'integer', 'default' => 1,  'minimum' => 1 ],
                     'attack_type' => [ 'type' => 'string',  'default' => '' ],
                     'ip'          => [ 'type' => 'string',  'default' => '' ],
+                    'uri'         => [ 'type' => 'string',  'default' => '' ],
                     'since'       => [ 'type' => 'integer', 'default' => 0 ],
                     'until'       => [ 'type' => 'integer', 'default' => 0 ],
                 ],
@@ -297,7 +298,7 @@ class FirewallApi {
      * @return WP_REST_Response
      */
     public function get_events( WP_REST_Request $request ): WP_REST_Response {
-        if ( ! FirewallLogger::is_schema_current() ) {
+        if ( ! FirewallLogger::is_table_ready() ) {
             return new WP_REST_Response( [
                 'items' => [],
                 'total' => 0,
@@ -312,6 +313,8 @@ class FirewallApi {
         $page        = (int) $request->get_param( 'page' );
         $attack_type = sanitize_text_field( $request->get_param( 'attack_type' ) );
         $ip          = sanitize_text_field( $request->get_param( 'ip' ) );
+        // Dashboard paths also match their query-string variants.
+        $uri         = sanitize_text_field( (string) $request->get_param( 'uri' ) );
         $since       = (int) $request->get_param( 'since' );
         $until       = (int) $request->get_param( 'until' );
 
@@ -331,8 +334,18 @@ class FirewallApi {
             $params[] = '%' . $wpdb->esc_like( $attack_type ) . '%';
         }
         if ( $ip !== '' ) {
-            $where[]  = 'ip_address LIKE %s';
-            $params[] = $wpdb->esc_like( $ip ) . '%';
+            if ( filter_var( $ip, FILTER_VALIDATE_IP ) ) {
+                $where[]  = 'ip_address = %s';
+                $params[] = $ip;
+            } else {
+                $where[]  = 'ip_address LIKE %s';
+                $params[] = $wpdb->esc_like( $ip ) . '%';
+            }
+        }
+        if ( $uri !== '' ) {
+            $where[]  = '(request_uri = %s OR request_uri LIKE %s)';
+            $params[] = $uri;
+            $params[] = $wpdb->esc_like( $uri ) . '?%';
         }
 
         $where_sql = 'WHERE ' . implode( ' AND ', $where );

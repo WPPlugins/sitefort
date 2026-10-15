@@ -129,9 +129,10 @@ class FirewallLogger {
     /**
      * Check whether the firewall events table is ready for runtime use.
      *
-     * Runtime firewall requests trust the migration registry rather than
-     * probing information_schema on the hot path. Deep schema verification is
-     * reserved for migrations and admin-style reads via is_schema_current().
+     * Runtime firewall requests and log reads trust the migration registry
+     * rather than probing information_schema on every request. Deep schema
+     * verification via is_schema_current() is reserved for migrations,
+     * maintenance, and the rows ingest writes.
      */
     public static function is_table_ready(): bool {
         self::sync_table_context();
@@ -536,14 +537,17 @@ class FirewallLogger {
      * reconciliation passes, while throttling work to at most once per minute.
      */
     public static function ingest_waf_log(): void {
-        if ( ! self::is_schema_current() ) {
-            return;
-        }
-
-        // Throttle: import at most once per minute.
+        // Runs on admin_init, so the once-a-minute throttle comes before any DB work.
         if ( get_transient( 'sitefort_waf_log_ingested' ) ) {
             return;
         }
+
+        if ( ! self::is_table_ready() ) {
+            return;
+        }
+
+        // Claim the slot first so an empty log or overlapping requests skip the file scan.
+        set_transient( 'sitefort_waf_log_ingested', 1, 60 );
 
         $data_dir        = WP_CONTENT_DIR . '/sitefort-data';
         $log_file        = $data_dir . '/waf-blocks.php';
@@ -600,9 +604,6 @@ class FirewallLogger {
                 break;
             }
         }
-
-        // Set throttle transient (60 seconds).
-        set_transient( 'sitefort_waf_log_ingested', 1, 60 );
     }
 
     /**

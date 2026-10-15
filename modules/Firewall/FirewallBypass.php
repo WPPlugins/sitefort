@@ -337,7 +337,7 @@ class FirewallBypass {
 	 * This prevents the server from blocking itself during internal
 	 * HTTP requests (WP-Cron loopback, REST API health checks, etc.).
 	 */
-	private static function is_server_ip( string $ip ): bool {
+	public static function is_server_ip( string $ip ): bool {
 		// Normalize: a dual-stack socket reports IPv4 loopback as ::ffff:127.0.0.1.
 		$ip = RuleEngine::normalize_ip( $ip );
 		if ( '' === $ip ) {

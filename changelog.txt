@@ -1,4 +1,13 @@
 == Changelog ==
+= 1.8.7 - 2026-10-15 =
+* Made the dashboard's security status and next steps clearer.
+* Added date filters and activity comparisons.
+* Made it easier to review blocked traffic and block IPs from the dashboard.
+* Dashboard loads with fewer, cheaper queries, and admin pages run 18 fewer queries each.
+* The Two-Factor settings now load faster and match the rest of the Hardening screens.
+* Made scan findings, progress, and quarantine actions easier to review.
+* The Vulnerabilities page now lists the most serious issues first, with tidier tables and severity filters.
+
 = 1.8.6 - 2026-10-11 =
 * Fixed false core file alerts when the WordPress package locale differs from the site language.
 * Made scan failure messages clearer and updated the German and Brazilian Portuguese translations.
