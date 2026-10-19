@@ -1,12 +1,16 @@
 <?php
 
 /**
- * Login lockout notification template.
+ * Login lockout notification template. Sent to the notification recipients
+ * (site administrators), not to the locked-out visitor.
  *
  * Variables via $data array:
  * - $data['site_name'], $data['site_url'], $data['label']
  * - $data['identifier'] (string)
  * - $data['type'] (string: ip|user)
+ * - $data['reason'] (string: threshold|admin_username_attempt)
+ * - $data['attempted_username'] (string) Username typed on the attempt that tripped the lockout.
+ * - $data['source_ip'], $data['user_agent'] (string) Where that attempt came from.
  * - $data['lockout_duration'] (string, optional)
  * - $data['detection_window'] (string, optional)
  * - $data['threshold'] (string, optional)
@@ -19,102 +23,121 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-$sitefort_identifier = isset( $data['identifier'] ) && is_scalar( $data['identifier'] )
-	? (string) $data['identifier']
-	: __( 'Unavailable', 'sitefort' );
-$sitefort_brand_name = isset( $data['brand_name'] ) && is_scalar( $data['brand_name'] )
-	? sanitize_text_field( (string) $data['brand_name'] )
-	: 'SiteFort';
-$sitefort_type = isset( $data['type'] ) && is_scalar( $data['type'] ) ? sanitize_key( (string) $data['type'] ) : 'ip';
-$sitefort_scope_label = 'user' === $sitefort_type ? __( 'Account', 'sitefort' ) : __( 'IP Address', 'sitefort' );
-$sitefort_scope_copy = 'user' === $sitefort_type
-	? sprintf( /* translators: %s: product name. */ __( '%s temporarily blocked sign-in attempts for this account after repeated failed logins.', 'sitefort' ), $sitefort_brand_name )
-	: sprintf( /* translators: %s: product name. */ __( '%s temporarily blocked sign-in attempts from this IP address after repeated failed logins.', 'sitefort' ), $sitefort_brand_name );
-$sitefort_lockout_duration = isset( $data['lockout_duration'] ) && is_scalar( $data['lockout_duration'] )
-	? trim( (string) $data['lockout_duration'] )
-	: '';
-$sitefort_detection_window = isset( $data['detection_window'] ) && is_scalar( $data['detection_window'] )
-	? trim( (string) $data['detection_window'] )
-	: '';
-$sitefort_threshold = isset( $data['threshold'] ) && is_scalar( $data['threshold'] )
-	? trim( (string) $data['threshold'] )
-	: '';
-$sitefort_detected_at = isset( $data['detected_at'] ) && is_scalar( $data['detected_at'] )
-	? trim( (string) $data['detected_at'] )
-	: '';
-$sitefort_unlock_url = isset( $data['unlock_url'] ) && is_scalar( $data['unlock_url'] )
-	? trim( (string) $data['unlock_url'] )
-	: '';
-$sitefort_unlock_valid_for = isset( $data['unlock_valid_for'] ) && is_scalar( $data['unlock_valid_for'] )
-	? trim( (string) $data['unlock_valid_for'] )
-	: '';
+$sitefort_text = static function ( string $key ) use ( $data ): string {
+	return isset( $data[ $key ] ) && is_scalar( $data[ $key ] ) ? trim( (string) $data[ $key ] ) : '';
+};
+
+$sitefort_site_name        = $sitefort_text( 'site_name' );
+$sitefort_identifier       = '' !== $sitefort_text( 'identifier' ) ? $sitefort_text( 'identifier' ) : __( 'Unavailable', 'sitefort' );
+$sitefort_is_account       = 'user' === sanitize_key( $sitefort_text( 'type' ) );
+$sitefort_lockout_duration = $sitefort_text( 'lockout_duration' );
+$sitefort_detection_window = $sitefort_text( 'detection_window' );
+$sitefort_threshold        = $sitefort_text( 'threshold' );
+$sitefort_detected_at      = $sitefort_text( 'detected_at' );
+$sitefort_unlock_url       = $sitefort_text( 'unlock_url' );
+$sitefort_unlock_valid_for = $sitefort_text( 'unlock_valid_for' );
+$sitefort_attempted        = $sitefort_text( 'attempted_username' );
+$sitefort_source_ip        = $sitefort_text( 'source_ip' );
+$sitefort_user_agent       = $sitefort_text( 'user_agent' );
+$sitefort_admin_probe      = 'admin_username_attempt' === $sitefort_text( 'reason' );
+
+$sitefort_account_format = /* translators: 1: username, 2: site name. */ __( 'Sign-ins to account %1$s on %2$s were temporarily blocked after repeated failed attempts.', 'sitefort' );
+$sitefort_ip_format      = /* translators: 1: IP address, 2: site name. */ __( 'Sign-ins from IP address %1$s to %2$s were temporarily blocked after repeated failed attempts.', 'sitefort' );
+$sitefort_summary_format = $sitefort_is_account ? $sitefort_account_format : $sitefort_ip_format;
+$sitefort_summary       = $sitefort_admin_probe
+	? __( 'A sign-in attempt using the nonexistent username "admin" triggered an automatic block.', 'sitefort' )
+	: sprintf( $sitefort_summary_format, $sitefort_identifier, $sitefort_site_name );
+$sitefort_preheader     = $sitefort_summary;
+
+$sitefort_limit = $sitefort_threshold;
+if ( '' !== $sitefort_threshold && '' !== $sitefort_detection_window ) {
+	$sitefort_limit = sprintf( /* translators: 1: failed attempt count, e.g. "5 failed login attempts", 2: time window, e.g. "5 mins". */ __( '%1$s within %2$s', 'sitefort' ), $sitefort_threshold, $sitefort_detection_window );
+}
 ?>
-<h1><?php esc_html_e( 'Login Lockout Activated', 'sitefort' ); ?></h1>
+<h1><?php esc_html_e( 'Sign-ins temporarily blocked', 'sitefort' ); ?></h1>
 
-<div class="alert-warn">
-	<strong><?php printf( /* translators: %s: lockout scope, such as Account or IP Address. */ esc_html__( '%s Lockout', 'sitefort' ), esc_html( $sitefort_scope_label ) ); ?></strong><br>
-	<?php echo esc_html( $sitefort_scope_copy ); ?>
-</div>
-
-<p>
-	<?php printf( /* translators: %s: site name. */ esc_html__( 'The failed-login limit was reached on %s. The details below show what was locked and for how long.', 'sitefort' ), esc_html( $data['site_name'] ?? __( 'your site', 'sitefort' ) ) ); ?>
+<p class="intro-copy">
+	<?php if ( $sitefort_admin_probe ) : ?>
+		<?php echo esc_html( $sitefort_summary ); ?>
+	<?php else : ?>
+		<?php printf( esc_html( $sitefort_summary_format ), '<strong>' . esc_html( $sitefort_identifier ) . '</strong>', '<strong>' . esc_html( $sitefort_site_name ) . '</strong>' ); ?>
+	<?php endif; ?>
 </p>
 
 <table class="meta-table" role="presentation">
 	<tr>
-		<td class="meta-label"><?php esc_html_e( 'Site', 'sitefort' ); ?></td>
-		<td class="meta-value"><a href="<?php echo esc_url( $data['site_url'] ?? '' ); ?>"><?php echo esc_html( $data['site_url'] ?? '' ); ?></a></td>
-	</tr>
-	<tr>
-		<td class="meta-label"><?php esc_html_e( 'Lockout Scope', 'sitefort' ); ?></td>
-		<td class="meta-value"><?php echo esc_html( $sitefort_scope_label ); ?></td>
-	</tr>
-	<tr>
-		<td class="meta-label"><?php esc_html_e( 'Identifier', 'sitefort' ); ?></td>
+		<td class="meta-label"><?php echo $sitefort_is_account ? esc_html__( 'Account', 'sitefort' ) : esc_html__( 'IP address', 'sitefort' ); ?></td>
 		<td class="meta-value"><span class="mono-pill"><?php echo esc_html( $sitefort_identifier ); ?></span></td>
 	</tr>
-	<?php if ( $sitefort_threshold !== '' ) : ?>
+	<?php if ( ! $sitefort_is_account && '' !== $sitefort_attempted ) : ?>
 	<tr>
-		<td class="meta-label"><?php esc_html_e( 'Trigger Threshold', 'sitefort' ); ?></td>
-		<td class="meta-value"><?php echo esc_html( $sitefort_threshold ); ?></td>
+		<td class="meta-label"><?php esc_html_e( 'Username tried', 'sitefort' ); ?></td>
+		<td class="meta-value"><?php echo esc_html( $sitefort_attempted ); ?></td>
 	</tr>
 	<?php endif; ?>
-	<?php if ( $sitefort_detection_window !== '' ) : ?>
+	<?php if ( $sitefort_is_account && '' !== $sitefort_source_ip ) : ?>
 	<tr>
-		<td class="meta-label"><?php esc_html_e( 'Detection Window', 'sitefort' ); ?></td>
-		<td class="meta-value"><?php echo esc_html( $sitefort_detection_window ); ?></td>
+		<td class="meta-label"><?php esc_html_e( 'Last attempt from', 'sitefort' ); ?></td>
+		<td class="meta-value"><?php echo esc_html( $sitefort_source_ip ); ?></td>
 	</tr>
 	<?php endif; ?>
-	<?php if ( $sitefort_lockout_duration !== '' ) : ?>
+	<?php if ( $sitefort_admin_probe ) : ?>
 	<tr>
-		<td class="meta-label"><?php esc_html_e( 'Lockout Duration', 'sitefort' ); ?></td>
+		<td class="meta-label" style="vertical-align: top;"><?php esc_html_e( 'Reason', 'sitefort' ); ?></td>
+		<td class="meta-value"><?php esc_html_e( 'Tried the username "admin", which doesn\'t exist on this site. Blocked on the first attempt.', 'sitefort' ); ?></td>
+	</tr>
+	<?php elseif ( '' !== $sitefort_limit ) : ?>
+	<tr>
+		<td class="meta-label"><?php esc_html_e( 'Limit reached', 'sitefort' ); ?></td>
+		<td class="meta-value"><?php echo esc_html( $sitefort_limit ); ?></td>
+	</tr>
+	<?php endif; ?>
+	<?php if ( '' !== $sitefort_lockout_duration ) : ?>
+	<tr>
+		<td class="meta-label"><?php esc_html_e( 'Blocked for', 'sitefort' ); ?></td>
 		<td class="meta-value"><?php echo esc_html( $sitefort_lockout_duration ); ?></td>
 	</tr>
 	<?php endif; ?>
-	<?php if ( $sitefort_detected_at !== '' ) : ?>
+	<?php if ( '' !== $sitefort_detected_at ) : ?>
 	<tr>
-		<td class="meta-label"><?php esc_html_e( 'Detected At', 'sitefort' ); ?></td>
-		<td class="meta-value"><?php echo esc_html( $sitefort_detected_at ); ?></td>
+		<td class="meta-label"><?php esc_html_e( 'Time', 'sitefort' ); ?></td>
+		<td class="meta-value"><?php echo esc_html( \SiteFort\Modules\Notifications\NotificationService::display_time( $sitefort_detected_at ) ); ?></td>
+	</tr>
+	<?php endif; ?>
+	<?php if ( '' !== $sitefort_user_agent ) : ?>
+	<tr>
+		<td class="meta-label" style="vertical-align: top;"><?php esc_html_e( 'User agent', 'sitefort' ); ?></td>
+		<td class="meta-value mono-value"><?php echo esc_html( $sitefort_user_agent ); ?></td>
 	</tr>
 	<?php endif; ?>
 </table>
 
 <p>
-	<?php esc_html_e( 'Locked out by mistake? Use the button below to get back in. Otherwise, you can safely ignore this email; the lockout ends on its own.', 'sitefort' ); ?>
+	<?php
+	if ( '' !== $sitefort_lockout_duration ) {
+		printf( /* translators: %s: lockout duration, e.g. "30 mins". */ esc_html__( 'This block expires automatically after %s.', 'sitefort' ), esc_html( $sitefort_lockout_duration ) );
+	} else {
+		esc_html_e( 'This block expires automatically.', 'sitefort' );
+	}
+	if ( '' !== $sitefort_unlock_url ) {
+		echo ' ';
+		esc_html_e( 'If you recognize the activity, review the details before removing the block.', 'sitefort' );
+	}
+	?>
 </p>
 
 <?php if ( '' !== $sitefort_unlock_url ) : ?>
 <div class="btn-container">
-	<a href="<?php echo esc_url( $sitefort_unlock_url ); ?>" class="btn"><?php esc_html_e( 'Review & Unlock', 'sitefort' ); ?></a>
+	<a href="<?php echo esc_url( $sitefort_unlock_url ); ?>" class="btn"><?php esc_html_e( 'Review and unlock', 'sitefort' ); ?></a>
 </div>
-<p>
+
+<div class="alert-warn" style="margin-bottom: 0;">
 	<?php
 	if ( '' !== $sitefort_unlock_valid_for ) {
-		printf( /* translators: %s: unlock link validity duration. */ esc_html__( 'No sign-in is required; the link works even while you are locked out and expires in about %s.', 'sitefort' ), esc_html( $sitefort_unlock_valid_for ) );
+		printf( /* translators: %s: unlock link validity, e.g. "1 hour". */ esc_html__( 'The unlock link works without signing in and expires in about %s. Do not forward this email; anyone with the link can use it.', 'sitefort' ), esc_html( $sitefort_unlock_valid_for ) );
 	} else {
-		esc_html_e( 'No sign-in is required; the link works even while you are locked out.', 'sitefort' );
+		esc_html_e( 'The unlock link works without signing in. Do not forward this email; anyone with the link can use it.', 'sitefort' );
 	}
 	?>
-	<?php esc_html_e( 'Do not forward this email; the link grants unlock access to anyone who holds it.', 'sitefort' ); ?>
-</p>
+</div>
 <?php endif; ?>

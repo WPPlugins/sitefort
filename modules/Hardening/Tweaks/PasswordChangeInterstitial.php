@@ -58,18 +58,26 @@ class PasswordChangeInterstitial {
 	 * Surface the reasons handle_submit() can bounce back to wp-login.php.
 	 */
 	public function render_login_notice( $message ) {
+		$text = self::get_login_error_message();
+		return '' === $text ? $message : $message . '<div id="login_error" class="notice notice-error"><p>' . esc_html( $text ) . '</p></div>';
+	}
+
+	public function render_woocommerce_login_notice(): void {
+		$text = self::get_login_error_message();
+		if ( '' !== $text && function_exists( 'wc_print_notice' ) ) {
+			wc_print_notice( esc_html( $text ), 'error' );
+		}
+	}
+
+	private static function get_login_error_message(): string {
 		switch ( sanitize_key( self::read_input_scalar( INPUT_GET, 'sitefort_pw_error' ) ) ) {
 			case 'expired':
-				$text = __( 'That password change request expired before it was submitted. Sign in again to restart it.', 'sitefort' );
-				break;
+				return __( 'That password change request expired before it was submitted. Sign in again to restart it.', 'sitefort' );
 			case 'nonce':
-				$text = __( 'That password change form was no longer valid. Sign in again to restart it.', 'sitefort' );
-				break;
+				return __( 'That password change form was no longer valid. Sign in again to restart it.', 'sitefort' );
 			default:
-				return $message;
+				return '';
 		}
-
-		return $message . '<div id="login_error" class="notice notice-error"><p>' . esc_html( $text ) . '</p></div>';
 	}
 
 	/**
@@ -96,11 +104,10 @@ class PasswordChangeInterstitial {
 			exit;
 		}
 
-		$redirect_to = (string) ( $session['redirect_to'] ?? admin_url() );
-		$error       = sanitize_text_field( self::read_input_scalar( INPUT_GET, 'error' ) );
-		$reason      = (string) ( $session['password_reason'] ?? 'expired' );
+		$error  = sanitize_text_field( self::read_input_scalar( INPUT_GET, 'error' ) );
+		$reason = (string) ( $session['password_reason'] ?? 'expired' );
 
-		$this->render_form_page( $token, $redirect_to, $error, $reason );
+		$this->render_form_page( $token, $error, $reason );
 		exit;
 	}
 
@@ -127,19 +134,18 @@ class PasswordChangeInterstitial {
 			exit;
 		}
 
-		$user_id     = (int) $session['user_id'];
-		$redirect_to = (string) ( $session['redirect_to'] ?? admin_url() );
-		$reason      = (string) ( $session['password_reason'] ?? 'expired' );
+		$user_id = (int) $session['user_id'];
+		$reason  = (string) ( $session['password_reason'] ?? 'expired' );
 
 		$new_password     = self::read_password_field( 'pass1' );
 		$confirm_password = self::read_password_field( 'pass2' );
 
 		if ( $new_password !== $confirm_password ) {
-			$this->redirect_with_error( $token, $redirect_to, 'mismatch' );
+			$this->redirect_with_error( $token, 'mismatch' );
 		}
 
 		if ( empty( $new_password ) ) {
-			$this->redirect_with_error( $token, $redirect_to, 'empty' );
+			$this->redirect_with_error( $token, 'empty' );
 		}
 
 		$user = get_userdata( $user_id );
@@ -151,7 +157,7 @@ class PasswordChangeInterstitial {
 		if ( ! empty( $this->settings['enable_strong_passwords'] )
 			&& WordPressTweaks::user_in_password_policy_scope( $this->settings, $user ) ) {
 			if ( ! $this->wp_tweaks->is_password_strong_enough( $new_password, $user ) ) {
-				$this->redirect_with_error( $token, $redirect_to, 'weak' );
+				$this->redirect_with_error( $token, 'weak' );
 			}
 		}
 
@@ -159,7 +165,7 @@ class PasswordChangeInterstitial {
 			$checker = new BreachedPasswordChecker( $this->settings );
 			$result  = $checker->check_password( $new_password );
 			if ( $result['breached'] ) {
-				$this->redirect_with_error( $token, $redirect_to, 'breached' );
+				$this->redirect_with_error( $token, 'breached' );
 			}
 		}
 
@@ -225,7 +231,7 @@ class PasswordChangeInterstitial {
 	/**
 	 * Redirect back to the form with an error code.
 	 */
-	private function redirect_with_error( string $token, string $redirect_to, string $error_code ): void {
+	private function redirect_with_error( string $token, string $error_code ): void {
 		$url = add_query_arg( 'error', $error_code, Auth::challenge_url( 'password_change', $token ) );
 
 		wp_safe_redirect( $url );
@@ -266,7 +272,7 @@ class PasswordChangeInterstitial {
 	/**
 	 * Render the password change form page.
 	 */
-	private function render_form_page( string $token, string $redirect_to, string $error, string $reason ): void {
+	private function render_form_page( string $token, string $error, string $reason ): void {
 		nocache_headers();
 
 		$labels         = WordPressTweaks::get_password_score_labels();
@@ -341,7 +347,6 @@ class PasswordChangeInterstitial {
 
 			<?php wp_nonce_field( 'sitefort_password_change' ); ?>
 			<input type="hidden" name="sitefort_pw_token" value="<?php echo esc_attr( $token ); ?>" />
-			<input type="hidden" name="redirect_to" value="<?php echo esc_attr( $redirect_to ); ?>" />
 
 			<p class="submit">
 				<input type="submit" name="wp-submit" id="wp-submit"
@@ -357,7 +362,7 @@ class PasswordChangeInterstitial {
 	/**
 	 * Resolve the translated user-facing reason message.
 	 *
-	 * @param string $reason Reason code stored in the password change transient.
+	 * @param string $reason Reason code stored in the challenge session.
 	 * @return string
 	 */
 	private function get_reason_message( string $reason ): string {

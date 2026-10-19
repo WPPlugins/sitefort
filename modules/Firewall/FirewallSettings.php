@@ -58,7 +58,7 @@ final class FirewallSettings {
 			'trusted_proxies' => '',
 			// Stored/customizable copy is data. Defaults are read before init;
 			// translate only when presenting them, never while initializing settings.
-			'lockout_message' => 'Your IP address has been blocked due to suspicious activity.',
+			'lockout_message' => 'Access from this IP address is restricted by this site\'s security settings.',
 			'ban_duration' => 7,
 			'rate_limit_enabled' => false,
 			'rate_limit_requests' => 60,

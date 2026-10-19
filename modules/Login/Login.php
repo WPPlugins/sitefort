@@ -28,6 +28,14 @@ class Login implements Module {
     /** Domain-separates the known-admin MAC from any other use of the secret. */
     private const KNOWN_ADMIN_MAC_PREFIX = 'sitefort-known-admin.v1.';
 
+    private const CHALLENGE_ACTIONS = [
+        'sitefort_captcha_email'   => [ 'step' => 'captcha_email', 'post_field' => 'sitefort_captcha_email_token' ],
+        'sitefort_2fa'             => [ 'step' => 'two_factor', 'post_field' => 'sitefort_2fa_token' ],
+        'sitefort_2fa_setup'       => [ 'step' => 'two_factor_setup', 'post_field' => 'sitefort_2fa_token' ],
+        'sitefort_2fa_reset'       => [ 'step' => 'two_factor_reset', 'post_field' => 'sitefort_2fa_token' ],
+        'sitefort_password_change' => [ 'step' => 'password_change', 'post_field' => 'sitefort_pw_token' ],
+    ];
+
     /** @var bool Guard flag to prevent infinite loops in URL filters. */
     private bool $disable_filters = false;
 
@@ -71,10 +79,6 @@ class Login implements Module {
         $loader->add_filter( 'admin_referrer_policy', $this, 'filter_admin_referrer_policy', 999, 1 );
         $loader->add_action( 'login_init', $this, 'send_referrer_policy', 999, 0 );
     }
-
-    // -------------------------------------------------------------------------
-    // Hook callbacks - request interception
-    // -------------------------------------------------------------------------
 
     /**
      * Intercept requests at init to handle custom slug, wp-admin
@@ -179,7 +183,7 @@ class Login implements Module {
             if ( '' !== $key && (bool) preg_match( '/^[a-zA-Z0-9]{20,}$/', $key ) ) {
                 return; // Looks like a genuine activation link from email.
             }
-            if ( ! is_user_logged_in() && ! $this->is_validated() ) {
+            if ( ! is_user_logged_in() && ! $this->is_validated() && ! $this->is_known_admin_browser() ) {
                 $this->handle_blocked_redirect();
                 return;
             }
@@ -218,28 +222,21 @@ class Login implements Module {
             return;
         }
 
-        // Allow passthrough actions that must work without a private handoff.
-        // Intentionally minimal - logout, lostpassword, etc. are routed through
-        // the private entry path by our URL filters.
         $action = $this->get_effective_login_action();
 
-		// SiteFort challenge actions are private continuations, not public login
-		// endpoints. Allow them only when both the opaque token and its separate
-		// HttpOnly browser binding resolve to the expected current step.
-		$challenge_steps = [
-			'sitefort_captcha_email'  => 'captcha_email',
-			'sitefort_2fa'             => 'two_factor',
-			'sitefort_password_change' => 'password_change',
-		];
-        if ( isset( $challenge_steps[ $action ] ) ) {
+		// Browser recognition grants route access; handlers still validate the challenge.
+		$challenge = self::CHALLENGE_ACTIONS[ $action ] ?? null;
+        if ( null !== $challenge ) {
 			$token = self::read_input_text_scalar( INPUT_GET, 'token' );
 			if ( '' === $token ) {
-				$token = self::read_input_text_scalar( INPUT_POST, 'sitefort_2fa_token' );
+				$token = self::read_input_text_scalar( INPUT_POST, $challenge['post_field'] );
 			}
-			if ( '' === $token ) {
-				$token = self::read_input_text_scalar( INPUT_POST, 'sitefort_pw_token' );
-			}
-			if ( '' !== $token && \SiteFort\Modules\TwoFactor\LoginSessionStore::is_valid_challenge( $token, $challenge_steps[ $action ] ) ) {
+			$known_login_browser = $this->is_validated() || $this->is_known_admin_browser();
+			if ( ( '' !== $token && \SiteFort\Modules\TwoFactor\LoginSessionStore::is_valid_challenge( $token, $challenge['step'] ) ) || $known_login_browser ) {
+				// Refresh route access so expired challenges can return to sign-in.
+				if ( $known_login_browser ) {
+					$this->set_cookie();
+				}
 				return;
 			}
 			$this->handle_blocked_redirect();
@@ -251,7 +248,11 @@ class Login implements Module {
 		// reveal the private login route. Core remains the authority that reports
 		// invalid or expired keys to the user.
 		if ( in_array( $action, [ 'rp', 'resetpass' ], true ) ) {
-			if ( $this->has_password_reset_handoff() ) {
+			$known_login_browser = $this->is_validated() || $this->is_known_admin_browser();
+			if ( $this->has_password_reset_handoff() || $known_login_browser ) {
+				if ( $known_login_browser ) {
+					$this->set_cookie();
+				}
 				return;
 			}
 			$this->handle_blocked_redirect();
@@ -358,6 +359,7 @@ class Login implements Module {
 
         // Validate the short-lived signed handoff cookie.
         if ( $this->is_validated() ) {
+            $this->set_cookie();
             return;
         }
 
@@ -380,10 +382,6 @@ class Login implements Module {
             remove_action( 'template_redirect', 'wp_redirect_admin_locations', 1000 );
         }
     }
-
-    // -------------------------------------------------------------------------
-    // Hook callbacks - URL filtering
-    // -------------------------------------------------------------------------
 
     /**
      * Filter generated site/network URLs to rewrite wp-login.php references.
@@ -570,16 +568,12 @@ class Login implements Module {
             if ( ( $query['action'] ?? '' ) === 'postpass' ) {
                 return $location;
             }
-			$challenge_steps = [
-				'sitefort_captcha_email'  => 'captcha_email',
-				'sitefort_2fa'             => 'two_factor',
-				'sitefort_password_change' => 'password_change',
-			];
 			$challenge_action = (string) ( $query['action'] ?? '' );
+			$challenge        = self::CHALLENGE_ACTIONS[ $challenge_action ] ?? null;
 			$challenge_token  = isset( $query['token'] ) && is_scalar( $query['token'] ) ? sanitize_text_field( (string) $query['token'] ) : '';
-			if ( isset( $challenge_steps[ $challenge_action ] )
+			if ( null !== $challenge
 				&& '' !== $challenge_token
-				&& \SiteFort\Modules\TwoFactor\LoginSessionStore::is_valid_challenge( $challenge_token, $challenge_steps[ $challenge_action ] ) ) {
+				&& \SiteFort\Modules\TwoFactor\LoginSessionStore::is_valid_challenge( $challenge_token, $challenge['step'] ) ) {
 				return remove_query_arg( self::LEGACY_TOKEN_VAR, $location );
 			}
 			if ( in_array( (string) ( $query['action'] ?? '' ), [ 'rp', 'resetpass' ], true ) ) {
@@ -666,10 +660,6 @@ class Login implements Module {
 
         return $url;
     }
-
-    // -------------------------------------------------------------------------
-    // Hook callbacks - comment/email leak prevention
-    // -------------------------------------------------------------------------
 
     /**
      * Replace the "must be logged in" comment form link so it doesn't
@@ -809,14 +799,15 @@ class Login implements Module {
      * Public wrapper for block_access used as a hook callback (Jetpack SSO).
      */
     public function block_access_public(): void {
-        if ( ! is_user_logged_in() && ! $this->is_validated() ) {
-            $this->handle_blocked_redirect();
+        if ( is_user_logged_in() ) {
+            return;
         }
+        if ( $this->is_validated() || $this->is_known_admin_browser() ) {
+            $this->set_cookie();
+            return;
+        }
+        $this->handle_blocked_redirect();
     }
-
-    // -------------------------------------------------------------------------
-    // Signed handoff cookie management
-    // -------------------------------------------------------------------------
 
     /**
      * Check whether the request carries a valid short-lived, signed handoff
@@ -967,10 +958,6 @@ class Login implements Module {
         ] );
         return $token;
     }
-
-    // -------------------------------------------------------------------------
-    // Known-admin browser cookie
-    // -------------------------------------------------------------------------
 
     /**
      * Mark the browser as known when WordPress issues a session cookie.
@@ -1192,10 +1179,6 @@ class Login implements Module {
         return $secret;
     }
 
-    // -------------------------------------------------------------------------
-    // Request handling helpers
-    // -------------------------------------------------------------------------
-
     /**
      * Establish a short-lived browser handoff and redirect to wp-login.php.
      * No credential or reusable secret is placed in the URL.
@@ -1402,8 +1385,8 @@ class Login implements Module {
 
         $this->render_block_page(
             404,
-            __( 'The requested resource could not be found on this server.', 'sitefort' ),
-            __( 'Not Found', 'sitefort' )
+            __( 'The page you requested is unavailable.', 'sitefort' ),
+            __( 'Page not found', 'sitefort' )
         );
     }
 
@@ -1413,8 +1396,9 @@ class Login implements Module {
     private function block_access(): void {
         $this->render_block_page(
             403,
-            __( 'This login page is protected by this site\'s SiteFort access controls.', 'sitefort' ),
-            __( 'Forbidden', 'sitefort' )
+            // Neutral on purpose: naming the login page or the plugin would undo the rename.
+            __( 'Access to this page is restricted.', 'sitefort' ),
+            __( 'Access restricted', 'sitefort' )
         );
     }
 
@@ -1789,10 +1773,6 @@ class Login implements Module {
         return sanitize_key( $this->get_request_action() ?: 'login' );
     }
 
-    // -------------------------------------------------------------------------
-    // Path normalization & matching
-    // -------------------------------------------------------------------------
-
     /**
      * Whether the current request is already using WordPress's canonical
      * public hostname.
@@ -2085,10 +2065,6 @@ class Login implements Module {
         return false;
     }
 
-    // -------------------------------------------------------------------------
-    // Settings
-    // -------------------------------------------------------------------------
-
     /**
      * Read rename-login settings from the Hardening settings option.
      *
@@ -2154,18 +2130,12 @@ class Login implements Module {
 			return true;
 		}
 
-		if ( '' === $login || '' === $key ) {
-			$cookie_name = 'wp-resetpass-' . COOKIEHASH;
-			$cookie      = self::read_cookie_text_scalar( $cookie_name );
-			if ( false === strpos( $cookie, ':' ) ) {
-				return false;
-			}
-			[ $login, $key ] = explode( ':', $cookie, 2 );
-		}
-
-		if ( '' === $login || '' === $key ) {
+		$cookie = self::read_cookie_text_scalar( 'wp-resetpass-' . COOKIEHASH );
+		if ( false === strpos( $cookie, ':' ) ) {
 			return false;
 		}
+		[ $login, $key ] = explode( ':', $cookie, 2 );
+
 		return '' !== $login && '' !== $key;
 	}
 
@@ -2177,7 +2147,7 @@ class Login implements Module {
     }
 
     /**
-     * Callback used by filter_input() for text request values.
+     * Sanitize scalar text request values.
      */
     public static function sanitize_text_request_scalar( $value ): string {
         return is_scalar( $value ) ? sanitize_text_field( (string) $value ) : '';
@@ -2191,6 +2161,7 @@ class Login implements Module {
             return '';
         }
 
+        // Keep the callback inside filter_var() so Plugin Check recognizes sanitization.
         $value = filter_var(
             wp_unslash( (string) $_SERVER[ $key ] ),
             FILTER_CALLBACK,
@@ -2203,7 +2174,8 @@ class Login implements Module {
     }
 
     /**
-     * Callback used by filter_input() for route and query-forwarding values.
+     * Strip control bytes from route and query-forwarding values.
+     * Also used as the FILTER_CALLBACK sanitizer for server input.
      */
     public static function sanitize_route_scalar( $value ): string {
         if ( ! is_scalar( $value ) ) {

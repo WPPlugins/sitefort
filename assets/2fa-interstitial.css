@@ -1,61 +1,170 @@
 *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
 body.sitefort-2fa-body {
-	font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
-	background: #f9fafb;
+	font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+	background: #f5f6f8; color: #111827;
 	display: flex; align-items: center; justify-content: center;
-	min-height: 100vh; padding: 24px;
+	min-height: 100vh; padding: 32px 16px;
 	-webkit-font-smoothing: antialiased;
+	line-height: 1.5;
 }
-.sitefort-2fa-wrap { width: 100%; max-width: 400px; }
+.sitefort-2fa-wrap { width: 100%; max-width: 420px; }
 .sitefort-2fa-card {
-	background: #fff; border-radius: 8px; border: 1px solid #e5e7eb;
-	box-shadow: 0 1px 3px 0 rgb(0 0 0/0.1), 0 1px 2px -1px rgb(0 0 0/0.1);
-	padding: 40px 36px 36px;
+	background: #fff; border: 1px solid #e5e7eb; border-radius: 12px;
+	box-shadow: 0 1px 2px rgb(16 24 40 / 0.04), 0 12px 32px -16px rgb(16 24 40 / 0.14);
+	padding: 40px 36px 28px;
 }
-.sitefort-2fa-head { text-align: center; margin-bottom: 32px; }
-.sitefort-2fa-icon { width: 44px; height: 44px; margin: 0 auto 14px; display: block; }
-.sitefort-2fa-title { font-size: 22px; font-weight: 700; color: #111827; margin: 0 0 4px; letter-spacing: 0; }
-.sitefort-2fa-site { font-size: 14px; color: #6b7280; margin: 0; }
-.sitefort-2fa-alert { padding: 10px 14px; border-radius: 6px; font-size: 14px; line-height: 1.5; margin-bottom: 20px; }
+.sitefort-2fa-sr {
+	position: absolute !important; width: 1px; height: 1px; margin: -1px; padding: 0;
+	overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0;
+}
+
+.sitefort-2fa-head { text-align: center; margin-bottom: 28px; }
+.sitefort-2fa-logo { display: block; max-width: 200px; max-height: 48px; width: auto; height: auto; margin: 0 auto 24px; }
+.sitefort-2fa-icon { display: block; width: 48px; height: 48px; margin: 0 auto 12px; border-radius: 10px; }
+.sitefort-2fa-site { margin: 0 0 20px; font-size: 15px; font-weight: 600; color: #111827; overflow-wrap: anywhere; }
+.sitefort-2fa-title { font-size: 22px; font-weight: 650; line-height: 1.3; letter-spacing: -0.01em; color: #111827; }
+.sitefort-2fa-lede { font-size: 14px; color: #4b5563; margin: 8px auto 0; max-width: 340px; text-wrap: balance; }
+.sitefort-2fa-lede strong { font-weight: 600; color: #111827; overflow-wrap: anywhere; }
+
+.sitefort-2fa-alert { padding: 10px 12px; border-radius: 8px; font-size: 13px; line-height: 1.5; margin-bottom: 20px; }
 .sitefort-2fa-alert-error { background: #fef2f2; color: #991b1b; border: 1px solid #fecaca; }
 .sitefort-2fa-alert-info { background: #eff6ff; color: #1e40af; border: 1px solid #bfdbfe; }
-.sitefort-2fa-alert-success { background: #f0fdf4; color: #166534; border: 1px solid #bbf7d0; }
+
 .sitefort-2fa-group { margin-bottom: 20px; }
-.sitefort-2fa-label { display: block; font-size: 14px; font-weight: 500; color: #374151; margin-bottom: 6px; }
+.sitefort-2fa-label { display: block; margin-bottom: 6px; font-size: 14px; font-weight: 500; }
 .sitefort-2fa-input {
-	width: 100%; padding: 10px 14px;
-	font-size: 18px; font-family: ui-monospace, SFMono-Regular, "SF Mono", Menlo, monospace;
-	letter-spacing: 0.2em; text-align: center;
-	border: 1px solid #d1d5db; border-radius: 6px;
-	outline: none; background: #fff; color: #111827;
-	box-shadow: 0 1px 2px 0 rgb(0 0 0/0.05);
+	width: 100%; height: 52px; padding: 0 14px;
+	font: inherit; color: #111827; background: #fff;
+	border: 1px solid #d1d5db; border-radius: 8px;
+	box-shadow: 0 1px 2px rgb(16 24 40 / 0.05);
+	outline: none; transition: border-color 0.15s, box-shadow 0.15s;
+}
+.sitefort-2fa-input:hover { border-color: #9ca3af; }
+.sitefort-2fa-input:focus { border-color: #2563eb; box-shadow: 0 0 0 3px rgb(37 99 235 / 0.18); }
+.sitefort-2fa-input[aria-invalid="true"] { border-color: #dc2626; }
+.sitefort-2fa-input[aria-invalid="true"]:focus { box-shadow: 0 0 0 3px rgb(220 38 38 / 0.15); }
+.sitefort-2fa-input-code {
+	font-family: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace;
+	font-size: 24px; font-weight: 500; text-align: center;
+	letter-spacing: 0.45em; padding-left: calc(14px + 0.45em);
+	font-variant-numeric: tabular-nums;
+}
+.sitefort-2fa-input-recovery {
+	font-family: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace;
+	font-size: 16px; letter-spacing: 0.06em;
+}
+.sitefort-2fa-input-recovery::placeholder { color: #9ca3af; }
+
+/* Segmented code: script-drawn slots under a transparent input */
+.sitefort-2fa-otp { position: relative; }
+.sitefort-2fa-otp-slots { display: none; }
+.sitefort-2fa-otp.is-ready .sitefort-2fa-otp-slots { display: flex; align-items: center; justify-content: center; gap: 8px; pointer-events: none; }
+.sitefort-2fa-otp.is-ready .sitefort-2fa-input-code {
+	position: absolute; inset: 0; z-index: 1; height: 100%; padding: 0;
+	color: transparent; caret-color: transparent; -webkit-text-fill-color: transparent;
+	background: transparent; border-color: transparent; box-shadow: none;
+	letter-spacing: 0; font-size: 16px;
+}
+.sitefort-2fa-otp.is-ready .sitefort-2fa-input-code::selection { background: transparent; }
+.sitefort-2fa-otp.is-ready .sitefort-2fa-input-code:-webkit-autofill { transition: background-color 9999s; }
+.sitefort-2fa-otp-slot {
+	flex: 1 1 0; min-width: 0; max-width: 52px; height: 56px;
+	display: flex; align-items: center; justify-content: center;
+	font-family: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace;
+	font-size: 24px; font-weight: 600; color: #111827; font-variant-numeric: tabular-nums;
+	background: #fff; border: 1px solid #d1d5db; border-radius: 8px;
+	box-shadow: 0 1px 2px rgb(16 24 40 / 0.05);
 	transition: border-color 0.15s, box-shadow 0.15s;
 }
-.sitefort-2fa-input:focus { border-color: #00CC66; box-shadow: 0 0 0 3px rgba(0,204,102,0.15); }
-.sitefort-2fa-input::placeholder { color: #d1d5db; letter-spacing: 0.35em; }
-.sitefort-2fa-input-recovery { font-size: 15px; letter-spacing: 0.08em; text-align: left; }
-.sitefort-2fa-help { font-size: 14px; color: #6b7280; margin-top: 8px; text-align: center; }
-.sitefort-2fa-link {
-	background: none; border: none; color: #2563eb; font-size: 14px;
-	cursor: pointer; padding: 0; text-decoration: underline; text-underline-offset: 2px;
+.sitefort-2fa-otp-sep { flex: none; width: 10px; height: 2px; border-radius: 1px; background: #d1d5db; }
+.sitefort-2fa-otp:hover .sitefort-2fa-otp-slot { border-color: #9ca3af; }
+.sitefort-2fa-otp .sitefort-2fa-otp-slot.is-active { border-color: #2563eb; box-shadow: 0 0 0 3px rgb(37 99 235 / 0.18); }
+.sitefort-2fa-otp-slot.is-active:not(.is-filled)::after {
+	content: ""; width: 2px; height: 24px; border-radius: 1px; background: #111827;
+	animation: sitefort-2fa-caret 1.1s steps(1) infinite;
 }
-.sitefort-2fa-link:hover { color: #1d4ed8; }
-.sitefort-2fa-toggle { display: inline-block; font-size: 14px; color: #2563eb; text-decoration: none; margin-bottom: 20px; }
-.sitefort-2fa-toggle:hover { color: #1d4ed8; text-decoration: underline; }
-.sitefort-2fa-remember { display: flex; align-items: center; gap: 8px; margin-bottom: 24px; }
-.sitefort-2fa-remember input[type="checkbox"] { width: 16px; height: 16px; accent-color: #00CC66; cursor: pointer; border-radius: 4px; }
-.sitefort-2fa-remember label { font-size: 14px; color: #374151; cursor: pointer; user-select: none; }
+.sitefort-2fa-otp.is-invalid .sitefort-2fa-otp-slot { border-color: #dc2626; }
+.sitefort-2fa-otp.is-invalid .sitefort-2fa-otp-slot.is-active { box-shadow: 0 0 0 3px rgb(220 38 38 / 0.15); }
+@keyframes sitefort-2fa-caret { 50% { opacity: 0; } }
+
+.sitefort-2fa-field-error { font-size: 13px; color: #b91c1c; margin-top: 8px; }
+.sitefort-2fa-resend { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 6px; font-size: 13px; color: #6b7280; margin-top: 12px; }
+.sitefort-2fa-resend-text.is-success { color: #047857; }
+
+.sitefort-2fa-link {
+	background: none; border: 0; padding: 0; font: inherit;
+	color: #2563eb; font-weight: 500; text-decoration: none; cursor: pointer;
+	border-radius: 2px;
+}
+.sitefort-2fa-link:hover { color: #1d4ed8; text-decoration: underline; text-underline-offset: 2px; }
+.sitefort-2fa-link:focus-visible { outline: 2px solid #2563eb; outline-offset: 2px; }
+.sitefort-2fa-link:disabled { color: #6b7280; cursor: default; text-decoration: none; font-variant-numeric: tabular-nums; }
+.sitefort-2fa-link-muted { color: #4b5563; }
+.sitefort-2fa-link-muted:hover { color: #111827; }
+
+.sitefort-2fa-remember { display: flex; align-items: flex-start; gap: 10px; margin-bottom: 24px; font-size: 14px; color: #374151; cursor: pointer; user-select: none; }
+.sitefort-2fa-remember input { flex: none; width: 16px; height: 16px; margin-top: 3px; accent-color: #2563eb; cursor: pointer; }
+.sitefort-2fa-remember input:focus-visible { outline: 2px solid #2563eb; outline-offset: 2px; }
+.sitefort-2fa-remember-help { display: block; margin-top: 4px; font-size: 12px; color: #6b7280; }
+
 .sitefort-2fa-btn {
-	display: block; width: 100%; padding: 12px;
-	font-size: 15px; font-weight: 600; color: #fff;
-	background: #071C2C; border: none; border-radius: 6px;
-	cursor: pointer; transition: background 0.15s;
+	display: block; width: 100%; height: 44px;
+	font: inherit; font-size: 15px; font-weight: 600; color: #fff;
+	background: #071C2C; border: 0; border-radius: 8px;
+	cursor: pointer; transition: background 0.15s, opacity 0.15s;
 }
 .sitefort-2fa-btn:hover { background: #0f2d42; }
-.sitefort-2fa-btn:focus-visible { outline: 2px solid #00CC66; outline-offset: 2px; }
-.sitefort-2fa-divider { height: 1px; background: #e5e7eb; margin: 24px 0 20px; }
-.sitefort-2fa-footer { text-align: center; }
-.sitefort-2fa-footer a { font-size: 14px; color: #6b7280; text-decoration: none; }
-.sitefort-2fa-footer a:hover { color: #374151; }
-.sitefort-2fa-branding { text-align: center; margin-top: 24px; }
-.sitefort-2fa-branding span { font-size: 14px; color: #9ca3af; }
+.sitefort-2fa-btn:focus-visible { outline: 2px solid #2563eb; outline-offset: 2px; }
+.sitefort-2fa-btn[aria-disabled="true"] { opacity: 0.7; cursor: progress; }
+
+.sitefort-2fa-alt {
+	display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px 16px;
+	margin-top: 24px; padding-top: 20px; border-top: 1px solid #e5e7eb;
+	font-size: 13px;
+}
+
+.sitefort-2fa-branding { text-align: center; margin-top: 20px; font-size: 12px; color: #6b7280; }
+
+@media (max-width: 480px) {
+	body.sitefort-2fa-body { align-items: flex-start; padding-top: 24px; }
+	.sitefort-2fa-card { padding: 32px 20px 24px; }
+	.sitefort-2fa-otp.is-ready .sitefort-2fa-otp-slots { gap: 6px; }
+	.sitefort-2fa-otp-slot { height: 52px; font-size: 22px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.sitefort-2fa-input, .sitefort-2fa-btn, .sitefort-2fa-otp-slot { transition: none; }
+	.sitefort-2fa-otp-slot.is-active:not(.is-filled)::after { animation: none; }
+}
+
+/* Sign-in setup */
+.sitefort-2fa-choices { display: grid; gap: 10px; }
+.sitefort-2fa-choice {
+	display: block; width: 100%; padding: 14px 16px; text-align: left;
+	font: inherit; color: #111827; background: #fff;
+	border: 1px solid #d1d5db; border-radius: 8px; cursor: pointer;
+	box-shadow: 0 1px 2px rgb(16 24 40 / 0.05); transition: border-color 0.15s, box-shadow 0.15s;
+}
+.sitefort-2fa-choice:hover { border-color: #2563eb; }
+.sitefort-2fa-choice:focus-visible { outline: 2px solid #2563eb; outline-offset: 2px; }
+.sitefort-2fa-choice-title { display: block; font-size: 15px; font-weight: 600; }
+.sitefort-2fa-choice-text { display: block; margin-top: 2px; font-size: 13px; color: #4b5563; overflow-wrap: anywhere; }
+.sitefort-2fa-qr { display: block; width: 184px; height: 184px; margin: 0 auto 16px; padding: 6px; background: #fff; border: 1px solid #e5e7eb; border-radius: 8px; image-rendering: pixelated; }
+.sitefort-2fa-key-label { font-size: 13px; color: #4b5563; text-align: center; }
+.sitefort-2fa-key {
+	margin: 6px 0 20px; padding: 8px 10px; text-align: center;
+	font-family: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace;
+	font-size: 13px; color: #111827; overflow-wrap: anywhere;
+	background: #f9fafb; border: 1px solid #e5e7eb; border-radius: 8px; user-select: all;
+}
+.sitefort-2fa-codes {
+	display: grid; grid-template-columns: repeat(auto-fit, minmax(9.5rem, 1fr)); gap: 8px 12px;
+	padding: 12px; list-style: none; text-align: center; white-space: nowrap;
+	font-family: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace;
+	font-size: 13px; color: #111827; font-variant-numeric: tabular-nums;
+	background: #f9fafb; border: 1px solid #e5e7eb; border-radius: 8px;
+}
+.sitefort-2fa-codes-actions { margin: 10px 0 20px; font-size: 13px; text-align: center; }
+@media (prefers-reduced-motion: reduce) {
+	.sitefort-2fa-choice { transition: none; }
+}

@@ -39,8 +39,7 @@ class LockoutUnlockLink {
 	}
 
 	/**
-	 * Link lifetime: at least the lockout duration so the link outlives the
-	 * lockout it reports, clamped to a day.
+	 * Unlock links last at least one hour, capped at one day.
 	 */
 	public static function validity_seconds(): int {
 		$settings = Hardening::get_saved_settings();
@@ -56,10 +55,10 @@ class LockoutUnlockLink {
 		if ( self::too_many_invalid_attempts( $request_ip ) ) {
 			self::render_page(
 				403,
-				__('Unlock Unavailable', 'sitefort'),
+				__('Unlock requests temporarily paused', 'sitefort'),
 				'HTTP 403',
-				'<p class="subtitle">' . esc_html__( 'Unlock requests from your network are temporarily paused.', 'sitefort' ) . '</p>'
-				. '<div class="reason-box"><p>' . esc_html__( 'Too many invalid unlock attempts. Please try again in a few minutes.', 'sitefort' ) . '</p></div>'
+				'<p class="subtitle">' . esc_html__( 'Too many invalid unlock requests were received from this connection.', 'sitefort' ) . '</p>'
+				. '<div class="reason-box"><p>' . esc_html__( 'Try again later.', 'sitefort' ) . '</p></div>'
 			);
 		}
 
@@ -69,10 +68,10 @@ class LockoutUnlockLink {
 			self::record_invalid_attempt( $request_ip );
 			self::render_page(
 				403,
-				__('Link Invalid or Expired', 'sitefort'),
+				__('This unlock link is unavailable', 'sitefort'),
 				'HTTP 403',
-				'<p class="subtitle">' . esc_html__( 'This unlock link could not be used.', 'sitefort' ) . '</p>'
-				. '<div class="reason-box"><p>' . esc_html__( 'Links expire a while after the lockout that produced them. A fresh one arrives with the next lockout notification, or lift lockouts from the SiteFort dashboard.', 'sitefort' ) . '</p></div>'
+				'<p class="subtitle">' . esc_html__( 'This link is invalid or has expired.', 'sitefort' ) . '</p>'
+				. '<div class="reason-box"><p>' . esc_html__( 'Use a valid link from a recent lockout email, or ask an administrator to review sign-in blocks in SiteFort.', 'sitefort' ) . '</p></div>'
 			);
 		}
 
@@ -84,12 +83,12 @@ class LockoutUnlockLink {
 			self::perform_unlock( $parsed['type'], $parsed['identifier'], $request_ip );
 			self::render_page(
 				200,
-				__('Lockout Removed', 'sitefort'),
+				__('Sign-in blocks removed', 'sitefort'),
 				'',
-				'<div class="stack-center">'
+				'<div class="unlock-details">'
 				. '<div class="subject-label">' . esc_html( self::scope_label( $parsed['type'] ) ) . '</div>'
 				. '<div class="subject-chip">' . esc_html( $parsed['identifier'] ) . '</div>'
-				. '<p class="note">' . esc_html__( 'The lockout has been removed and the failed-attempt counter reset. You can try signing in again.', 'sitefort' ) . '</p>'
+				. '<p class="note">' . esc_html__( 'The active sign-in lockouts have been removed. You can try signing in again.', 'sitefort' ) . '</p>'
 				. '</div>'
 			);
 		}
@@ -149,8 +148,7 @@ class LockoutUnlockLink {
 	}
 
 	private static function perform_unlock( string $type, string $identifier, string $request_ip ): void {
-		// Reset attempt counters for the named subject and the clicker so one
-		// stray failure cannot re-lock them straight away.
+		// Reset counters for the subject and requesting IP to prevent immediate re-locking.
 		if ( 'ip' === $type ) {
 			Hardening::clear_ip_login_attempts( $identifier );
 		} else {
@@ -160,9 +158,7 @@ class LockoutUnlockLink {
 			Hardening::clear_ip_login_attempts( $request_ip );
 		}
 
-		// Every unlock link comes from the same admin mailbox, so a confirmed
-		// click means "let me back in"; an old-but-valid link must never
-		// half-fix a newer lockout.
+		// Clear all active sign-in lockouts so an older valid link also resolves newer lockouts.
 		$counts  = LockoutRegistry::count_active_lockouts();
 		$cleared = ( $counts['ip'] ?? 0 ) + ( $counts['user'] ?? 0 );
 		LockoutRegistry::clear_all_lockouts();
@@ -233,19 +229,19 @@ class LockoutUnlockLink {
 	}
 
 	private static function render_confirm_page( string $token, string $type, string $identifier ): void {
-		$body = '<div class="stack-center">'
+		$body = '<div class="unlock-details">'
 			. '<div class="subject-label">' . esc_html( self::scope_label( $type ) ) . '</div>'
 			. '<div class="subject-chip">' . esc_html( $identifier ) . '</div>'
-			. '<p class="note">' . esc_html__( 'Unlocking allows sign-in attempts again and resets the failed-attempt counter.', 'sitefort' ) . '</p>'
+			. '<p class="note">' . esc_html__( 'This will remove all active account and IP sign-in lockouts on this site and reset the related failed-attempt counters. Continue only if you recognize the activity.', 'sitefort' ) . '</p>'
 			. '<form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '">'
 			. '<input type="hidden" name="action" value="sitefort_unlock">'
 			. '<input type="hidden" name="t" value="' . esc_attr( $token ) . '">'
-			. '<button type="submit" class="action-btn">' . esc_html__( 'Unlock', 'sitefort' ) . '</button>'
+			. '<button type="submit" class="action-btn">' . esc_html__( 'Remove sign-in blocks', 'sitefort' ) . '</button>'
 			. '</form>'
 			. '<p class="micro">' . esc_html__( 'Nothing changes until you confirm.', 'sitefort' ) . '</p>'
 			. '</div>';
 
-		self::render_page( 200, __('Confirm Unlock', 'sitefort'), '', $body );
+		self::render_page( 200, __('Remove sign-in blocks?', 'sitefort'), '', $body );
 	}
 
 	private static function scope_label( string $type ): string {
@@ -253,8 +249,7 @@ class LockoutUnlockLink {
 	}
 
 	/**
-	 * Renders through the shared branded shell: works logged-out, never
-	 * touches the theme, and shows no login URL so login rename stays hidden.
+	 * Use the standalone shell without exposing the private login URL.
 	 *
 	 * @param string $body Pre-escaped HTML.
 	 */

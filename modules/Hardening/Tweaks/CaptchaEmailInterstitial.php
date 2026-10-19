@@ -56,7 +56,16 @@ final class CaptchaEmailInterstitial {
 		}
 
 		$code = preg_replace( '/\D+/', '', self::request_scalar( INPUT_POST, 'email_code' ) );
-		if ( is_string( $code ) && LoginSessionStore::verify_email_code( $token, $code ) ) {
+		if ( ! is_string( $code ) || '' === $code ) {
+			wp_safe_redirect( add_query_arg( 'error', 'missing', Auth::challenge_url( 'captcha_email', $token ) ) );
+			exit;
+		}
+		$verified = LoginSessionStore::verify_email_code( $token, $code );
+		if ( is_wp_error( $verified ) ) {
+			wp_safe_redirect( add_query_arg( 'error', 'unavailable', Auth::challenge_url( 'captcha_email', $token ) ) );
+			exit;
+		}
+		if ( true === $verified ) {
 			$settings = Hardening::get_saved_settings();
 			CaptchaTelemetry::record( (string) ( $settings['captcha_provider'] ?? 'recaptcha_v3' ), (string) ( $session['source'] ?? '' ) === 'woocommerce' ? 'woo_login' : 'core_login', 'email_verified' );
 			\SiteFort\Modules\AuditLog\AuditLog::add_log(
@@ -109,6 +118,10 @@ final class CaptchaEmailInterstitial {
 			$message = __( 'That verification code was invalid. Check the latest email and try again.', 'sitefort' );
 		} elseif ( 'nonce' === $error ) {
 			$message = __( 'The verification form expired. Please try again.', 'sitefort' );
+		} elseif ( 'unavailable' === $error ) {
+			$message = __( 'Verification is temporarily unavailable. Try again shortly.', 'sitefort' );
+		} elseif ( 'missing' === $error ) {
+			$message = __( 'Enter the 6-digit code.', 'sitefort' );
 		} elseif ( 'resent' === $error ) {
 			$message = __( 'A new verification code was sent.', 'sitefort' );
 		} elseif ( 'cooldown' === $error ) {

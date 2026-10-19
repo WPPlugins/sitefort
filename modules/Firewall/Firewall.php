@@ -620,7 +620,7 @@ class Firewall implements Module {
 
     private function block_spoofed_crawler(): void {
         $this->ip_blocking->block_request(
-            __('This request was blocked due to suspicious activity.', 'sitefort'),
+            __('This request matched a security rule and was blocked.', 'sitefort'),
             'Spoofed Crawler'
         );
     }
@@ -643,14 +643,14 @@ class Firewall implements Module {
         $source = (string) ( $decision['source'] ?? '' );
 
         if ( $source === 'blocked_ip' ) {
-            return __('Access for this IP address is temporarily restricted under this site\'s security policy. If you believe this is an error, contact the site administrator and provide the reference ID below.', 'sitefort');
+            return __('Access from this IP address is restricted by this site\'s security settings.', 'sitefort');
         }
 
         if ( $source === 'blocked_country' ) {
-            return __('Access from your region is restricted by this site\'s security policy.', 'sitefort');
+            return __('Access from your detected region is restricted by this site\'s security settings.', 'sitefort');
         }
 
-        return __('This request was blocked due to suspicious activity.', 'sitefort');
+        return __('This request matched a security rule and was blocked.', 'sitefort');
     }
 
     /**
@@ -663,7 +663,7 @@ class Firewall implements Module {
             'request_uri' => IpDetector::get_server_value( 'REQUEST_URI' ),
         ] );
         require_once __DIR__ . '/block-page.php';
-        sitefort_render_block_page( 503, __('Access is temporarily restricted while site-wide security controls are in effect.', 'sitefort'), IpDetector::get_ip() );
+        sitefort_render_block_page( 503, __('Site-wide security restrictions are active.', 'sitefort'), IpDetector::get_ip() );
         exit;
     }
 

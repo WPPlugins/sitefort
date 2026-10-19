@@ -143,9 +143,6 @@ class ScanStatusRepository {
      */
     public static function get_recent( $limit = 100 ) {
         try {
-            global $wpdb;
-            $table = self::get_table();
-
             $limit = absint( $limit );
             if ( $limit <= 0 || $limit > 1000 ) {
                 $limit = 100;
@@ -176,7 +173,6 @@ class ScanStatusRepository {
     public static function clear_all() {
         try {
             global $wpdb;
-            $table = self::get_table();
 
             $result = self::query_prepared( 'TRUNCATE TABLE ' . self::table_identifier() );
 
@@ -202,7 +198,6 @@ class ScanStatusRepository {
     public static function trim( $cutoff_time ) {
         try {
             global $wpdb;
-            $table = self::get_table();
 
             // Validate input
             if ( ! is_numeric( $cutoff_time ) || $cutoff_time <= 0 ) {
@@ -238,7 +233,6 @@ class ScanStatusRepository {
     public static function trim_by_count( $keep_count = 10000 ) {
         try {
             global $wpdb;
-            $table = self::get_table();
 
             $keep_count = absint( $keep_count );
             if ( $keep_count <= 0 ) {

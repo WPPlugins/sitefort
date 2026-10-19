@@ -38,6 +38,9 @@
   "admin/app/src/components/scanner/QuarantineVault.tsx": [
     "assets/admin-app/pages/scanner.js"
   ],
+  "admin/app/src/components/scanner/scanHistory.ts": [
+    "assets/admin-app/pages/scanner.js"
+  ],
   "admin/app/src/components/scanner/ScannerStateStepper.tsx": [
     "assets/admin-app/pages/scanner.js"
   ],
@@ -110,6 +113,15 @@
   "admin/app/src/entries/network.tsx": [
     "assets/admin-app/pages/network.js"
   ],
+  "admin/app/src/account.css?inline": [
+    "assets/admin-app/pages/account-security.js"
+  ],
+  "admin/app/src/entries/account-security.tsx": [
+    "assets/admin-app/pages/account-security.js"
+  ],
+  "admin/app/src/utils/locale.ts": [
+    "assets/admin-app/chunks/shared.js"
+  ],
   "admin/app/src/components/common/TranslatedText.tsx": [
     "assets/admin-app/chunks/shared.js"
   ],
@@ -170,6 +182,9 @@
   "admin/app/src/components/skeletons/DashboardSkeleton.tsx": [
     "assets/admin-app/chunks/shared.js"
   ],
+  "admin/app/src/components/common/DateRangeCalendar.tsx": [
+    "assets/admin-app/chunks/shared.js"
+  ],
   "admin/app/src/components/common/ConfirmModal.tsx": [
     "assets/admin-app/chunks/shared.js"
   ],
@@ -182,10 +197,16 @@
   "admin/app/src/components/common/buttonStyles.ts": [
     "assets/admin-app/chunks/shared.js"
   ],
+  "admin/app/src/components/common/SummaryCard.tsx": [
+    "assets/admin-app/chunks/shared.js"
+  ],
   "admin/app/src/components/common/ErrorBoundary.tsx": [
     "assets/admin-app/chunks/shared.js"
   ],
   "admin/app/src/components/skeletons/ScannerSkeleton.tsx": [
+    "assets/admin-app/chunks/shared.js"
+  ],
+  "admin/app/src/components/common/ActivationCard.tsx": [
     "assets/admin-app/chunks/shared.js"
   ],
   "admin/app/src/components/common/FileDiffModal.tsx": [
@@ -218,13 +239,13 @@
   "admin/app/src/components/skeletons/FirewallSkeleton.tsx": [
     "assets/admin-app/chunks/shared.js"
   ],
+  "admin/app/src/components/common/SectionHeading.tsx": [
+    "assets/admin-app/chunks/shared.js"
+  ],
   "admin/app/src/components/common/VerticalNav.tsx": [
     "assets/admin-app/chunks/shared.js"
   ],
   "admin/app/src/components/common/SaveButton.tsx": [
-    "assets/admin-app/chunks/shared.js"
-  ],
-  "admin/app/src/components/common/SectionHeading.tsx": [
     "assets/admin-app/chunks/shared.js"
   ],
   "admin/app/src/components/skeletons/HardeningSkeleton.tsx": [
@@ -242,16 +263,25 @@
   "admin/app/src/components/common/RoleScopeSelector.tsx": [
     "assets/admin-app/chunks/shared.js"
   ],
-  "admin/app/src/components/common/VerifiedUserIcon.tsx": [
+  "admin/app/src/components/common/HorizontalNav.tsx": [
+    "assets/admin-app/chunks/shared.js"
+  ],
+  "admin/app/src/components/common/Dialog.tsx": [
     "assets/admin-app/chunks/shared.js"
   ],
   "admin/app/src/services/twoFactorOverview.ts": [
+    "assets/admin-app/chunks/shared.js"
+  ],
+  "admin/app/src/components/common/VerifiedUserIcon.tsx": [
     "assets/admin-app/chunks/shared.js"
   ],
   "admin/app/src/components/skeletons/VulnerabilitySkeleton.tsx": [
     "assets/admin-app/chunks/shared.js"
   ],
   "admin/app/src/components/skeletons/AuditLogSkeleton.tsx": [
+    "assets/admin-app/chunks/shared.js"
+  ],
+  "admin/app/src/components/common/OtpInput.tsx": [
     "assets/admin-app/chunks/shared.js"
   ],
   "admin/app/src/components/common/MaskedSecretField.tsx": [
@@ -263,8 +293,8 @@
   "admin/app/src/components/wizard/LaunchWizard.tsx": [
     "assets/admin-app/chunks/LaunchWizard.js"
   ],
-  "admin/app/src/utils/locale.ts": [
-    "assets/admin-app/chunks/locale.js"
+  "admin/app/src/hooks/usePopoverDismiss.ts": [
+    "assets/admin-app/chunks/usePopoverDismiss.js"
   ],
   "admin/app/src/utils/authActivity.ts": [
     "assets/admin-app/chunks/authActivity.js"
@@ -304,6 +334,24 @@
   ],
   "admin/app/src/components/scanner/settingsState.ts": [
     "assets/admin-app/chunks/settingsState.js"
+  ],
+  "admin/app/src/components/firewall/logBlockReasons.ts": [
+    "assets/admin-app/chunks/Firewall.js"
+  ],
+  "admin/app/src/components/firewall/logFilterParams.ts": [
+    "assets/admin-app/chunks/Firewall.js"
+  ],
+  "admin/app/src/components/firewall/logShared.ts": [
+    "assets/admin-app/chunks/Firewall.js"
+  ],
+  "admin/app/src/components/firewall/LogCustomRange.tsx": [
+    "assets/admin-app/chunks/Firewall.js"
+  ],
+  "admin/app/src/components/firewall/LogEventDetails.tsx": [
+    "assets/admin-app/chunks/Firewall.js"
+  ],
+  "admin/app/src/components/firewall/LogOverview.tsx": [
+    "assets/admin-app/chunks/Firewall.js"
   ],
   "admin/app/src/components/firewall/FirewallLogTab.tsx": [
     "assets/admin-app/chunks/Firewall.js"
@@ -368,10 +416,22 @@
   "admin/app/src/components/hardening/LoginProtectionOperations.tsx": [
     "assets/admin-app/chunks/Hardening.js"
   ],
+  "admin/app/src/components/twoFactor/status.tsx": [
+    "assets/admin-app/chunks/Hardening.js"
+  ],
+  "admin/app/src/components/twoFactor/UserActionDialogs.tsx": [
+    "assets/admin-app/chunks/Hardening.js"
+  ],
+  "admin/app/src/components/twoFactor/TwoFactorUsers.tsx": [
+    "assets/admin-app/chunks/Hardening.js"
+  ],
   "admin/app/src/components/TwoFactor.tsx": [
     "assets/admin-app/chunks/Hardening.js"
   ],
   "admin/app/src/components/Headers.tsx": [
+    "assets/admin-app/chunks/Hardening.js"
+  ],
+  "admin/app/src/utils/adminPage.ts": [
     "assets/admin-app/chunks/Hardening.js"
   ],
   "admin/app/src/utils/siteUrls.ts": [
@@ -379,6 +439,33 @@
   ],
   "admin/app/src/components/Hardening.tsx": [
     "assets/admin-app/chunks/Hardening.js"
+  ],
+  "admin/app/src/components/twoFactor/statusStyles.ts": [
+    "assets/admin-app/chunks/AccountTwoFactor.js"
+  ],
+  "admin/app/src/components/twoFactor/helpers.ts": [
+    "assets/admin-app/chunks/AccountTwoFactor.js"
+  ],
+  "admin/app/src/components/twoFactor/layout.tsx": [
+    "assets/admin-app/chunks/AccountTwoFactor.js"
+  ],
+  "admin/app/src/components/twoFactor/fields.tsx": [
+    "assets/admin-app/chunks/AccountTwoFactor.js"
+  ],
+  "admin/app/src/components/account/MethodCard.tsx": [
+    "assets/admin-app/chunks/AccountTwoFactor.js"
+  ],
+  "admin/app/src/components/twoFactor/RecoveryCodesPanel.tsx": [
+    "assets/admin-app/chunks/AccountTwoFactor.js"
+  ],
+  "admin/app/src/components/account/SetupDialog.tsx": [
+    "assets/admin-app/chunks/AccountTwoFactor.js"
+  ],
+  "admin/app/src/components/account/AccountDialogs.tsx": [
+    "assets/admin-app/chunks/AccountTwoFactor.js"
+  ],
+  "admin/app/src/components/account/AccountTwoFactor.tsx": [
+    "assets/admin-app/chunks/AccountTwoFactor.js"
   ],
   "admin/app/src/components/settings/LicenseTab.tsx": [
     "assets/admin-app/chunks/LicenseTab.js"

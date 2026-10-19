@@ -69,6 +69,14 @@ class FirewallBypass {
 	private static ?bool $server_verify_cache = null;
 
 	/**
+	 * Server-side PHP scripts that load WordPress have no client IP or user
+	 * agent, so the bot rules would otherwise treat them as anonymous bots.
+	 */
+	private static function is_command_line(): bool {
+		return in_array( PHP_SAPI, [ 'cli', 'phpdbg' ], true );
+	}
+
+	/**
 	 * Check whether the current request should bypass all firewall checks.
 	 *
 	 * @return bool True if the firewall should be skipped entirely.
@@ -83,8 +91,8 @@ class FirewallBypass {
 			return self::cache_result( true );
 		}
 
-		// 2. WP-CLI requests should never be blocked.
-		if ( defined( 'WP_CLI' ) && WP_CLI ) {
+		// 2. WP-CLI and other command-line runs should never be blocked.
+		if ( ( defined( 'WP_CLI' ) && WP_CLI ) || self::is_command_line() ) {
 			return self::cache_result( true );
 		}
 
@@ -133,7 +141,7 @@ class FirewallBypass {
 			return true;
 		}
 
-		if ( defined( 'WP_CLI' ) && WP_CLI ) {
+		if ( ( defined( 'WP_CLI' ) && WP_CLI ) || self::is_command_line() ) {
 			return true;
 		}
 

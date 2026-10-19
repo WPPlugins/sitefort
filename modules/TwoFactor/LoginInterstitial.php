@@ -11,67 +11,32 @@ if ( ! defined( 'ABSPATH' ) ) {
 use SiteFort\Includes\MasterKey;
 use SiteFort\Includes\RequestInput;
 use SiteFort\Includes\SecretManager;
+use SiteFort\Includes\SiteIdentity;
 use SiteFort\Modules\Auth\Auth;
 
-/**
- * Login interstitial for Two-Factor Authentication.
- *
- * Intercepts the WordPress authentication flow to present a method-aware
- * 2FA challenge, verify the submitted factor, and manage "remember this
- * device" cookies.
- *
- */
+/** Sign-in 2FA challenge and remember-device cookies. */
 class LoginInterstitial {
 
-	/**
-	 * Maximum failed verification attempts allowed for a challenge.
-	 */
 	private const MAX_FAIL_COUNT = 5;
 
-	/**
-	 * Cookie name for the "remember device" feature.
-	 */
 	private const REMEMBER_COOKIE = 'sitefort_2fa_remember';
 
-	/**
-	 * HMAC algorithm used for cookie signatures.
-	 */
 	private const HMAC_ALGO = 'sha256';
 
-	/**
-	 * User meta key for tracking when enforcement was first seen.
-	 */
-	private const ENFORCE_META = 'sitefort_2fa_enforce_since';
-
-	/**
-	 * Module settings.
-	 *
-	 * @var array
-	 */
 	private array $settings;
 
 	/**
-	 * Remember-device cookies cleared during the current request.
+	 * Remember-device cookies cleared during this request.
 	 *
 	 * @var array<string,bool>
 	 */
 	private array $cleared_remember_cookies = [];
 
-	/**
-	 * Constructor.
-	 *
-	 * @param array $settings Module settings from TwoFactor controller.
-	 */
 	public function __construct( array $settings ) {
 		$this->settings = $settings;
 	}
 
-	/**
-	 * Render the 2FA challenge form.
-	 *
-	 * Hooked to `login_form_sitefort_2fa`. Displays a complete HTML
-	 * page styled like the WordPress login form.
-	 */
+	/** Hooked to `login_form_sitefort_2fa`. */
 	public function render_2fa_form(): void {
 		// filter_input(INPUT_SERVER) is empty on some SAPIs, which would drop the submit.
 		if ( 'POST' === strtoupper( sanitize_text_field( wp_unslash( $_SERVER['REQUEST_METHOD'] ?? '' ) ) ) ) {
@@ -91,26 +56,80 @@ class LoginInterstitial {
 			exit;
 		}
 
-		$user_id            = (int) ( $session['user_id'] ?? 0 );
-		$redirect_to        = (string) ( $session['redirect_to'] ?? admin_url() );
-		$error              = sanitize_text_field( self::get_query_value( 'error' ) );
-		$method             = self::normalize_method( (string) ( $session['method'] ?? 'totp' ) );
-		$notice_code        = (string) ( $session['notice_code'] ?? '' );
-		$resent             = self::has_query_value( 'resent' );
-		$recovery_available = $user_id > 0 && RecoveryCodes::get_remaining_count( $user_id ) > 0;
+		if ( self::has_query_value( 'cancel' ) ) {
+			LoginSessionStore::delete( $token );
+			wp_safe_redirect( wp_login_url() );
+			exit;
+		}
 
-		$this->render_form_page( $token, $redirect_to, $error, $method, $resent, $recovery_available, $notice_code );
+		if ( self::has_query_value( 'reset' ) || 'reset_required' === $session['notice_code'] ) {
+			( new ResetInterstitial() )->render_start( $token, $session );
+			return;
+		}
+
+		$user_id            = (int) ( $session['user_id'] ?? 0 );
+		$method             = self::normalize_method( (string) ( $session['method'] ?? 'totp' ) );
+		$recovery_available = $user_id > 0 && RecoveryCodes::get_remaining_count( $user_id ) > 0;
+		$view               = $method !== 'recovery' && $recovery_available && self::has_query_value( 'recovery' ) ? 'recovery' : $method;
+
+		$this->render_form_page(
+			$token,
+			$session,
+			$view,
+			sanitize_key( self::get_query_value( 'error' ) ),
+			sanitize_key( self::get_query_value( 'resend' ) ),
+			$recovery_available
+		);
 		exit;
 	}
 
 	/**
-	 * Process the 2FA form submission.
+	 * login_message, not login_errors: hide_login_errors would swap this for a generic bad-credentials error.
 	 *
-	 * Verifies nonce, loads the pending DB-backed challenge session, validates
-	 * the submitted factor, optionally sets a remember-device cookie, then
-	 * completes the login.
+	 * @param string $message
+	 * @return string
 	 */
+	public function render_login_notice( $message ) {
+		if ( 'done' === self::get_query_value( 'sitefort_2fa_reset' ) ) {
+			return $message . '<div class="notice notice-success message" role="status"><p>' . esc_html__( '2FA has been reset. Sign in to continue.', 'sitefort' ) . '</p></div>';
+		}
+		$notice = self::get_login_error_message();
+		if ( '' === $notice ) {
+			return $message;
+		}
+
+		return $message . '<div class="notice notice-error message" role="alert"><p>' . esc_html( $notice ) . '</p></div>';
+	}
+
+	public function render_woocommerce_login_notice(): void {
+		if ( 'done' === self::get_query_value( 'sitefort_2fa_reset' ) && function_exists( 'wc_print_notice' ) ) {
+			wc_print_notice( esc_html__( '2FA has been reset. Sign in to continue.', 'sitefort' ), 'success' );
+			return;
+		}
+		$message = self::get_login_error_message();
+		if ( '' !== $message && function_exists( 'wc_print_notice' ) ) {
+			wc_print_notice( esc_html( $message ), 'error' );
+		}
+	}
+
+	private static function get_login_error_message(): string {
+		switch ( sanitize_key( self::get_query_value( 'sitefort_2fa_error' ) ) ) {
+			case 'expired':
+				return __( 'Your verification session has expired. Sign in again to continue.', 'sitefort' );
+			case 'too_many_attempts':
+				return __( 'Too many incorrect verification codes. Sign in again to start a new verification.', 'sitefort' );
+			case 'reset_failed':
+				return __( '2FA could not be reset. Sign in again and try another reset.', 'sitefort' );
+			default:
+				return '';
+		}
+	}
+
 	public function handle_2fa_submit(): void {
+		if ( self::has_post_value( 'sitefort_2fa_reset_start' ) ) {
+			( new ResetInterstitial() )->handle_start();
+			return;
+		}
 		if ( ! wp_verify_nonce( sanitize_text_field( self::read_input_scalar( INPUT_POST, '_wpnonce' ) ), 'sitefort_2fa_verify' ) ) {
 			$nonce_token = sanitize_text_field( self::read_input_scalar( INPUT_POST, 'sitefort_2fa_token' ) );
 			wp_safe_redirect( '' !== $nonce_token ? add_query_arg( 'error', 'nonce', Auth::challenge_url( 'two_factor', $nonce_token ) ) : wp_login_url() );
@@ -129,27 +148,47 @@ class LoginInterstitial {
 			exit;
 		}
 
-		$user_id     = (int) $session['user_id'];
-		$redirect_to = (string) ( $session['redirect_to'] ?? admin_url() );
-		$method      = self::normalize_method( (string) ( $session['method'] ?? 'totp' ) );
+		$user_id = (int) $session['user_id'];
+		$method  = self::normalize_method( (string) ( $session['method'] ?? 'totp' ) );
+
+		$challenge_url = Auth::challenge_url( 'two_factor', $token );
 
 		if ( $method === 'email' && self::has_post_value( 'resend_otp' ) ) {
-			$resent     = LoginSessionStore::send_email_code( $token, $user_id );
-			$resend_url = add_query_arg(
-				[
-					'resent' => $resent ? '1' : '0',
-					'error'  => $resent ? null : 'email_delivery_failed',
-				],
-				Auth::challenge_url( 'two_factor', $token )
-			);
+			// send_email_code() reports success inside the cooldown without sending, so check it here.
+			if ( self::resend_wait_seconds( $session ) > 0 ) {
+				$resend_args = [ 'resend' => 'wait' ];
+			} else {
+				$resend_args = LoginSessionStore::send_email_code( $token, $user_id )
+					? [ 'resend' => 'sent' ]
+					: [ 'error' => 'email_delivery_failed' ];
+			}
 
-			wp_safe_redirect( $resend_url );
+			wp_safe_redirect( add_query_arg( $resend_args, $challenge_url ) );
 			exit;
 		}
 
-		$totp_code      = sanitize_text_field( self::read_input_scalar( INPUT_POST, 'totp_code' ) );
-		$email_otp_code = sanitize_text_field( self::read_input_scalar( INPUT_POST, 'email_otp_code' ) );
+		// Authenticator apps and mail clients often copy codes as "123 456".
+		$totp_code      = preg_replace( '/\D+/', '', self::read_input_scalar( INPUT_POST, 'totp_code' ) );
+		$email_otp_code = preg_replace( '/\D+/', '', self::read_input_scalar( INPUT_POST, 'email_otp_code' ) );
 		$recovery_code  = sanitize_text_field( self::read_input_scalar( INPUT_POST, 'recovery_code' ) );
+		$view_args      = 'recovery' === self::read_input_scalar( INPUT_POST, 'sitefort_2fa_view' ) ? [ 'recovery' => '1' ] : [];
+
+		// Don't spend an attempt on an empty submit.
+		if ( '' === $totp_code && '' === $email_otp_code && '' === $recovery_code ) {
+			wp_safe_redirect( add_query_arg( $view_args + [ 'error' => 'missing_code' ], $challenge_url ) );
+			exit;
+		}
+
+		$fail_count = LoginSessionStore::reserve_attempt( $token, self::MAX_FAIL_COUNT );
+		if ( is_wp_error( $fail_count ) ) {
+			wp_safe_redirect( add_query_arg( $view_args + [ 'error' => 'verification_unavailable' ], $challenge_url ) );
+			exit;
+		}
+		if ( null === $fail_count ) {
+			LoginSessionStore::delete( $token );
+			wp_safe_redirect( add_query_arg( 'sitefort_2fa_error', 'too_many_attempts', wp_login_url() ) );
+			exit;
+		}
 
 		$verified = false;
 		$verified_method = '';
@@ -157,34 +196,36 @@ class LoginInterstitial {
 
 		if ( $method === 'email' && ! empty( $email_otp_code ) ) {
 			$verified = LoginSessionStore::verify_email_code( $token, $email_otp_code );
-			if ( $verified ) {
+			if ( true === $verified ) {
 				$verified_method = 'email';
 			}
 		} elseif ( $method === 'totp' && ! empty( $totp_code ) ) {
 			$secret = self::get_user_secret( $user_id );
-			if ( $secret && TOTPProvider::verify_code_for_user( $user_id, $secret, $totp_code ) ) {
-				$verified = true;
+			$verified = $secret ? TOTPProvider::verify_code_for_user( $user_id, $secret, $totp_code )
+				: new \WP_Error( 'sitefort_2fa_storage_unavailable', __( 'Verification is temporarily unavailable. Try again shortly.', 'sitefort' ), [ 'status' => 503 ] );
+			if ( true === $verified ) {
 				$verified_method = 'totp';
 			}
 		}
 
-		if ( ! $verified && ! empty( $recovery_code ) ) {
-			if ( RecoveryCodes::verify_and_consume( $user_id, $recovery_code ) ) {
-				$verified = true;
+		if ( ! is_wp_error( $verified ) && ! $verified && ! empty( $recovery_code ) ) {
+			$verified = RecoveryCodes::verify_and_consume( $user_id, $recovery_code );
+			if ( true === $verified ) {
 				$verified_method = 'recovery';
 			}
 		}
 
+		if ( is_wp_error( $verified ) ) {
+			LoginSessionStore::release_attempt( $token );
+			wp_safe_redirect( add_query_arg( $view_args + [ 'error' => 'verification_unavailable' ], $challenge_url ) );
+			exit;
+		}
+
 		if ( ! $verified ) {
 			$submitted_method = self::detect_submitted_method( $method, $totp_code, $email_otp_code, $recovery_code );
-			$fail_count = LoginSessionStore::increment_fail_count( $token );
 
-			// Feed the site's existing IP/user login-lockout counters (the same ones
-			// a wrong password hits) so an attacker cannot bypass them by requesting
-			// a fresh challenge session for a new 5-guess budget every time. This
-			// keeps the per-session limit generous for legitimate typos/resends
-			// while still bounding total guesses across sessions to whatever the
-			// site's own lockout policy allows.
+			// Count failed factors toward the site's login lockouts so new challenge
+			// sessions cannot reset the IP/user attempt budget.
 			$subject_user = get_userdata( $user_id );
 			if ( $subject_user instanceof \WP_User ) {
 				do_action( 'wp_login_failed', $subject_user->user_login, new \WP_Error( 'sitefort_2fa_failed', __( 'Two-factor verification failed.', 'sitefort' ) ) ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- Core WordPress hook, reused so 2FA failures count toward the same lockout thresholds as password failures.
@@ -215,14 +256,7 @@ class LoginInterstitial {
 				exit;
 			}
 
-			$error_url = add_query_arg(
-				[
-					'error'  => 'invalid_code',
-				],
-				Auth::challenge_url( 'two_factor', $token )
-			);
-
-			wp_safe_redirect( $error_url );
+			wp_safe_redirect( add_query_arg( $view_args + [ 'error' => 'invalid_code' ], $challenge_url ) );
 			exit;
 		}
 
@@ -230,7 +264,6 @@ class LoginInterstitial {
 
 		$remember_device = self::has_post_value( 'remember_device' );
 		LoginSessionStore::set_context_flag( $token, 'remember_device', $remember_device );
-		$user = get_userdata( $user_id );
 		$this->emit_audit_event(
 			'sitefort_2fa_verified',
 			$user_id,
@@ -244,15 +277,6 @@ class LoginInterstitial {
 		Auth::complete_and_continue( $token, 'two_factor' );
 	}
 
-	/**
-	 * Verify the "remember this device" cookie.
-	 *
-	 * Checks if a valid HMAC-signed cookie exists for the given user
-	 * and has not expired.
-	 *
-	 * @param int $user_id The WordPress user ID.
-	 * @return bool True if a valid, non-expired cookie exists.
-	 */
 	public function verify_remember_cookie( int $user_id ): bool {
 		$cookie_name = self::REMEMBER_COOKIE . '_' . $user_id;
 
@@ -273,18 +297,15 @@ class LoginInterstitial {
 
 		[ $stored_user_id, $expires, $signature ] = $parts;
 
-		// Verify the user ID matches.
 		if ( (int) $stored_user_id !== $user_id ) {
 			return false;
 		}
 
-		// Check expiration.
 		if ( (int) $expires < time() ) {
 			$this->clear_remember_cookie( $user_id );
 			return false;
 		}
 
-		// Verify HMAC signature.
 		$expected_signature = self::generate_cookie_signature( $user_id, (int) $expires );
 		if ( ! hash_equals( $expected_signature, $signature ) ) {
 			$this->clear_remember_cookie( $user_id );
@@ -331,15 +352,6 @@ class LoginInterstitial {
 		);
 	}
 
-	/**
-	 * Set the "remember this device" cookie.
-	 *
-	 * Creates an HMAC-signed cookie that allows the user to skip
-	 * 2FA verification for a specified number of days.
-	 *
-	 * @param int $user_id The WordPress user ID.
-	 * @param int $days    Number of days to remember the device.
-	 */
 	public function set_remember_cookie( int $user_id, int $days ): void {
 		$days      = max( 1, min( 365, $days ) );
 		$expires   = time() + ( $days * DAY_IN_SECONDS );
@@ -348,7 +360,7 @@ class LoginInterstitial {
 		$cookie_value = $user_id . '|' . $expires . '|' . $signature;
 		$cookie_name  = self::REMEMBER_COOKIE . '_' . $user_id;
 
-		// Also store the token hash in the DB for server-side revocation.
+		// The stored hash lets the server revoke trust.
 		global $wpdb;
 		$table = $wpdb->prefix . 'sitefort_two_factor';
 
@@ -380,11 +392,11 @@ class LoginInterstitial {
 	}
 
 	/** Revoke server-side trust and clear this browser's trusted-device cookie. */
-	public function revoke_remembered_device( int $user_id ): void {
+	public function revoke_remembered_device( int $user_id ): bool {
 		global $wpdb;
 		$table = $wpdb->prefix . 'sitefort_two_factor';
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Revokes trust for one user.
-		$wpdb->update(
+		$updated = $wpdb->update(
 			$table,
 			[ 'remember_token' => null, 'remember_expires' => null, 'updated_at' => time() ],
 			[ 'user_id' => $user_id ],
@@ -392,91 +404,39 @@ class LoginInterstitial {
 			[ '%d' ]
 		);
 		$this->clear_remember_cookie( $user_id );
+		return false !== $updated;
 	}
 
-	/**
-	 * Get or initialize the timestamp when enforcement was first applied to a user.
-	 *
-	 * On the first call for a user, stores the current time in user meta and returns it.
-	 * Subsequent calls return the stored timestamp.
-	 *
-	 * @param int $user_id The WordPress user ID.
-	 * @return int Unix timestamp when enforcement was first recorded.
-	 */
-	public static function get_enforcement_start( int $user_id ): int {
-		$key = self::enforcement_meta_key();
-		$since = get_user_meta( $user_id, $key, true );
-		if ( ! $since && ( ! is_multisite() || 1 === get_current_blog_id() ) ) {
-			// Preserve an existing single-site grace timestamp during upgrade.
-			$since = get_user_meta( $user_id, self::ENFORCE_META, true );
-		}
-		if ( ! $since ) {
-			$since = time();
-		}
-		update_user_meta( $user_id, $key, $since );
-
-		return (int) $since;
-	}
-
-	/**
-	 * Clear the enforcement start timestamp for a user.
-	 *
-	 * Called when the user enables 2FA so that a fresh grace period applies
-	 * if they later disable it and enforcement is still active.
-	 *
-	 * @param int $user_id The WordPress user ID.
-	 */
-	public static function clear_enforcement_start( int $user_id ): void {
-		delete_user_meta( $user_id, self::enforcement_meta_key() );
-	}
-
-	/**
-	 * Clear enforcement timestamps for all users when policy is newly enabled.
-	 */
-	public static function clear_all_enforcement_starts(): void {
-		global $wpdb;
-
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.SlowDBQuery.slow_db_query_meta_key -- One-time reset of grace-period tracking after 2FA policy changes.
-		$wpdb->delete( $wpdb->usermeta, [ 'meta_key' => self::enforcement_meta_key() ], [ '%s' ] );
-	}
-
-	private static function enforcement_meta_key(): string {
-		return self::ENFORCE_META . '_' . get_current_blog_id();
-	}
-
-	/**
-	 * Check whether 2FA is enabled for a specific user.
-	 *
-	 * @param int $user_id The WordPress user ID.
-	 * @return bool True if 2FA is enabled and confirmed.
-	 */
 	public static function is_2fa_enabled_for_user( int $user_id ): bool {
+		return true === self::read_enrollment( $user_id );
+	}
+
+	/**
+	 * Enrollment for sign-in decisions, which must not treat a failed read as "not enrolled".
+	 *
+	 * @return bool|\WP_Error
+	 */
+	public static function read_enrollment( int $user_id ) {
 		global $wpdb;
 
 		$table = $wpdb->prefix . 'sitefort_two_factor';
 
-			// phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,PluginCheck.Security.DirectDB.UnescapedDBParameter,WordPress.DB.PreparedSQL.InterpolatedNotPrepared
-			$row = $wpdb->get_row(
-				$wpdb->prepare(
-					"SELECT is_enabled, confirmed_at FROM {$table} WHERE user_id = %d",
-					$user_id
-				)
-			);
-			// phpcs:enable WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,PluginCheck.Security.DirectDB.UnescapedDBParameter,WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+		// phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,PluginCheck.Security.DirectDB.UnescapedDBParameter,WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+		$row = $wpdb->get_row( $wpdb->prepare( "SELECT is_enabled, confirmed_at FROM {$table} WHERE user_id = %d", $user_id ) );
+		if ( null === $row && '' !== (string) $wpdb->last_error ) {
+			// Only a confirmed missing table means no account can be enrolled yet.
+			$exists = $wpdb->get_var( $wpdb->prepare( 'SELECT 1 FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name = %s', $table ) );
+			if ( null === $exists && '' === (string) $wpdb->last_error ) {
+				return false;
+			}
 
-		if ( ! $row ) {
-			return false;
+			return new \WP_Error( 'sitefort_2fa_storage_unavailable', __( 'Verification is temporarily unavailable. Try again shortly.', 'sitefort' ), [ 'status' => 503 ] );
 		}
+		// phpcs:enable WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,PluginCheck.Security.DirectDB.UnescapedDBParameter,WordPress.DB.PreparedSQL.InterpolatedNotPrepared
 
-		return (bool) $row->is_enabled && ! empty( $row->confirmed_at );
+		return null !== $row && (bool) $row->is_enabled && ! empty( $row->confirmed_at );
 	}
 
-	/**
-	 * Get the decrypted TOTP secret for a user.
-	 *
-	 * @param int $user_id The WordPress user ID.
-	 * @return string|null The base32-encoded secret, or null if not found.
-	 */
 	private static function get_user_secret( int $user_id ): ?string {
 		global $wpdb;
 
@@ -500,12 +460,6 @@ class LoginInterstitial {
 		return $decrypted !== false ? $decrypted : null;
 	}
 
-	/**
-	 * Get the 2FA method for a user (totp or email).
-	 *
-	 * @param int $user_id The WordPress user ID.
-	 * @return string The method string, defaults to 'totp'.
-	 */
 	public static function get_user_method( int $user_id ): string {
 		global $wpdb;
 
@@ -523,11 +477,6 @@ class LoginInterstitial {
 		return $method ?: 'totp';
 	}
 
-	/**
-	 * Update the last_used_at timestamp for a user's 2FA record.
-	 *
-	 * @param int $user_id The WordPress user ID.
-	 */
 	private static function update_last_used( int $user_id ): void {
 		global $wpdb;
 
@@ -543,23 +492,9 @@ class LoginInterstitial {
 		);
 	}
 
-	/**
-	 * HKDF info string for the remember-device cookie signing key.
-	 * Domain-separated from all other MasterKey derivations.
-	 */
 	private const COOKIE_SIGN_HKDF_INFO = 'sitefort-2fa-remember-v1';
 
-	/**
-	 * Generate an HMAC signature for the remember-device cookie.
-	 *
-	 * Uses a dedicated key derived from the SiteFort MasterKey via HKDF,
-	 * domain-separated from all other key usages. Falls back to wp_salt('auth')
-	 * if MasterKey is unavailable (e.g., key file not yet created).
-	 *
-	 * @param int $user_id The WordPress user ID.
-	 * @param int $expires Unix timestamp when the cookie expires.
-	 * @return string HMAC-SHA256 hex signature.
-	 */
+	/** Falls back to the WordPress auth salt until the master key exists. */
 	private static function generate_cookie_signature( int $user_id, int $expires ): string {
 		try {
 			if ( ! class_exists( 'SiteFort\\Includes\\MasterKey' ) ) {
@@ -568,7 +503,6 @@ class LoginInterstitial {
 			$master = MasterKey::get();
 			$key    = hash_hkdf( 'sha256', $master, 32, self::COOKIE_SIGN_HKDF_INFO );
 		} catch ( \Throwable $e ) {
-			// MasterKey not yet available; fall back to WordPress auth salt.
 			$key = (string) wp_salt( 'auth' );
 		}
 
@@ -577,9 +511,6 @@ class LoginInterstitial {
 		return hash_hmac( self::HMAC_ALGO, $data, $key );
 	}
 
-	/**
-	 * Clear remember-device cookie for a user.
-	 */
 	private function clear_remember_cookie( int $user_id ): void {
 		$cookie_name = self::REMEMBER_COOKIE . '_' . $user_id;
 		$secure      = is_ssl();
@@ -598,7 +529,7 @@ class LoginInterstitial {
 	}
 
 	/**
-	 * Build a pending 2FA session and choose a working verification method.
+	 * Falls back to email or a recovery code when the configured method cannot be used.
 	 *
 	 * @return array<string,string>|\WP_Error
 	 */
@@ -615,7 +546,7 @@ class LoginInterstitial {
 	) {
 		$configured_method = self::normalize_method( $configured_method );
 		$recovery_ready    = RecoveryCodes::get_remaining_count( $user_id ) > 0;
-		$totp_allowed      = in_array( 'totp', $this->get_allowed_methods(), true );
+		$totp_allowed      = in_array( 'totp', TwoFactor::allowed_methods( $this->settings ), true );
 		$totp_ready        = $totp_allowed && self::is_totp_available_for_user( $user_id );
 		$email_ready       = $this->is_email_method_available( $user_id );
 		$session_method    = $configured_method;
@@ -643,6 +574,10 @@ class LoginInterstitial {
 						'reason'            => $reason,
 					]
 				);
+				$reset = $this->prepare_reset_challenge( $user_id, $redirect_to, $remember, $steps, $source, $context, $password_reason, $secure_cookie );
+				if ( null !== $reset ) {
+					return $reset;
+				}
 				return new \WP_Error(
 					'sitefort_2fa_unavailable',
 					$totp_allowed
@@ -666,6 +601,10 @@ class LoginInterstitial {
 						'reason'            => 'email_unavailable_no_recovery',
 					]
 				);
+				$reset = $this->prepare_reset_challenge( $user_id, $redirect_to, $remember, $steps, $source, $context, $password_reason, $secure_cookie );
+				if ( null !== $reset ) {
+					return $reset;
+				}
 				return new \WP_Error(
 					'sitefort_2fa_unavailable',
 					__( 'Email verification is unavailable and no recovery code is currently available. Please contact the site administrator.', 'sitefort' )
@@ -701,6 +640,10 @@ class LoginInterstitial {
 						'reason'            => 'email_delivery_failed_no_recovery',
 					]
 				);
+				$reset = $this->prepare_reset_challenge( $user_id, $redirect_to, $remember, $steps, $source, $context, $password_reason, $secure_cookie );
+				if ( null !== $reset ) {
+					return $reset;
+				}
 				return new \WP_Error(
 					'sitefort_2fa_email_failed',
 					__( 'Email verification is temporarily unavailable and no recovery code is currently available. Please contact the site administrator.', 'sitefort' )
@@ -745,18 +688,21 @@ class LoginInterstitial {
 		];
 	}
 
-	/**
-	 * Check whether the configured TOTP method is available.
-	 */
+	/** Offer email reset when an authenticator app can't be used; email-code users get the admin message instead. */
+	private function prepare_reset_challenge( int $user_id, string $redirect_to, bool $remember, array $steps, string $source, array $context, string $password_reason, bool $secure_cookie ): ?array {
+		if ( ! ResetInterstitial::is_available_for( $user_id ) ) {
+			return null;
+		}
+		$token = LoginSessionStore::create_auth( $user_id, $redirect_to, $remember, 'recovery', $steps, $source, $context, $password_reason, $secure_cookie, 'reset_required' );
+		return '' !== $token ? [ 'token' => $token, 'method' => 'recovery' ] : null;
+	}
+
 	private static function is_totp_available_for_user( int $user_id ): bool {
 		return self::get_user_secret( $user_id ) !== null;
 	}
 
-	/**
-	 * Check whether email-based login verification is allowed and possible.
-	 */
 	private function is_email_method_available( int $user_id ): bool {
-		$allowed_methods = $this->get_allowed_methods();
+		$allowed_methods = TwoFactor::allowed_methods( $this->settings );
 		if ( ! in_array( 'email', $allowed_methods, true ) ) {
 			return false;
 		}
@@ -765,42 +711,18 @@ class LoginInterstitial {
 		return $user instanceof \WP_User && ! empty( $user->user_email );
 	}
 
-	/**
-	 * Return the normalized set of admin-allowed 2FA methods.
-	 *
-	 * @return array<int,string>
-	 */
-	private function get_allowed_methods(): array {
-		$defaults = TwoFactor::get_default_settings();
-		$methods  = TwoFactor::sanitize_allowed_methods( $this->settings['allowed_methods'] ?? ( $defaults['allowed_methods'] ?? [ 'totp', 'email' ] ) );
-
-		return ! empty( $methods ) ? $methods : TwoFactor::sanitize_allowed_methods( $defaults['allowed_methods'] ?? [ 'totp', 'email' ] );
-	}
-
-	/**
-	 * Normalize method values from DB/session state to supported values.
-	 */
 	private static function normalize_method( string $method ): string {
 		return in_array( $method, [ 'totp', 'email', 'recovery' ], true ) ? $method : 'totp';
 	}
 
-	/**
-	 * Read a raw query-string value for the pre-auth login flow.
-	 */
 	private static function get_query_value( string $key ): string {
 		return self::read_input_scalar( INPUT_GET, $key );
 	}
 
-	/**
-	 * Check whether a query-string key is present.
-	 */
 	private static function has_query_value( string $key ): bool {
 		return RequestInput::has( INPUT_GET, $key );
 	}
 
-	/**
-	 * Check whether a POST key is present for the pre-auth login flow.
-	 */
 	private static function has_post_value( string $key ): bool {
 		$value = self::read_input_scalar( INPUT_POST, $key );
 		return $value !== '' && $value !== '0';
@@ -826,16 +748,7 @@ class LoginInterstitial {
 		return is_string( $value ) ? trim( $value ) : '';
 	}
 
-	/**
-	 * Emit a structured 2FA audit event for the subject user.
-	 *
-	 * The login interstitial runs before a normal WordPress session exists, so
-	 * subject attribution must be supplied explicitly for the audit subsystem.
-	 *
-	 * @param string $hook    Audit hook name.
-	 * @param int    $user_id Subject user ID.
-	 * @param array  $details Event metadata.
-	 */
+	/** Runs before a WordPress session exists, so the subject user is passed to the audit log explicitly. */
 	private function emit_audit_event( string $hook, int $user_id, array $details = [] ): void {
 		$user = get_userdata( $user_id );
 		if ( ! $user instanceof \WP_User ) {
@@ -870,15 +783,6 @@ class LoginInterstitial {
 		}
 	}
 
-	/**
-	 * Detect which verification method the user submitted on the challenge form.
-	 *
-	 * @param string $active_method   Current primary challenge method.
-	 * @param string $totp_code       Submitted TOTP code.
-	 * @param string $email_otp_code  Submitted email OTP code.
-	 * @param string $recovery_code   Submitted recovery code.
-	 * @return string
-	 */
 	private static function detect_submitted_method( string $active_method, string $totp_code, string $email_otp_code, string $recovery_code ): string {
 		if ( '' !== trim( $recovery_code ) ) {
 			return 'recovery';
@@ -896,207 +800,191 @@ class LoginInterstitial {
 	}
 
 	/**
-	 * Enqueue assets for the standalone 2FA challenge document.
+	 * Seconds left before another email code may be sent for this session.
+	 *
+	 * @param array<string,mixed> $session
 	 */
-	private function enqueue_form_assets( bool $allow_recovery ): void {
-		$style_path = SITEFORT_PLUGIN_DIR . 'assets/2fa-interstitial.css';
-		wp_enqueue_style(
-			'sitefort-2fa-interstitial',
-			SITEFORT_PLUGIN_URL . 'assets/2fa-interstitial.css',
-			[],
-			file_exists( $style_path ) ? (string) filemtime( $style_path ) : SITEFORT_VERSION
-		);
-
-		if ( ! $allow_recovery ) {
-			return;
+	private static function resend_wait_seconds( array $session ): int {
+		$sent_at = (int) ( $session['email_sent_at'] ?? 0 );
+		if ( empty( $session['email_delivered'] ) || $sent_at <= 0 ) {
+			return 0;
 		}
 
-		$script_path = SITEFORT_PLUGIN_DIR . 'assets/2fa-interstitial.js';
-		wp_enqueue_script(
-			'sitefort-2fa-interstitial',
-			SITEFORT_PLUGIN_URL . 'assets/2fa-interstitial.js',
-			[],
-			file_exists( $script_path ) ? (string) filemtime( $script_path ) : SITEFORT_VERSION,
-			true
-		);
+		return max( 0, EmailOTPProvider::cooldown_seconds() - ( time() - $sent_at ) );
 	}
 
-	/**
-	 * Render the 2FA challenge form page.
-	 *
-	 * @param string $token              Session token.
-	 * @param string $redirect_to        Redirect target after successful verification.
-	 * @param string $error              Optional error code.
-	 * @param string $method             Verification method.
-	 * @param bool   $resent             Whether the email code was just re-sent.
-	 * @param bool   $recovery_available Whether recovery-code fallback is available.
-	 * @param string $notice_code        Optional contextual notice code.
-	 */
-	private function render_form_page( string $token, string $redirect_to, string $error, string $method = 'totp', bool $resent = false, bool $recovery_available = true, string $notice_code = '' ): void {
-		nocache_headers();
-
-		$method             = self::normalize_method( $method );
-		$allow_recovery     = $method !== 'recovery' && $recovery_available;
-		$site_name          = get_bloginfo( 'name', 'display' );
-		$error_message      = '';
-		$notice_message     = self::get_notice_message( $notice_code );
-		$success_message    = '';
-		$remember_days      = max( 1, (int) ( $this->settings['remember_device_days'] ?? 30 ) );
-		$remember_day_label = sprintf(
-			/* translators: %d: number of days to remember the device. */
-			_n( 'Remember this device for %d day', 'Remember this device for %d days', $remember_days, 'sitefort' ),
-			$remember_days
-		);
-		$primary_input   = $method === 'email' ? 'email_otp_code' : ( $method === 'recovery' ? 'recovery_code' : 'totp_code' );
-		$primary_section = $method === 'email' ? 'sitefort-2fa-email-section' : 'sitefort-2fa-totp-section';
-		$toggle_back_to  = $method === 'email'
-			? __( 'Use email code', 'sitefort' )
-			: __( 'Use authenticator app', 'sitefort' );
-		$icon_url       = plugins_url( 'assets/images/icon.svg', dirname( __DIR__ ) );
-		$action_url     = Auth::challenge_url( 'two_factor', $token );
-		$branding = class_exists( '\\SiteFort\\Modules\\WhiteLabel\\WhiteLabel' )
-			? \SiteFort\Modules\WhiteLabel\WhiteLabel::get_active_branding()
-			: [];
-		$brand_name       = sanitize_text_field( (string) ( $branding['plugin_name'] ?? 'SiteFort' ) );
-		$brand_name       = '' !== $brand_name ? $brand_name : 'SiteFort';
-		$brand_logo_url   = esc_url( (string) ( $branding['logo_url'] ?? '' ), [ 'https' ] );
-		$challenge_logo   = '' !== $brand_logo_url ? $brand_logo_url : $icon_url;
-		$hide_attribution = ! empty( $branding['hide_attribution'] );
+	/** @param array<string,mixed> $session */
+	private function render_form_page( string $token, array $session, string $view, string $error, string $resend, bool $recovery_available ): void {
+		$method          = self::normalize_method( (string) ( $session['method'] ?? 'totp' ) );
+		$user            = get_userdata( (int) ( $session['user_id'] ?? 0 ) );
+		$masked_email    = $user instanceof \WP_User ? ChallengePage::mask_email( (string) $user->user_email ) : '';
+		$site_name       = SiteIdentity::name();
+		$notice_message  = self::get_notice_message( (string) ( $session['notice_code'] ?? '' ) );
+		$alert_message   = '';
+		$field_error     = '';
+		$remember_days   = max( 1, (int) ( $this->settings['remember_device_days'] ?? 30 ) );
+		$action_url      = Auth::challenge_url( 'two_factor', $token );
+		$resend_wait     = $method === 'email' ? self::resend_wait_seconds( $session ) : 0;
+		$input_name      = $view === 'email' ? 'email_otp_code' : ( $view === 'recovery' ? 'recovery_code' : 'totp_code' );
 
 		switch ( $error ) {
 			case 'invalid_code':
-				$error_message = __( 'Verification failed. Enter a valid code and try again.', 'sitefort' );
+				$attempts_left = max( 1, self::MAX_FAIL_COUNT - (int) ( $session['fail_count'] ?? 0 ) );
+				$field_error   = sprintf(
+					/* translators: %d: verification attempts left before the challenge is locked. */
+					_n( 'That code isn\'t correct. Try again. %d attempt remaining.', 'That code isn\'t correct. Try again. %d attempts remaining.', $attempts_left, 'sitefort' ),
+					$attempts_left
+				);
 				break;
-			case 'expired':
-				$error_message = __( 'This verification session expired. Sign in again to continue.', 'sitefort' );
-				break;
-			case 'too_many_attempts':
-				$error_message = __( 'Too many failed verification attempts. Sign in again to continue.', 'sitefort' );
+			case 'missing_code':
+				$field_error = $view === 'recovery'
+					? __( 'Enter a recovery code.', 'sitefort' )
+					: __( 'Enter the 6-digit code.', 'sitefort' );
 				break;
 			case 'email_delivery_failed':
-				$error_message = __( 'A verification email could not be delivered right now. Try again or use a recovery code.', 'sitefort' );
+				$alert_message = $recovery_available
+					? __( 'We couldn\'t send the email. Try again shortly or use a recovery code.', 'sitefort' )
+					: __( 'We couldn\'t send the email. Try again shortly.', 'sitefort' );
+				break;
+			case 'verification_unavailable':
+				$alert_message = __( 'Verification is temporarily unavailable. Try again shortly.', 'sitefort' );
 				break;
 			case 'nonce':
-				$error_message = __( 'This verification request could not be validated. Sign in again to continue.', 'sitefort' );
+				$alert_message = __( 'This verification request could not be validated. Sign in again to continue.', 'sitefort' );
 				break;
 		}
 
-		if ( $resent ) {
-			$success_message = __( 'A new verification code has been sent to your email.', 'sitefort' );
+		$title       = $view === 'email' ? __( 'Check your email', 'sitefort' ) : __( 'Verify your identity', 'sitefort' );
+		$field_label = $view === 'recovery' ? __( 'Recovery code', 'sitefort' ) : __( 'Verification code', 'sitefort' );
+		if ( $view === 'recovery' ) {
+			$lede = esc_html__( 'Enter one of your saved recovery codes. Each code works once.', 'sitefort' );
+		} elseif ( $view === 'email' ) {
+			$lede = '' !== $masked_email
+				? sprintf(
+					/* translators: %s: masked email address, e.g. tu•••@example.com. */
+					esc_html__( 'Enter the 6-digit verification code sent to %s.', 'sitefort' ),
+					'<strong>' . esc_html( $masked_email ) . '</strong>'
+				)
+				: esc_html__( 'Enter the 6-digit verification code sent to your email address.', 'sitefort' );
+		} else {
+			$lede = esc_html__( 'Open your authenticator app and enter the 6-digit code.', 'sitefort' );
 		}
 
-		$this->enqueue_form_assets( $allow_recovery );
+		$alt_link  = '';
+		$alt_label = '';
+		if ( $view === 'recovery' && $method !== 'recovery' ) {
+			$alt_link  = $action_url;
+			$alt_label = $method === 'email' ? __( 'Use email code', 'sitefort' ) : __( 'Use authenticator app', 'sitefort' );
+		} elseif ( $view !== 'recovery' && $recovery_available ) {
+			$alt_link  = add_query_arg( 'recovery', '1', $action_url );
+			$alt_label = __( 'Use a recovery code', 'sitefort' );
+		}
+
+		ChallengePage::open(
+			sprintf( /* translators: %s: site name shown in the browser title on the two-factor challenge screen. */ __( 'Verify your identity - %s', 'sitefort' ), $site_name ),
+			$title,
+			$lede
+		);
 		?>
-		<!DOCTYPE html>
-		<html <?php language_attributes(); ?>>
-		<head>
-			<meta charset="<?php bloginfo( 'charset' ); ?>" />
-			<meta name="viewport" content="width=device-width, initial-scale=1.0" />
-			<title><?php
 
-			echo esc_html( sprintf( /* translators: %s: site name shown in the browser title on the two-factor challenge screen. */ __( 'Verify your identity - %s', 'sitefort' ), $site_name ) );
-			?></title>
-			<?php wp_print_styles(); ?>
-			<?php wp_print_head_scripts(); ?>
-		</head>
-		<body class="sitefort-2fa-body">
-			<div class="sitefort-2fa-wrap">
-				<div class="sitefort-2fa-card">
-					<div class="sitefort-2fa-head">
-						<img src="<?php echo esc_url( $challenge_logo ); ?>" alt="<?php echo esc_attr( $brand_name ); ?>" class="sitefort-2fa-icon" />
-						<h1 class="sitefort-2fa-title"><?php esc_html_e( 'Verify your identity', 'sitefort' ); ?></h1>
-						<p class="sitefort-2fa-site"><?php echo esc_html( $site_name ); ?></p>
-					</div>
-
-					<?php if ( $error_message !== '' ) : ?>
-						<div class="sitefort-2fa-alert sitefort-2fa-alert-error"><?php echo esc_html( $error_message ); ?></div>
+					<?php if ( '' !== $alert_message ) : ?>
+						<div class="sitefort-2fa-alert sitefort-2fa-alert-error" role="alert"><?php echo esc_html( $alert_message ); ?></div>
 					<?php endif; ?>
-					<?php if ( $notice_message !== '' ) : ?>
+					<?php if ( '' !== $notice_message ) : ?>
 						<div class="sitefort-2fa-alert sitefort-2fa-alert-info"><?php echo esc_html( $notice_message ); ?></div>
-					<?php endif; ?>
-					<?php if ( $success_message !== '' ) : ?>
-						<div class="sitefort-2fa-alert sitefort-2fa-alert-success"><?php echo esc_html( $success_message ); ?></div>
 					<?php endif; ?>
 
 					<form name="sitefort_2fa_form" id="sitefort_2fa_form" method="post" action="<?php echo esc_url( $action_url ); ?>">
-						<?php if ( $method === 'email' ) : ?>
-							<div id="sitefort-2fa-email-section" class="sitefort-2fa-group">
-								<label for="email_otp_code" class="sitefort-2fa-label"><?php esc_html_e( 'Email Verification Code', 'sitefort' ); ?></label>
-								<input type="text" name="email_otp_code" id="email_otp_code" class="sitefort-2fa-input" value="" maxlength="6" autocomplete="one-time-code" inputmode="numeric" pattern="[0-9]{6}" placeholder="000000" autofocus="autofocus" />
-								<p class="sitefort-2fa-help">
-									<?php esc_html_e( 'Enter the 6-digit code sent to your email.', 'sitefort' ); ?>
-									<br />
-									<button type="submit" name="resend_otp" value="1" class="sitefort-2fa-link"><?php esc_html_e( 'Resend code', 'sitefort' ); ?></button>
+						<div class="sitefort-2fa-group">
+							<label for="<?php echo esc_attr( $input_name ); ?>" class="sitefort-2fa-sr"><?php echo esc_html( $field_label ); ?></label>
+							<?php if ( $view === 'recovery' ) : ?>
+								<input type="text" name="recovery_code" id="recovery_code" class="sitefort-2fa-input sitefort-2fa-input-recovery" value="" placeholder="xxxx-xxxx-xxxx-xxxx" autocomplete="off" autocapitalize="off" spellcheck="false" required autofocus
+									<?php echo '' !== $field_error ? 'aria-invalid="true" aria-describedby="sitefort-2fa-field-error"' : ''; ?> />
+							<?php else : ?>
+								<?php /* Keep one real input for native autofill and paste; the six visual slots sit beneath it. */ ?>
+								<div class="sitefort-2fa-otp" data-sitefort-otp>
+									<input type="text" name="<?php echo esc_attr( $input_name ); ?>" id="<?php echo esc_attr( $input_name ); ?>" class="sitefort-2fa-input sitefort-2fa-input-code" value="" maxlength="9" autocomplete="one-time-code" inputmode="numeric" spellcheck="false" required autofocus data-sitefort-code
+										<?php echo '' !== $field_error ? 'aria-invalid="true" aria-describedby="sitefort-2fa-field-error"' : ''; ?> />
+									<div class="sitefort-2fa-otp-slots" aria-hidden="true">
+										<span class="sitefort-2fa-otp-slot"></span><span class="sitefort-2fa-otp-slot"></span><span class="sitefort-2fa-otp-slot"></span>
+										<span class="sitefort-2fa-otp-sep"></span>
+										<span class="sitefort-2fa-otp-slot"></span><span class="sitefort-2fa-otp-slot"></span><span class="sitefort-2fa-otp-slot"></span>
+									</div>
+								</div>
+							<?php endif; ?>
+							<?php if ( '' !== $field_error ) : ?>
+								<p id="sitefort-2fa-field-error" class="sitefort-2fa-field-error" role="alert"><?php echo esc_html( $field_error ); ?></p>
+							<?php endif; ?>
+
+							<?php if ( $view === 'email' ) : ?>
+								<p class="sitefort-2fa-resend" role="status">
+									<span class="sitefort-2fa-resend-text<?php echo 'sent' === $resend ? ' is-success' : ''; ?>">
+										<?php
+										if ( 'sent' === $resend ) {
+											esc_html_e( 'A new code has been sent. Use the latest code.', 'sitefort' );
+										} elseif ( 'wait' === $resend ) {
+											esc_html_e( 'A code was just sent.', 'sitefort' );
+										} else {
+											esc_html_e( 'Didn\'t get the email?', 'sitefort' );
+										}
+										?>
+									</span>
+									<?php /* Owned by the resend form so Enter in the code field still submits Verify. */ ?>
+									<button type="submit" form="sitefort_2fa_resend_form" class="sitefort-2fa-link"
+										data-sitefort-resend
+										data-wait="<?php echo esc_attr( (string) $resend_wait ); ?>"
+										data-wait-label="<?php /* translators: %d: seconds until another code can be requested. */ esc_attr_e( 'Resend in %ds', 'sitefort' ); ?>"><?php esc_html_e( 'Resend code', 'sitefort' ); ?></button>
 								</p>
-							</div>
-						<?php elseif ( $method === 'totp' ) : ?>
-							<div id="sitefort-2fa-totp-section" class="sitefort-2fa-group">
-								<label for="totp_code" class="sitefort-2fa-label"><?php esc_html_e( 'Authentication Code', 'sitefort' ); ?></label>
-								<input type="text" name="totp_code" id="totp_code" class="sitefort-2fa-input" value="" maxlength="6" autocomplete="one-time-code" inputmode="numeric" pattern="[0-9]{6}" placeholder="000000" autofocus="autofocus" />
-								<p class="sitefort-2fa-help"><?php esc_html_e( 'Enter the 6-digit code from your authenticator app.', 'sitefort' ); ?></p>
-							</div>
-						<?php endif; ?>
-
-						<div id="sitefort-2fa-recovery-section" class="sitefort-2fa-group" <?php echo $method === 'recovery' ? '' : 'style="display:none;"'; ?>>
-							<label for="recovery_code" class="sitefort-2fa-label"><?php esc_html_e( 'Recovery Code', 'sitefort' ); ?></label>
-							<input type="text" name="recovery_code" id="recovery_code" class="sitefort-2fa-input sitefort-2fa-input-recovery" value="" autocomplete="off" <?php echo $method === 'recovery' ? 'autofocus="autofocus"' : ''; ?> />
-							<p class="sitefort-2fa-help"><?php esc_html_e( 'Enter one of your single-use recovery codes.', 'sitefort' ); ?></p>
+							<?php endif; ?>
 						</div>
 
-						<?php if ( $allow_recovery ) : ?>
-							<a href="#sitefort-2fa-recovery-section"
-								id="sitefort-2fa-toggle-recovery"
-								class="sitefort-2fa-toggle"
-								data-primary-section="<?php echo esc_attr( $primary_section ); ?>"
-								data-primary-input="<?php echo esc_attr( $primary_input ); ?>"
-								data-toggle-back-label="<?php echo esc_attr( $toggle_back_to ); ?>"
-								data-toggle-recovery-label="<?php esc_attr_e( 'Use a recovery code', 'sitefort' ); ?>">
-								<?php esc_html_e( 'Use a recovery code', 'sitefort' ); ?>
-							</a>
-						<?php endif; ?>
-
-						<div class="sitefort-2fa-remember">
+						<label class="sitefort-2fa-remember" for="remember_device">
 							<input name="remember_device" type="checkbox" id="remember_device" value="1" />
-							<label for="remember_device"><?php echo esc_html( $remember_day_label ); ?></label>
-						</div>
+							<span>
+								<?php
+								echo esc_html(
+									sprintf(
+										/* translators: %d: number of days to remember the device. */
+										_n( 'Remember this device for %d day', 'Remember this device for %d days', $remember_days, 'sitefort' ),
+										$remember_days
+									)
+								);
+								?>
+								<small class="sitefort-2fa-remember-help"><?php esc_html_e( 'Use this option only on a device you trust.', 'sitefort' ); ?></small>
+							</span>
+						</label>
 
 						<?php wp_nonce_field( 'sitefort_2fa_verify' ); ?>
 						<input type="hidden" name="sitefort_2fa_token" value="<?php echo esc_attr( $token ); ?>" />
-						<input type="hidden" name="redirect_to" value="<?php echo esc_attr( $redirect_to ); ?>" />
+						<input type="hidden" name="sitefort_2fa_view" value="<?php echo esc_attr( $view ); ?>" />
 
-						<button type="submit" name="wp-submit" id="wp-submit" class="sitefort-2fa-btn">
-							<?php esc_html_e( 'Verify', 'sitefort' ); ?>
+						<button type="submit" name="wp-submit" id="wp-submit" class="sitefort-2fa-btn" data-busy-label="<?php esc_attr_e( 'Verifying…', 'sitefort' ); ?>">
+							<?php esc_html_e( 'Verify and continue', 'sitefort' ); ?>
 						</button>
 					</form>
 
-					<div class="sitefort-2fa-divider"></div>
-					<div class="sitefort-2fa-footer">
-						<a href="<?php echo esc_url( wp_login_url() ); ?>">&larr; <?php esc_html_e( 'Back to login', 'sitefort' ); ?></a>
+					<?php if ( $view === 'email' ) : ?>
+						<form id="sitefort_2fa_resend_form" method="post" action="<?php echo esc_url( $action_url ); ?>" hidden>
+							<input type="hidden" name="_wpnonce" value="<?php echo esc_attr( wp_create_nonce( 'sitefort_2fa_verify' ) ); ?>" />
+							<input type="hidden" name="sitefort_2fa_token" value="<?php echo esc_attr( $token ); ?>" />
+							<input type="hidden" name="resend_otp" value="1" />
+						</form>
+					<?php endif; ?>
+
+					<div class="sitefort-2fa-alt">
+						<a class="sitefort-2fa-link sitefort-2fa-link-muted" href="<?php echo esc_url( add_query_arg( 'cancel', '1', $action_url ) ); ?>">&larr; <?php esc_html_e( 'Back to sign in', 'sitefort' ); ?></a>
+						<?php if ( '' !== $alt_link ) : ?>
+							<a class="sitefort-2fa-link" href="<?php echo esc_url( $alt_link ); ?>"><?php echo esc_html( $alt_label ); ?></a>
+						<?php endif; ?>
 					</div>
-				</div>
-
-				<?php if ( ! $hide_attribution ) : ?>
-					<div class="sitefort-2fa-branding">
-						<span>
-							<?php
-
-							echo esc_html( sprintf( /* translators: %s: white-label plugin name. */ __( 'Protected by %s', 'sitefort' ), $brand_name ) );
-							?>
-						</span>
-					</div>
-				<?php endif; ?>
-			</div>
-
-			<?php wp_print_footer_scripts(); ?>
-		</body>
-		</html>
+					<?php if ( $user instanceof \WP_User && ResetInterstitial::is_available_for( $user->ID ) ) : ?>
+						<p class="sitefort-2fa-resend"><a class="sitefort-2fa-link sitefort-2fa-link-muted" href="<?php echo esc_url( add_query_arg( 'reset', '1', $action_url ) ); ?>"><?php esc_html_e( 'Lost access to your authenticator app?', 'sitefort' ); ?></a></p>
+					<?php endif; ?>
 		<?php
+		ChallengePage::close();
 		exit;
 	}
 
-	/**
-	 * Convert session notice codes into user-facing context.
-	 */
 	private static function get_notice_message( string $notice_code ): string {
 		switch ( $notice_code ) {
 			case 'totp_unavailable_email':

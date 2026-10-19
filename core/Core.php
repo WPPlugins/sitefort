@@ -66,7 +66,6 @@ class Core {
 		$this->loader->add_action( 'admin_enqueue_scripts', $plugin_admin, 'enqueue_styles', 10, 1 );
 		$this->loader->add_action( 'admin_enqueue_scripts', $plugin_admin, 'enqueue_scripts', 10, 1 );
 		$this->loader->add_filter( 'admin_body_class', $plugin_admin, 'add_admin_body_class', 10, 1 );
-		$this->loader->add_filter( 'script_loader_tag', $plugin_admin, 'add_type_attribute', 10, 3 );
 		$this->loader->add_action( 'admin_menu', $plugin_admin, 'add_admin_menu', 10, 0 );
 		$this->loader->add_action( 'admin_notices', $plugin_admin, 'render_setup_notice', 10, 0 );
 		$this->loader->add_action( 'wp_ajax_sitefort_dismiss_setup_notice', $plugin_admin, 'dismiss_setup_notice_ajax', 10, 0 );

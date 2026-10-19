@@ -197,7 +197,7 @@ class ConfigWriter {
                 'nonce_site_token' => hash( 'sha256', 'waf-verify|' . $verification_secret ),
             ],
             // Startup config is read before WordPress and has no visitor locale.
-            'lockout_message' => sanitize_text_field( $settings['lockout_message'] ?? 'Access denied.' ),
+            'lockout_message' => sanitize_text_field( $settings['lockout_message'] ?? 'Access from this IP address is restricted by this site\'s security settings.' ),
         ];
         $policy_signature = hash( 'sha256', (string) wp_json_encode( $config_payload ) );
 

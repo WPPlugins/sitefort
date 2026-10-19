@@ -753,13 +753,17 @@ class Reporting implements Module {
             if ( $health === 'protected' ) {
                 $health = 'needs_attention';
             }
+            $cloud_settings = \SiteFort\Modules\Cloud\Service\CloudSettings::get_all();
+            $has_account    = ! empty( $cloud_settings['site_token'] ) && ! empty( $cloud_settings['site_secret'] );
             $health_issues[] = [
                 'id'           => 'no_scans',
                 'severity'     => 'medium',
                 'title'        => __( 'No security scans have been performed', 'sitefort' ),
-                'description'  => __( 'Run a scan to check for malware, suspicious files, and known vulnerabilities in your plugins and themes.', 'sitefort' ),
-                'action_label' => __( 'Run First Scan', 'sitefort' ),
-                'action_target' => 'scanner',
+                'description'  => $has_account
+                    ? __( 'Run a scan to check for malware, suspicious files, and known vulnerabilities in your plugins and themes.', 'sitefort' )
+                    : __( 'Malware scans and vulnerability checks need a free account. Create one to run the first scan.', 'sitefort' ),
+                'action_label' => $has_account ? __( 'Run First Scan', 'sitefort' ) : __( 'Create Free Account', 'sitefort' ),
+                'action_target' => $has_account ? 'scanner' : 'license',
             ];
         }
         if ( $hardening_tweaks === 0 ) {

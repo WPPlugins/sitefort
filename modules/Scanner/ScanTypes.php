@@ -63,7 +63,7 @@ class ScanTypes {
 			],
 
 			self::DEEP => [
-				'name'        => __( 'Deep Scan', 'sitefort' ),
+				'name'        => __( 'High Sensitivity Scan', 'sitefort' ),
 				'description' => __( 'Full scan including non-WP directories; images validated and pre-filtered locally before cloud escalation', 'sitefort' ),
 
 				// Deep mode also scans non-WP subdirectories under ABSPATH.
@@ -107,7 +107,7 @@ class ScanTypes {
 				'time'        => __( '1-3 min', 'sitefort' ),
 			],
 			self::DEEP => [
-				'name'        => __( 'Deep Scan', 'sitefort' ),
+				'name'        => __( 'High Sensitivity Scan', 'sitefort' ),
 				'description' => __( 'Full scan including images; bypasses hash cache for fresh cloud verdicts', 'sitefort' ),
 				'recommended' => false,
 				'time'        => __( '5-15 min', 'sitefort' ),

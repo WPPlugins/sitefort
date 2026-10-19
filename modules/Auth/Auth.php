@@ -6,8 +6,10 @@ namespace SiteFort\Modules\Auth;
 
 use SiteFort\Includes\Interfaces\Module;
 use SiteFort\Includes\Module_Loader;
+use SiteFort\Includes\RequestInput;
 use SiteFort\Modules\Hardening\Hardening;
 use SiteFort\Modules\Hardening\Tweaks\PasswordChangeInterstitial;
+use SiteFort\Modules\TwoFactor\EnrollmentStatus;
 use SiteFort\Modules\TwoFactor\LoginInterstitial;
 use SiteFort\Modules\TwoFactor\LoginSessionStore;
 use SiteFort\Modules\TwoFactor\TwoFactor;
@@ -34,6 +36,31 @@ final class Auth implements Module {
 		$loader->add_filter( 'authenticate', $this, 'intercept_authentication', 100, 3 );
 		$loader->add_action( 'set_logged_in_cookie', $this, 'capture_issued_session', 1, 6 );
 		$loader->add_action( 'woocommerce_customer_reset_password', $this, 'intercept_woocommerce_reset_login', 1, 1 );
+		$loader->add_filter( 'login_message', $this, 'render_login_notice', 10, 1 );
+		$loader->add_action( 'woocommerce_before_customer_login_form', $this, 'render_woocommerce_login_notice', 10, 0 );
+	}
+
+	public function render_login_notice( $message ) {
+		$notice = self::get_login_error_message();
+		return '' === $notice ? $message : $message . '<div class="notice notice-error message" role="alert"><p>' . esc_html( $notice ) . '</p></div>';
+	}
+
+	public function render_woocommerce_login_notice(): void {
+		$notice = self::get_login_error_message();
+		if ( '' !== $notice && function_exists( 'wc_print_notice' ) ) {
+			wc_print_notice( esc_html( $notice ), 'error' );
+		}
+	}
+
+	private static function get_login_error_message(): string {
+		switch ( sanitize_key( (string) RequestInput::scalar( INPUT_GET, 'sitefort_auth_error' ) ) ) {
+			case 'expired':
+				return __( 'Your sign-in session has expired. Sign in again to continue.', 'sitefort' );
+			case 'too_many_attempts':
+				return __( 'Too many incorrect verification codes. Sign in again to start a new verification.', 'sitefort' );
+			default:
+				return '';
+		}
 	}
 
 	public function capture_issued_session( string $cookie, int $expire, int $expiration, int $user_id, string $scheme, string $token ): void {
@@ -44,7 +71,11 @@ final class Auth implements Module {
 
 	/** Replace WooCommerce's post-reset cookie login with 2FA when enrolled. */
 	public function intercept_woocommerce_reset_login( \WP_User $user ): void {
-		if ( ! $this->two_factor || empty( $this->two_factor->get_settings()['enabled'] ) || ! LoginInterstitial::is_2fa_enabled_for_user( $user->ID ) ) {
+		if ( ! $this->two_factor || empty( $this->two_factor->get_settings()['enabled'] ) ) {
+			return;
+		}
+		$enrolled = LoginInterstitial::read_enrollment( $user->ID );
+		if ( false === $enrolled ) {
 			return;
 		}
 
@@ -58,7 +89,7 @@ final class Auth implements Module {
 		}
 
 		$redirect = function_exists( 'wc_get_page_permalink' ) ? wc_get_page_permalink( 'myaccount' ) : home_url( '/' );
-		$challenge = $this->two_factor->get_login_interstitial()->prepare_challenge_session(
+		$challenge = is_wp_error( $enrolled ) ? $enrolled : $this->two_factor->get_login_interstitial()->prepare_challenge_session(
 			$user->ID,
 			$redirect,
 			false,
@@ -93,7 +124,11 @@ final class Auth implements Module {
 		$password_reason = empty( $hardening_settings ) ? null : PasswordChangeInterstitial::resolve_required_change_reason( $user, $hardening_settings );
 		$two_factor_settings = $this->two_factor ? $this->two_factor->get_settings() : [];
 		$interstitial = $this->two_factor ? $this->two_factor->get_login_interstitial() : null;
-		$requires_two_factor = ! empty( $two_factor_settings['enabled'] ) && LoginInterstitial::is_2fa_enabled_for_user( $user->ID );
+		$enrolled = ! empty( $two_factor_settings['enabled'] ) ? LoginInterstitial::read_enrollment( $user->ID ) : false;
+		if ( is_wp_error( $enrolled ) ) {
+			return $enrolled;
+		}
+		$requires_two_factor = true === $enrolled;
 		$requires_captcha_step_up = $this->hardening ? $this->hardening->captcha_step_up_verification_required() : false;
 
 		$reauth = self::request_flag( 'reauth' );
@@ -105,6 +140,8 @@ final class Auth implements Module {
 			}
 		}
 
+		$requires_setup = ! $requires_two_factor && ! empty( $two_factor_settings['enabled'] ) && EnrollmentStatus::setup_due( $user, $two_factor_settings );
+
 		$steps = [];
 		if ( $requires_captcha_step_up && ! $requires_two_factor ) {
 			if ( ! is_email( $user->user_email ) ) {
@@ -114,6 +151,8 @@ final class Auth implements Module {
 		}
 		if ( $requires_two_factor ) {
 			$steps[] = 'two_factor';
+		} elseif ( $requires_setup ) {
+			$steps[] = 'two_factor_setup';
 		}
 		if ( null !== $password_reason ) {
 			$steps[] = 'password_change';
@@ -198,7 +237,6 @@ final class Auth implements Module {
 		self::finalize( $token );
 	}
 
-	/** Finalize a verified login session. */
 	public static function finalize( string $token ): void {
 		global $wpdb;
 
@@ -275,9 +313,13 @@ final class Auth implements Module {
 	}
 
 	public static function challenge_url( string $step, string $token ): string {
-		$action = 'two_factor' === $step
-			? 'sitefort_2fa'
-			: ( 'captcha_email' === $step ? 'sitefort_captcha_email' : 'sitefort_password_change' );
+		$actions = [
+			'captcha_email'    => 'sitefort_captcha_email',
+			'two_factor'       => 'sitefort_2fa',
+			'two_factor_setup' => 'sitefort_2fa_setup',
+			'two_factor_reset' => 'sitefort_2fa_reset',
+		];
+		$action = $actions[ $step ] ?? 'sitefort_password_change';
 		return add_query_arg( [ 'action' => $action, 'token' => $token ], site_url( 'wp-login.php', 'login_post' ) );
 	}
 

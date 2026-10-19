@@ -166,7 +166,6 @@ class QuarantineRepository {
             return null;
         }
 
-        global $wpdb;
         $table = self::table_identifier( self::get_table_name() );
         $row = self::get_row_prepared(
             "SELECT * FROM {$table} WHERE id = %d LIMIT 1",

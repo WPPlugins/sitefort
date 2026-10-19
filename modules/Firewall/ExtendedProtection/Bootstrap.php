@@ -912,7 +912,7 @@ function sitefort_waf_block( string $message, int $code = 403, string $ip = '' )
                 header( 'Retry-After: 60' );
             }
         }
-        $status_text = ( $code === 429 ) ? 'Too Many Requests' : 'Forbidden';
+        $status_text = ( $code === 429 ) ? 'Too many requests' : 'Access restricted';
         $safe_code   = htmlspecialchars( (string) $code, ENT_QUOTES, 'UTF-8' );
         $safe_msg    = htmlspecialchars( $message, ENT_QUOTES, 'UTF-8' );
         $safe_status = htmlspecialchars( $status_text, ENT_QUOTES, 'UTF-8' );
@@ -1800,11 +1800,11 @@ if ( ( $sitefort_waf_decision['action'] ?? '' ) === 'block' ) {
 
     $sitefort_waf_reason = (string) ( $sitefort_waf_decision['reason'] ?? 'Access denied' );
     // WordPress and gettext are unavailable in the auto_prepend_file path.
-    $sitefort_waf_message = 'This request was blocked due to suspicious activity.';
+    $sitefort_waf_message = 'This request matched a security rule and was blocked.';
     if ( $sitefort_waf_source === 'blocked_ip' ) {
-        $sitefort_waf_message = (string) ( $sitefort_waf_config['lockout_message'] ?? 'Access denied.' );
+        $sitefort_waf_message = (string) ( $sitefort_waf_config['lockout_message'] ?? 'Access from this IP address is restricted by this site\'s security settings.' );
     } elseif ( $sitefort_waf_source === 'blocked_country' ) {
-        $sitefort_waf_message = 'Access from your region is restricted by this site\'s security policy.';
+        $sitefort_waf_message = 'Access from your detected region is restricted by this site\'s security settings.';
     }
 
     $sitefort_waf_log_reason = $sitefort_waf_reason;
@@ -1823,7 +1823,7 @@ if ( ( $sitefort_waf_decision['action'] ?? '' ) === 'block' ) {
 
 if ( $sitefort_waf_spoofed_search_claim && ! $sitefort_waf_safe_service_exception ) {
     sitefort_waf_log( $sitefort_waf_data_dir, $sitefort_waf_ip, 'Spoofed Crawler' );
-    sitefort_waf_block( 'This request was blocked due to suspicious activity.', 403, $sitefort_waf_ip );
+    sitefort_waf_block( 'This request matched a security rule and was blocked.', 403, $sitefort_waf_ip );
 }
 
 if ( ! empty( $sitefort_waf_policy['rate_limit_enabled'] ) ) {
@@ -1870,7 +1870,7 @@ if ( ! empty( $sitefort_waf_policy['rate_limit_enabled'] ) ) {
                 $sitefort_waf_ip,
                 sitefort_waf_rate_limit_log_message( $sitefort_waf_decision )
             );
-            sitefort_waf_block( 'Request rate limit exceeded. Please wait before trying again.', 429, $sitefort_waf_ip );
+            sitefort_waf_block( 'Too many requests were received from this connection.', 429, $sitefort_waf_ip );
         }
 
         if ( is_bool( $sitefort_waf_db_rate_limit_exceeded ) ) {
@@ -2010,7 +2010,7 @@ if ( ! empty( $sitefort_waf_policy['rate_limit_enabled'] ) ) {
                     $sitefort_waf_ip,
                     sitefort_waf_rate_limit_log_message( $sitefort_waf_decision )
                 );
-                sitefort_waf_block( 'Request rate limit exceeded. Please wait before trying again.', 429, $sitefort_waf_ip );
+                sitefort_waf_block( 'Too many requests were received from this connection.', 429, $sitefort_waf_ip );
             }
         } else {
             // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fclose -- Standalone pre-WordPress bootstrap closes its file handle when locking fails.

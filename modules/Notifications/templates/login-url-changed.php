@@ -1,41 +1,73 @@
 <?php
 
 /**
- * Login URL changed notification email body.
+ * Login URL changed notification template. The new URL is an access secret,
+ * so it is never included.
  *
  * Variables via $data array:
- * - $data['site_name'], $data['site_url'], $data['label']
+ * - $data['site_name'], $data['site_url'], $data['label'], $data['brand_name']
+ * - $data['details'] (array) Time, Changed by, IP Address, User agent.
  */
 
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-$sitefort_site_name = isset( $data['site_name'] ) && is_scalar( $data['site_name'] )
-	? sanitize_text_field( (string) $data['site_name'] )
-	: __( 'your site', 'sitefort' );
+$sitefort_brand_name = (string) ( $data['brand_name'] ?? 'SiteFort' );
+$sitefort_site_name = (string) ( $data['site_name'] ?? '' );
+$sitefort_detail    = static function ( string $key ) use ( $data ): string {
+	return isset( $data['details'][ $key ] ) && is_scalar( $data['details'][ $key ] ) ? (string) $data['details'][ $key ] : '';
+};
+$sitefort_time       = $sitefort_detail( 'Time' );
+$sitefort_actor      = $sitefort_detail( 'Changed by' );
+$sitefort_ip         = $sitefort_detail( 'IP Address' );
+$sitefort_user_agent = $sitefort_detail( 'User agent' );
+
+$sitefort_summary_format = /* translators: %s: site name. */ __( 'The private login URL for %s has changed.', 'sitefort' );
+$sitefort_preheader      = sprintf( $sitefort_summary_format, $sitefort_site_name );
 ?>
-<h1><?php esc_html_e( 'Login URL Changed', 'sitefort' ); ?></h1>
+<h1><?php esc_html_e( 'Private login URL changed', 'sitefort' ); ?></h1>
 
 <p class="intro-copy">
-	<?php printf( /* translators: %s: site name. */ esc_html__( 'The private WordPress login route for %s was changed. For security, the route is not copied into email or webhook payloads.', 'sitefort' ), esc_html( $sitefort_site_name ) ); ?>
+	<?php printf( esc_html( $sitefort_summary_format ), '<strong>' . esc_html( $sitefort_site_name ) . '</strong>' ); ?>
+	<?php esc_html_e( 'For security, the new URL is not included in this email.', 'sitefort' ); ?>
 </p>
 
 <table class="meta-table" role="presentation">
+	<?php if ( '' !== $sitefort_actor ) : ?>
 	<tr>
-		<td class="meta-label"><?php esc_html_e( 'Site', 'sitefort' ); ?></td>
-		<td class="meta-value"><a href="<?php echo esc_url( $data['site_url'] ?? '' ); ?>"><?php echo esc_html( $data['site_url'] ?? '' ); ?></a></td>
+		<td class="meta-label"><?php esc_html_e( 'Changed by', 'sitefort' ); ?></td>
+		<td class="meta-value"><?php echo esc_html( $sitefort_actor ); ?></td>
 	</tr>
+	<?php endif; ?>
+	<?php if ( '' !== $sitefort_ip ) : ?>
 	<tr>
-		<td class="meta-label"><?php esc_html_e( 'Private login route', 'sitefort' ); ?></td>
-		<td class="meta-value"><?php esc_html_e( 'Updated (view in SiteFort settings)', 'sitefort' ); ?></td>
+		<td class="meta-label"><?php esc_html_e( 'IP address', 'sitefort' ); ?></td>
+		<td class="meta-value"><?php echo esc_html( $sitefort_ip ); ?></td>
 	</tr>
+	<?php endif; ?>
+	<?php if ( '' !== $sitefort_time ) : ?>
+	<tr>
+		<td class="meta-label"><?php esc_html_e( 'Time', 'sitefort' ); ?></td>
+		<td class="meta-value"><?php echo esc_html( \SiteFort\Modules\Notifications\NotificationService::display_time( $sitefort_time ) ); ?></td>
+	</tr>
+	<?php endif; ?>
+	<?php if ( '' !== $sitefort_user_agent ) : ?>
+	<tr>
+		<td class="meta-label" style="vertical-align: top;"><?php esc_html_e( 'User agent', 'sitefort' ); ?></td>
+		<td class="meta-value mono-value"><?php echo esc_html( $sitefort_user_agent ); ?></td>
+	</tr>
+	<?php endif; ?>
 </table>
 
-<div class="alert-warn">
-	<?php esc_html_e( 'Open SiteFort settings from a trusted administrator session to view the current route.', 'sitefort' ); ?>
-</div>
-
 <p>
-	<?php esc_html_e( 'If you did not make this change, review administrator accounts and recent activity immediately.', 'sitefort' ); ?>
+	<?php
+	printf( /* translators: %s: product name. */ esc_html__( 'If you are already signed in as an administrator, open %s settings to view the current URL.', 'sitefort' ), esc_html( $sitefort_brand_name ) );
+	?>
 </p>
+
+<div class="alert-warn" style="margin-bottom: 0;">
+	<?php
+	printf( /* translators: %s: site name. */ esc_html__( 'If this change was unexpected, contact your site administrator for %s and review administrator accounts and recent activity.', 'sitefort' ), esc_html( $sitefort_site_name ) );
+	?>
+</div>

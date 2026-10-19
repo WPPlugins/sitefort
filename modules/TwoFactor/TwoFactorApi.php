@@ -8,33 +8,20 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-use SiteFort\Core\Installer;
-use SiteFort\Core\Database\SchemaInspector;
 use SiteFort\Includes\SecretManager;
+use SiteFort\Includes\SettingsStore;
+use SiteFort\Core\Database\MigrationManager;
+use SiteFort\Modules\Hardening\Hardening;
 use WP_REST_Server;
 use WP_REST_Request;
 use WP_REST_Response;
 use WP_Error;
 
-/**
- * REST API endpoints for Two-Factor Authentication.
- *
- * Provides endpoints for 2FA setup, confirmation, disabling,
- * recovery code management, and admin settings.
- *
- */
 class TwoFactorApi {
 
-	/**
-	 * REST namespace.
-	 */
 	private const NAMESPACE = 'sitefort/v1';
 
-	/**
-	 * Register all REST API routes.
-	 */
 	public function register_routes(): void {
-		// Per-user endpoints (logged-in users).
 		register_rest_route( self::NAMESPACE, '/2fa/status', [
 			[
 				'methods'             => WP_REST_Server::READABLE,
@@ -46,7 +33,7 @@ class TwoFactorApi {
 		register_rest_route( self::NAMESPACE, '/2fa/setup', [
 			[
 				'methods'             => WP_REST_Server::CREATABLE,
-				'callback'            => [ $this, 'setup' ],
+				'callback'            => $this->account_action( 'setup' ),
 				'permission_callback' => [ $this, 'check_logged_in' ],
 				'args'                => [
 					'method'   => [
@@ -68,7 +55,7 @@ class TwoFactorApi {
 		register_rest_route( self::NAMESPACE, '/2fa/confirm', [
 			[
 				'methods'             => WP_REST_Server::CREATABLE,
-				'callback'            => [ $this, 'confirm' ],
+				'callback'            => $this->account_action( 'confirm' ),
 				'permission_callback' => [ $this, 'check_logged_in' ],
 				'args'                => [
 					'code' => [
@@ -83,7 +70,7 @@ class TwoFactorApi {
 		register_rest_route( self::NAMESPACE, '/2fa/disable', [
 			[
 				'methods'             => WP_REST_Server::CREATABLE,
-				'callback'            => [ $this, 'disable' ],
+				'callback'            => $this->account_action( 'disable' ),
 				'permission_callback' => [ $this, 'check_logged_in' ],
 				'args'                => [
 					'password' => [
@@ -100,7 +87,7 @@ class TwoFactorApi {
 		register_rest_route( self::NAMESPACE, '/2fa/regenerate-codes', [
 			[
 				'methods'             => WP_REST_Server::CREATABLE,
-				'callback'            => [ $this, 'regenerate_codes' ],
+				'callback'            => $this->account_action( 'regenerate_codes' ),
 				'permission_callback' => [ $this, 'check_logged_in' ],
 				'args'                => [
 					'password' => [
@@ -122,7 +109,7 @@ class TwoFactorApi {
 		register_rest_route( self::NAMESPACE, '/2fa/send-email-otp', [
 			[
 				'methods'             => WP_REST_Server::CREATABLE,
-				'callback'            => [ $this, 'send_email_otp' ],
+				'callback'            => $this->account_action( 'send_email_otp' ),
 				'permission_callback' => [ $this, 'check_logged_in' ],
 				'args'                => [
 					'context' => [
@@ -141,7 +128,59 @@ class TwoFactorApi {
 			],
 		] );
 
-		// Admin-only settings endpoints.
+		register_rest_route( self::NAMESPACE, '/2fa/change-method', [
+			[
+				'methods'             => WP_REST_Server::CREATABLE,
+				'callback'            => $this->account_action( 'change_method_start' ),
+				'permission_callback' => [ $this, 'check_logged_in' ],
+				'args'                => [
+					'method'   => [
+						'required'          => true,
+						'type'              => 'string',
+						'sanitize_callback' => 'sanitize_key',
+					],
+					'password' => [
+						'required'          => true,
+						'type'              => 'string',
+						'sanitize_callback' => function ( $value ) {
+							return (string) $value;
+						},
+					],
+				],
+			],
+		] );
+
+		register_rest_route( self::NAMESPACE, '/2fa/change-method/confirm', [
+			[
+				'methods'             => WP_REST_Server::CREATABLE,
+				'callback'            => $this->account_action( 'change_method_confirm' ),
+				'permission_callback' => [ $this, 'check_logged_in' ],
+				'args'                => [
+					'code' => [
+						'required'          => true,
+						'type'              => 'string',
+						'sanitize_callback' => 'sanitize_text_field',
+					],
+				],
+			],
+		] );
+
+		register_rest_route( self::NAMESPACE, '/2fa/change-method/cancel', [
+			[
+				'methods'             => WP_REST_Server::CREATABLE,
+				'callback'            => $this->account_action( 'change_method_cancel' ),
+				'permission_callback' => [ $this, 'check_logged_in' ],
+			],
+		] );
+
+		register_rest_route( self::NAMESPACE, '/2fa/trusted-device/revoke', [
+			[
+				'methods'             => WP_REST_Server::CREATABLE,
+				'callback'            => $this->account_action( 'revoke_trusted_device' ),
+				'permission_callback' => [ $this, 'check_logged_in' ],
+			],
+		] );
+
 		register_rest_route( self::NAMESPACE, '/2fa/overview', [
 			[
 				'methods'             => WP_REST_Server::READABLE,
@@ -164,53 +203,39 @@ class TwoFactorApi {
 		] );
 	}
 
-	/**
-	 * Permission callback for per-user endpoints.
-	 *
-	 * @return bool True if the current user is logged in.
-	 */
 	public function check_logged_in(): bool {
 		return is_user_logged_in();
 	}
 
-	/**
-	 * Permission callback for admin-only endpoints.
-	 *
-	 * @return bool True if the current user can manage options.
-	 */
+	private function account_action( string $method ): callable {
+		return function ( WP_REST_Request $request ) use ( $method ) {
+			$storage_error = $this->ensure_setup_storage_ready();
+			if ( is_wp_error( $storage_error ) ) {
+				return $storage_error;
+			}
+
+			return EnrollmentStore::with_lock( get_current_user_id(), fn() => $this->$method( $request ) );
+		};
+	}
+
 	public function check_admin(): bool {
 		return \SiteFort\Includes\Capabilities::can_manage_plugin();
 	}
 
-	/**
-	 * GET /2fa/status - Get current user's 2FA status.
-	 *
-	 * @param WP_REST_Request $request The REST request.
-	 * @return WP_REST_Response
-	 */
 	public function get_status( WP_REST_Request $request ): WP_REST_Response {
-		return new WP_REST_Response( $this->build_status_payload( get_current_user_id() ), 200 );
+		return new WP_REST_Response( self::status_payload( get_current_user_id() ), 200 );
 	}
 
 	public function get_overview( WP_REST_Request $request ): WP_REST_Response {
 		$settings = $this->build_settings_payload();
 
 		return new WP_REST_Response( [
-			'status'   => $this->build_status_payload( get_current_user_id(), $settings ),
+			'status'   => self::status_payload( get_current_user_id(), $settings ),
 			'settings' => $settings,
 		], 200 );
 	}
 
-	/**
-	 * POST /2fa/setup - Generate a new 2FA setup state and recovery codes.
-	 *
-	 * Stores pending setup state after password re-authentication. Authenticator
-	 * app secrets remain encrypted; email setup verification state is persisted
-	 * in the plugin-owned 2FA row until the user confirms the code.
-	 *
-	 * @param WP_REST_Request $request The REST request.
-	 * @return WP_REST_Response|WP_Error
-	 */
+	/** @return WP_REST_Response|WP_Error */
 	public function setup( WP_REST_Request $request ) {
 		$user_id = get_current_user_id();
 		$user    = wp_get_current_user();
@@ -233,104 +258,21 @@ class TwoFactorApi {
 			return $storage_error;
 		}
 
-		$pw_error = $this->verify_password( $request, $user_id );
+		$pw_error = self::verify_password( $request, $user_id );
 		if ( is_wp_error( $pw_error ) ) {
 			return $pw_error;
 		}
 
-		$allowed_methods = $this->get_allowed_methods();
-		if ( ! in_array( $method, $allowed_methods, true ) ) {
-			return new WP_Error(
-				'sitefort_2fa_method_not_allowed',
-				__( 'This two-factor method is not allowed by your administrator.', 'sitefort' ),
-				[ 'status' => 400 ]
-			);
+		$started = EnrollmentActions::begin_setup( $user, $method );
+		if ( is_wp_error( $started ) ) {
+			return $started;
 		}
 
-		$existing = $this->get_user_row( $user_id );
-		if ( $existing && ! empty( $existing->is_enabled ) && ! empty( $existing->confirmed_at ) ) {
-			return new WP_Error(
-				'sitefort_2fa_already_enabled',
-				__( 'Two-factor authentication is already enabled for this account. Disable it before starting a new setup.', 'sitefort' ),
-				[ 'status' => 400 ]
-			);
-		}
-
-		$secret           = null;
-		$qr_data_uri      = null;
-		$encrypted_secret = null;
-
-		try {
-			$recovery_codes = RecoveryCodes::generate();
-
-			if ( $method === 'totp' ) {
-				$secret           = TOTPProvider::generate_secret();
-				$qr_data_uri      = self::generate_qr_data_uri( TOTPProvider::generate_otp_url( $secret, $user ) );
-				$encrypted_secret = SecretManager::encrypt( $secret, TOTPProvider::SECRET_CONTEXT );
-			}
-		} catch ( \SodiumException|\RuntimeException $e ) {
-			return new WP_Error(
-				'sitefort_2fa_setup_error',
-				__( 'Failed to generate 2FA credentials.', 'sitefort' ),
-				[ 'status' => 500 ]
-			);
-		}
-
-		global $wpdb;
-		$table = $wpdb->prefix . 'sitefort_two_factor';
-		$now   = time();
-
-		if ( $existing ) {
-			// phpcs:ignore WordPress.DB.DirectDatabaseQuery
-			$stored = $wpdb->update(
-				$table,
-				[
-					'totp_secret'            => $encrypted_secret,
-					'method'                 => $method,
-					'is_enabled'             => 0,
-					'confirmed_at'           => null,
-					'setup_email_code_hash'  => null,
-					'setup_email_attempts'   => 0,
-					'setup_email_sent_at'    => null,
-					'setup_email_delivered'  => 0,
-					'updated_at'             => $now,
-				],
-				[ 'user_id' => $user_id ],
-				[ '%s', '%s', '%d', null, null, '%d', null, '%d', '%d' ],
-				[ '%d' ]
-			);
-		} else {
-			// phpcs:ignore WordPress.DB.DirectDatabaseQuery
-			$stored = $wpdb->insert(
-				$table,
-				[
-					'user_id'               => $user_id,
-					'totp_secret'           => $encrypted_secret,
-					'method'                => $method,
-					'is_enabled'            => 0,
-					'setup_email_code_hash' => null,
-					'setup_email_attempts'  => 0,
-					'setup_email_sent_at'   => null,
-					'setup_email_delivered' => 0,
-					'created_at'            => $now,
-					'updated_at'            => $now,
-				],
-				[ '%d', '%s', '%s', '%d', null, '%d', null, '%d', '%d', '%d' ]
-			);
-		}
-
-		if ( false === $stored ) {
-			return new WP_Error(
-				'sitefort_2fa_setup_error',
-				__( 'Two-factor setup could not be saved. Please try again.', 'sitefort' ),
-				[ 'status' => 500 ]
-			);
-		}
-
+		$recovery_codes = RecoveryCodes::generate();
 		if ( ! RecoveryCodes::save_codes( $user_id, $recovery_codes ) ) {
 			return new WP_Error(
 				'sitefort_2fa_recovery_codes_error',
-				__( 'Failed to store recovery codes. Please try again.', 'sitefort' ),
+				__( 'Recovery codes couldn’t be saved. Try again.', 'sitefort' ),
 				[ 'status' => 500 ]
 			);
 		}
@@ -340,120 +282,25 @@ class TwoFactorApi {
 			'recovery_codes' => $recovery_codes,
 		];
 
-		if ( $method === 'totp' ) {
-			$response['secret'] = $secret;
-			$response['qr_svg'] = $qr_data_uri;
+		if ( null !== $started['secret'] ) {
+			$response['secret'] = $started['secret'];
+			$response['qr_svg'] = TOTPProvider::qr_data_uri( $started['secret'], $user );
 		}
 
 		return new WP_REST_Response( $response, 200 );
 	}
 
-	/**
-	 * POST /2fa/confirm - Verify the initial setup code and activate 2FA.
-	 *
-	 * @param WP_REST_Request $request The REST request.
-	 * @return WP_REST_Response|WP_Error
-	 */
+	/** @return WP_REST_Response|WP_Error */
 	public function confirm( WP_REST_Request $request ) {
-		$user_id = get_current_user_id();
-		$code    = $request->get_param( 'code' );
-		$user    = wp_get_current_user();
-
 		$module_error = $this->ensure_module_enabled();
 		if ( is_wp_error( $module_error ) ) {
 			return $module_error;
 		}
 
-		$row = $this->get_user_row( $user_id );
-
-		if ( ! $row ) {
-			return new WP_Error(
-				'sitefort_2fa_not_setup',
-				__( 'Two-factor authentication has not been set up. Please run setup first.', 'sitefort' ),
-				[ 'status' => 400 ]
-			);
+		$confirmed = EnrollmentActions::confirm_setup( wp_get_current_user(), (string) $request->get_param( 'code' ) );
+		if ( is_wp_error( $confirmed ) ) {
+			return $confirmed;
 		}
-
-		$method = $row->method ?? 'totp';
-		if ( ! in_array( $method, $this->get_allowed_methods(), true ) ) {
-			return new WP_Error(
-				'sitefort_2fa_method_not_allowed',
-				__( 'This two-factor method is no longer allowed by your administrator. Start setup again with an available method.', 'sitefort' ),
-				[ 'status' => 400 ]
-			);
-		}
-
-		if ( $method === 'totp' && empty( $row->totp_secret ) ) {
-			return new WP_Error(
-				'sitefort_2fa_not_setup',
-				__( 'Two-factor authentication has not been set up. Please run setup first.', 'sitefort' ),
-				[ 'status' => 400 ]
-			);
-		}
-
-		if ( $row->is_enabled && ! empty( $row->confirmed_at ) ) {
-			return new WP_Error(
-				'sitefort_2fa_already_enabled',
-				__( 'Two-factor authentication is already enabled.', 'sitefort' ),
-				[ 'status' => 400 ]
-			);
-		}
-
-		$verified = false;
-
-		if ( $method === 'email' ) {
-			$verified = EmailOTPProvider::verify_setup_code( $user_id, $code );
-		} else {
-			$secret = SecretManager::decrypt( $row->totp_secret, TOTPProvider::SECRET_CONTEXT );
-			if ( $secret === false ) {
-				return new WP_Error(
-					'sitefort_2fa_decrypt_error',
-					__( 'Failed to decrypt TOTP secret.', 'sitefort' ),
-					[ 'status' => 500 ]
-				);
-			}
-			$verified = TOTPProvider::verify_code( $secret, $code );
-		}
-
-		if ( ! $verified ) {
-			return new WP_Error(
-				'sitefort_2fa_invalid_code',
-				__( 'Invalid verification code. Please try again.', 'sitefort' ),
-				[ 'status' => 400 ]
-			);
-		}
-
-		global $wpdb;
-		$table = $wpdb->prefix . 'sitefort_two_factor';
-		$now   = time();
-
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery
-		$updated = $wpdb->update(
-			$table,
-			[
-				'is_enabled'   => 1,
-				'confirmed_at' => $now,
-				'updated_at'   => $now,
-			],
-			[ 'user_id' => $user_id ],
-			[ '%d', '%d', '%d' ],
-			[ '%d' ]
-		);
-		if ( 1 !== (int) $updated ) {
-			return new WP_Error(
-				'sitefort_2fa_activation_failed',
-				__( 'Two-factor authentication could not be enabled. Please try again.', 'sitefort' ),
-				[ 'status' => 500 ]
-			);
-		}
-
-		LoginInterstitial::clear_enforcement_start( $user_id );
-
-		do_action( 'sitefort_2fa_enrolled', $user_id, [
-			'username'                 => $user instanceof \WP_User ? $user->user_login : '',
-			'method'                   => $method,
-			'recovery_codes_remaining' => RecoveryCodes::get_remaining_count( $user_id ),
-		] );
 
 		return new WP_REST_Response( [
 			'success' => true,
@@ -461,31 +308,13 @@ class TwoFactorApi {
 		], 200 );
 	}
 
-	/**
-	 * POST /2fa/disable - Disable 2FA after password verification.
-	 *
-	 * @param WP_REST_Request $request The REST request.
-	 * @return WP_REST_Response|WP_Error
-	 */
+	/** @return WP_REST_Response|WP_Error */
 	public function disable( WP_REST_Request $request ) {
 		$user_id = get_current_user_id();
 		$user    = wp_get_current_user();
-		$row     = $this->get_user_row( $user_id );
+		$row     = EnrollmentStore::get_row( $user_id );
 
-		$module_error = $this->ensure_module_enabled();
-		if ( is_wp_error( $module_error ) ) {
-			return $module_error;
-		}
-		$settings = \SiteFort\Includes\SettingsStore::get( \SiteFort\Includes\SettingsStore::COL_TWOFA, TwoFactor::get_default_settings() );
-		$enforced_roles = is_array( $settings['enforce_for_roles'] ?? null ) ? $settings['enforce_for_roles'] : [];
-		if ( $user instanceof \WP_User && ! empty( array_intersect( (array) $user->roles, $enforced_roles ) ) ) {
-			return new WP_Error(
-				'sitefort_2fa_required_by_policy',
-				__( 'Two-factor authentication is required for your account role and cannot be disabled.', 'sitefort' ),
-				[ 'status' => 403 ]
-			);
-		}
-		if ( ! $row || empty( $row->is_enabled ) || empty( $row->confirmed_at ) ) {
+		if ( ! EnrollmentStore::is_enrolled( $row ) ) {
 			return new WP_Error(
 				'sitefort_2fa_not_enabled',
 				__( 'Two-factor authentication is not enabled.', 'sitefort' ),
@@ -493,7 +322,7 @@ class TwoFactorApi {
 			);
 		}
 
-		$pw_error = $this->verify_password( $request, $user_id );
+		$pw_error = self::verify_password( $request, $user_id );
 		if ( is_wp_error( $pw_error ) ) {
 			return $pw_error;
 		}
@@ -501,74 +330,43 @@ class TwoFactorApi {
 		if ( ! TwoFactor::is_schema_current() ) {
 			return new WP_Error(
 				'sitefort_2fa_storage_unavailable',
-				__( 'Two-factor storage is not ready yet. Please try again in a moment.', 'sitefort' ),
+				__( '2FA is temporarily unavailable. Try again shortly.', 'sitefort' ),
 				[ 'status' => 503 ]
 			);
 		}
 
-		global $wpdb;
-		$table = $wpdb->prefix . 'sitefort_two_factor';
-		$now   = time();
-		$update_data = [
-			'is_enabled'       => 0,
-			'totp_secret'      => null,
-			'method'           => 'totp',
-			'confirmed_at'     => null,
-			'remember_token'   => null,
-			'remember_expires' => null,
-			'updated_at'       => $now,
-		];
-		$update_format = [ '%d', null, '%s', null, null, null, '%d' ];
-
-		if ( EmailOTPProvider::is_setup_schema_current() ) {
-			$update_data['setup_email_code_hash'] = null;
-			$update_data['setup_email_attempts']  = 0;
-			$update_data['setup_email_sent_at']   = null;
-			$update_data['setup_email_delivered'] = 0;
-
-			$update_format[] = null;
-			$update_format[] = '%d';
-			$update_format[] = null;
-			$update_format[] = '%d';
-		}
-
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery
-		$updated = $wpdb->update(
-			$table,
-			$update_data,
-			[ 'user_id' => $user_id ],
-			$update_format,
-			[ '%d' ]
-		);
-		if ( 1 !== (int) $updated ) {
+		$settings = EnrollmentStatus::settings();
+		$required = EnrollmentStatus::is_role_enforced( $user, $settings );
+		$deadline = $required ? time() + EnrollmentStatus::grace_seconds( $settings ) : null;
+		if ( ( null !== $deadline && ! EnrollmentStatus::set_deadline( $user_id, $deadline ) ) || ! EnrollmentStore::clear( $user_id ) ) {
 			return new WP_Error(
 				'sitefort_2fa_disable_failed',
 				__( 'Two-factor authentication could not be disabled. Refresh the page and try again.', 'sitefort' ),
 				[ 'status' => 500 ]
 			);
 		}
-
-		RecoveryCodes::clear_codes( $user_id );
-		LoginSessionStore::delete_for_user( $user_id );
+		if ( ! $required ) {
+			EnrollmentStatus::clear_deadline( $user_id );
+		}
 
 		do_action( 'sitefort_2fa_disabled', $user_id, [
 			'username'               => $user->user_login,
-			'previous_method'        => $row && isset( $row->method ) ? (string) $row->method : 'totp',
+			'previous_method'        => EnrollmentStore::method_of( $row ),
 			'recovery_codes_cleared' => true,
 		] );
+		AccountNotices::disabled( $user, $deadline );
 
 		return new WP_REST_Response( [
 			'success' => true,
-			'message' => __( 'Two-factor authentication has been disabled.', 'sitefort' ),
+			'message' => $required
+				? ( EnrollmentStatus::grace_seconds( $settings ) > 0
+					? __( '2FA is off. Your setup period has restarted.', 'sitefort' )
+					: __( '2FA is off. Set it up again before continuing to protected pages.', 'sitefort' ) )
+				: __( 'Two-factor authentication has been disabled.', 'sitefort' ),
 		], 200 );
 	}
 
-	/**
-	 * POST /2fa/regenerate-codes - Generate new recovery codes.
-	 *
-	 * @param WP_REST_Request $request The REST request.
-	 * @return WP_REST_Response|WP_Error
-	 */
+	/** @return WP_REST_Response|WP_Error */
 	public function regenerate_codes( WP_REST_Request $request ) {
 		$user_id = get_current_user_id();
 
@@ -577,8 +375,8 @@ class TwoFactorApi {
 			return $module_error;
 		}
 
-		$row = $this->get_user_row( $user_id );
-		if ( ! $row || ! $row->is_enabled ) {
+		$row = EnrollmentStore::get_row( $user_id );
+		if ( ! EnrollmentStore::is_enrolled( $row ) ) {
 			return new WP_Error(
 				'sitefort_2fa_not_enabled',
 				__( 'Two-factor authentication is not enabled.', 'sitefort' ),
@@ -586,7 +384,7 @@ class TwoFactorApi {
 			);
 		}
 
-		$pw_error = $this->verify_password( $request, $user_id );
+		$pw_error = self::verify_password( $request, $user_id );
 		if ( is_wp_error( $pw_error ) ) {
 			return $pw_error;
 		}
@@ -605,14 +403,14 @@ class TwoFactorApi {
 			if ( ! RecoveryCodes::save_codes( $user_id, $codes ) ) {
 				return new WP_Error(
 					'sitefort_2fa_codes_error',
-					__( 'Failed to store recovery codes.', 'sitefort' ),
+					__( 'Recovery codes couldn’t be saved. Try again.', 'sitefort' ),
 					[ 'status' => 500 ]
 				);
 			}
 		} catch ( \SodiumException|\RuntimeException $e ) {
 			return new WP_Error(
 				'sitefort_2fa_codes_error',
-				__( 'Failed to generate recovery codes.', 'sitefort' ),
+				__( 'Recovery codes couldn’t be generated. Try again.', 'sitefort' ),
 				[ 'status' => 500 ]
 			);
 		}
@@ -628,12 +426,7 @@ class TwoFactorApi {
 		], 200 );
 	}
 
-	/**
-	 * POST /2fa/send-email-otp - Send an authenticated email OTP code.
-	 *
-	 * @param WP_REST_Request $request The REST request.
-	 * @return WP_REST_Response|WP_Error
-	 */
+	/** @return WP_REST_Response|WP_Error */
 	public function send_email_otp( WP_REST_Request $request ) {
 		$user_id = get_current_user_id();
 		$context = sanitize_text_field( $request->get_param( 'context' ) ?? 'setup' );
@@ -664,8 +457,8 @@ class TwoFactorApi {
 			$code_recent = EmailOTPProvider::has_recent_authenticated_code( $user_id );
 			$sent        = EmailOTPProvider::send_setup_code( $user_id );
 		} else {
-			$row = $this->get_user_row( $user_id );
-			if ( ! $row || empty( $row->is_enabled ) ) {
+			$row = EnrollmentStore::get_row( $user_id );
+			if ( ! EnrollmentStore::is_enrolled( $row ) ) {
 				return new WP_Error(
 					'sitefort_2fa_not_enabled',
 					__( 'Two-factor authentication is not enabled.', 'sitefort' ),
@@ -673,18 +466,18 @@ class TwoFactorApi {
 				);
 			}
 
-			$pw_error = $this->verify_password( $request, $user_id );
+			$pw_error = self::verify_password( $request, $user_id );
 			if ( is_wp_error( $pw_error ) ) {
 				return $pw_error;
 			}
 
-			$code_recent = EmailOTPProvider::has_recent_authenticated_code( $user_id );
+			$code_recent = EmailOTPProvider::has_recent_authenticated_code( $user_id, 'account' );
 			$sent        = EmailOTPProvider::send_account_action_code( $user_id );
 		}
 		if ( ! $sent ) {
 			return new WP_Error(
 				'sitefort_2fa_email_failed',
-				__( 'The verification email could not be sent. Check the site email settings and try again.', 'sitefort' ),
+				__( 'The verification email couldn’t be sent. Try again or contact your site administrator.', 'sitefort' ),
 				[ 'status' => 500 ]
 			);
 		}
@@ -697,66 +490,209 @@ class TwoFactorApi {
 		], 200 );
 	}
 
-	/**
-	 * GET /2fa/settings - Retrieve admin 2FA settings.
-	 *
-	 * @param WP_REST_Request $request The REST request.
-	 * @return WP_REST_Response
-	 */
+	public function change_method_start( WP_REST_Request $request ) {
+		$user_id = get_current_user_id();
+		$user    = wp_get_current_user();
+		$method  = sanitize_key( (string) $request->get_param( 'method' ) );
+
+		$module_error = $this->ensure_module_enabled();
+		if ( is_wp_error( $module_error ) ) {
+			return $module_error;
+		}
+		if ( ! EnrollmentStore::is_confirmation_schema_current() || ! EmailOTPProvider::is_authenticated_schema_current() ) {
+			return new WP_Error(
+				'sitefort_2fa_storage_unavailable',
+				__( '2FA is temporarily unavailable. Try again shortly.', 'sitefort' ),
+				[ 'status' => 503 ]
+			);
+		}
+
+		$pw_error = self::verify_password( $request, $user_id );
+		if ( is_wp_error( $pw_error ) ) {
+			return $pw_error;
+		}
+
+		$row = EnrollmentStore::get_row( $user_id );
+		if ( ! EnrollmentStore::is_enrolled( $row ) ) {
+			return new WP_Error(
+				'sitefort_2fa_not_enabled',
+				__( 'Two-factor authentication is not enabled.', 'sitefort' ),
+				[ 'status' => 400 ]
+			);
+		}
+		if ( ! in_array( $method, TwoFactor::allowed_methods( EnrollmentStatus::settings() ), true ) ) {
+			return new WP_Error(
+				'sitefort_2fa_method_not_allowed',
+				__( 'This two-factor method is not allowed by your administrator.', 'sitefort' ),
+				[ 'status' => 400 ]
+			);
+		}
+		if ( 'email' === $method && 'email' === EnrollmentStore::method_of( $row ) ) {
+			return new WP_Error(
+				'sitefort_2fa_method_unchanged',
+				__( 'Email codes are already the sign-in method for this account.', 'sitefort' ),
+				[ 'status' => 400 ]
+			);
+		}
+
+		$response  = [ 'method' => $method ];
+		$encrypted = null;
+		if ( 'totp' === $method ) {
+			try {
+				$secret    = TOTPProvider::generate_secret();
+				$encrypted = SecretManager::encrypt( $secret, TOTPProvider::SECRET_CONTEXT );
+			} catch ( \SodiumException|\RuntimeException $e ) {
+				return new WP_Error(
+					'sitefort_2fa_setup_error',
+					__( '2FA setup couldn’t start. Try again.', 'sitefort' ),
+					[ 'status' => 500 ]
+				);
+			}
+			$response['secret'] = $secret;
+			$response['qr_svg'] = TOTPProvider::qr_data_uri( $secret, $user );
+		}
+
+		if ( ! EnrollmentStore::start_pending( $user_id, $method, $encrypted ) ) {
+			return new WP_Error(
+				'sitefort_2fa_setup_error',
+				__( 'Two-factor setup could not be saved. Please try again.', 'sitefort' ),
+				[ 'status' => 500 ]
+			);
+		}
+
+		if ( 'email' === $method && ! EmailOTPProvider::send_setup_code( $user_id ) ) {
+			EnrollmentStore::clear_pending( $user_id );
+			return new WP_Error(
+				'sitefort_2fa_email_failed',
+				__( 'The verification email couldn’t be sent. Try again or contact your site administrator.', 'sitefort' ),
+				[ 'status' => 500 ]
+			);
+		}
+
+		return new WP_REST_Response( $response, 200 );
+	}
+
+	public function change_method_confirm( WP_REST_Request $request ) {
+		$user_id = get_current_user_id();
+		$user    = wp_get_current_user();
+		$code    = (string) $request->get_param( 'code' );
+
+		$module_error = $this->ensure_module_enabled();
+		if ( is_wp_error( $module_error ) ) {
+			return $module_error;
+		}
+
+		$row     = EnrollmentStore::get_row( $user_id );
+		$pending = EnrollmentStore::pending( $row );
+		if ( null === $pending || ! EnrollmentStore::is_enrolled( $row ) ) {
+			return new WP_Error(
+				'sitefort_2fa_no_pending_change',
+				__( 'The method change expired. Start again.', 'sitefort' ),
+				[ 'status' => 400 ]
+			);
+		}
+		if ( ! in_array( $pending['method'], TwoFactor::allowed_methods( EnrollmentStatus::settings() ), true ) ) {
+			EnrollmentStore::clear_pending( $user_id );
+			return new WP_Error(
+				'sitefort_2fa_method_not_allowed',
+				__( 'This two-factor method is no longer allowed by your administrator.', 'sitefort' ),
+				[ 'status' => 400 ]
+			);
+		}
+
+		if ( 'email' === $pending['method'] ) {
+			$verified = EmailOTPProvider::verify_setup_code( $user_id, $code );
+		} else {
+			$secret   = null !== $pending['secret'] ? SecretManager::decrypt( $pending['secret'], TOTPProvider::SECRET_CONTEXT ) : false;
+			$verified = false !== $secret && TOTPProvider::verify_code( $secret, $code );
+		}
+		if ( ! $verified ) {
+			return new WP_Error(
+				'sitefort_2fa_invalid_code',
+				__( 'Invalid verification code. Please try again.', 'sitefort' ),
+				[ 'status' => 400 ]
+			);
+		}
+
+		$previous = EnrollmentStore::method_of( $row );
+		if ( ! EnrollmentStore::promote_pending( $user_id, $pending['id'] ) ) {
+			return new WP_Error(
+				'sitefort_2fa_change_failed',
+				__( 'The sign-in method could not be changed. Refresh the page and try again.', 'sitefort' ),
+				[ 'status' => 500 ]
+			);
+		}
+
+		do_action( 'sitefort_2fa_method_changed', $user_id, [
+			'username'        => $user->user_login,
+			'previous_method' => $previous,
+			'method'          => $pending['method'],
+		] );
+		AccountNotices::method_changed( $user, $previous, $pending['method'] );
+
+		return new WP_REST_Response( [
+			'success' => true,
+			'message' => __( 'Sign-in method changed.', 'sitefort' ),
+		], 200 );
+	}
+
+	public function change_method_cancel( WP_REST_Request $request ) {
+		if ( ! EnrollmentStore::clear_pending( get_current_user_id() ) ) {
+			return new WP_Error( 'sitefort_2fa_cancel_failed', __( '2FA is temporarily unavailable. Try again shortly.', 'sitefort' ), [ 'status' => 503 ] );
+		}
+
+		return new WP_REST_Response( [ 'success' => true ], 200 );
+	}
+
+	public function revoke_trusted_device( WP_REST_Request $request ) {
+		if ( ! ( new LoginInterstitial( EnrollmentStatus::settings() ) )->revoke_remembered_device( get_current_user_id() ) ) {
+			return new WP_Error( 'sitefort_2fa_revoke_failed', __( 'The trusted browser could not be removed.', 'sitefort' ), [ 'status' => 500 ] );
+		}
+
+		return new WP_REST_Response( [
+			'success' => true,
+			'message' => __( 'Browser trust removed. The next sign-in requires verification.', 'sitefort' ),
+		], 200 );
+	}
+
 	public function get_settings( WP_REST_Request $request ): WP_REST_Response {
 		return new WP_REST_Response( $this->build_settings_payload(), 200 );
 	}
 
-	private function build_status_payload( int $user_id, ?array $settings = null ): array {
-		$settings        = is_array( $settings ) ? $settings : \SiteFort\Includes\SettingsStore::get( \SiteFort\Includes\SettingsStore::COL_TWOFA, TwoFactor::get_default_settings() );
-		$row             = $this->get_user_row( $user_id );
-		$user            = get_userdata( $user_id );
-		$module_enabled  = ! empty( $settings['enabled'] );
-		$allowed_methods = self::sanitize_allowed_methods( $settings['allowed_methods'] ?? [ 'totp', 'email' ] );
-		$enforced_roles  = is_array( $settings['enforce_for_roles'] ?? null ) ? $settings['enforce_for_roles'] : [];
-		$role_enforced   = $user instanceof \WP_User && ! empty( array_intersect( (array) $user->roles, $enforced_roles ) );
-
-		if ( ! $row ) {
-			return [
-				'enabled'                  => false,
-				'confirmed'                => false,
-				'has_recovery_codes'       => false,
-				'recovery_codes_remaining' => 0,
-				'method'                   => 'totp',
-				'module_enabled'           => $module_enabled,
-				'allowed_methods'          => $allowed_methods,
-				'can_disable'              => ! $role_enforced,
-			];
-		}
-
-		$confirmed = ! empty( $row->confirmed_at );
-		$enabled   = (bool) $row->is_enabled;
-		$remaining = ( $enabled && $confirmed ) ? RecoveryCodes::get_remaining_count( $user_id ) : 0;
-		$method    = in_array( (string) ( $row->method ?? '' ), [ 'totp', 'email' ], true ) ? (string) $row->method : 'totp';
+	public static function status_payload( int $user_id, ?array $settings = null ): array {
+		$settings = is_array( $settings ) ? $settings : EnrollmentStatus::settings();
+		$row      = EnrollmentStore::get_row( $user_id );
+		$user     = get_userdata( $user_id );
+		$enrolled = EnrollmentStore::is_enrolled( $row );
+		$status   = $user instanceof \WP_User
+			? EnrollmentStatus::for_user( $user, $settings, $row )
+			: EnrollmentStatus::resolve( $enrolled, false, null, $settings );
+		$remaining = $enrolled ? RecoveryCodes::get_remaining_count( $user_id ) : 0;
+		$trusted   = $enrolled ? (int) ( $row->remember_expires ?? 0 ) : 0;
 
 		return [
-			'enabled'                  => $enabled,
-			'confirmed'                => $confirmed,
+			'enabled'                  => $row !== null && (bool) $row->is_enabled,
+			'confirmed'                => $row !== null && ! empty( $row->confirmed_at ),
 			'has_recovery_codes'       => $remaining > 0,
 			'recovery_codes_remaining' => $remaining,
-			'method'                   => $method,
-			'module_enabled'           => $module_enabled,
-			'allowed_methods'          => $allowed_methods,
-			'can_disable'              => ! $role_enforced,
+			'method'                   => EnrollmentStore::method_of( $row ),
+			'module_enabled'           => ! empty( $settings['enabled'] ),
+			'allowed_methods'          => TwoFactor::allowed_methods( $settings ),
+			'status'                   => $status['status'],
+			'required'                 => $status['required'],
+			'deadline'                 => $status['deadline'],
+			'enrolled_at'              => $enrolled ? (int) $row->confirmed_at : null,
+			'last_verified_at'         => $enrolled && ! empty( $row->last_used_at ) ? (int) $row->last_used_at : null,
+			'trusted_until'            => $trusted > time() ? $trusted : null,
+			'can_change_method'        => $enrolled && EnrollmentStore::is_confirmation_schema_current() && EmailOTPProvider::is_authenticated_schema_current(),
+			'account'                  => $user instanceof \WP_User ? $user->user_login : '',
+			'email'                    => $user instanceof \WP_User ? $user->user_email : '',
 		];
 	}
 
 	private function build_settings_payload(): array {
-		$defaults = TwoFactor::get_default_settings();
-		$settings = \SiteFort\Includes\SettingsStore::get( \SiteFort\Includes\SettingsStore::COL_TWOFA, $defaults );
-		if ( ! is_array( $settings ) ) {
-			$settings = $defaults;
-		}
-		$settings = wp_parse_args( $settings, $defaults );
-		$settings['allowed_methods'] = self::sanitize_allowed_methods( $settings['allowed_methods'] ?? $defaults['allowed_methods'] );
-		if ( empty( $settings['allowed_methods'] ) ) {
-			$settings['allowed_methods'] = $defaults['allowed_methods'];
-		}
+		$settings = EnrollmentStatus::settings();
+		$settings['allowed_methods'] = TwoFactor::allowed_methods( $settings );
 		$settings['enforce_for_roles'] = array_values(
 			array_unique(
 				array_filter(
@@ -769,16 +705,12 @@ class TwoFactorApi {
 		);
 		$settings['_available_roles'] = \SiteFort\Includes\Capabilities::get_selectable_roles();
 		$settings['_conflicts'] = TwoFactor::detect_conflicts();
+		$settings['_woocommerce_active'] = function_exists( 'WC' );
 
 		return $settings;
 	}
 
-	/**
-	 * POST /2fa/settings - Save admin 2FA settings.
-	 *
-	 * @param WP_REST_Request $request The REST request.
-	 * @return WP_REST_Response|WP_Error
-	 */
+	/** @return WP_REST_Response|WP_Error */
 	public function update_settings( WP_REST_Request $request ) {
 		$params = $request->get_json_params();
 
@@ -790,8 +722,7 @@ class TwoFactorApi {
 			);
 		}
 
-		$defaults  = TwoFactor::get_default_settings();
-		$current   = \SiteFort\Includes\SettingsStore::get( \SiteFort\Includes\SettingsStore::COL_TWOFA, $defaults );
+		$current   = EnrollmentStatus::settings();
 		$sanitized = $current;
 
 		if ( array_key_exists( 'enabled', $params ) ) {
@@ -827,13 +758,10 @@ class TwoFactorApi {
 		}
 
 		if ( array_key_exists( 'allowed_methods', $params ) && is_array( $params['allowed_methods'] ) ) {
-			$sanitized['allowed_methods'] = self::sanitize_allowed_methods( $params['allowed_methods'] );
-			if ( empty( $sanitized['allowed_methods'] ) ) {
-				$sanitized['allowed_methods'] = $defaults['allowed_methods'];
-			}
+			$sanitized['allowed_methods'] = TwoFactor::allowed_methods( $params );
 		}
 
-		if ( ! \SiteFort\Includes\SettingsStore::save( \SiteFort\Includes\SettingsStore::COL_TWOFA, $sanitized ) ) {
+		if ( ! SettingsStore::save( SettingsStore::COL_TWOFA, $sanitized ) ) {
 			return new WP_Error(
 				'sitefort_2fa_settings_save_failed',
 				__( 'Unable to save two-factor authentication settings right now.', 'sitefort' ),
@@ -849,45 +777,13 @@ class TwoFactorApi {
 		], 200 );
 	}
 
-	/**
-	 * Get the 2FA database row for a user.
-	 *
-	 * @param int $user_id The WordPress user ID.
-	 * @return object|null The database row, or null if not found.
-	 */
-	private function get_user_row( int $user_id ): ?object {
-		global $wpdb;
-
-		$table = SchemaInspector::table_identifier( $wpdb->prefix . 'sitefort_two_factor' );
-
-		// phpcs:disable WordPress.DB.PreparedSQL.InterpolatedNotPrepared,PluginCheck.Security.DirectDB.UnescapedDBParameter
-		$sql = $wpdb->prepare(
-			"SELECT * FROM {$table} WHERE user_id = %d",
-			$user_id
-		);
-		// phpcs:enable WordPress.DB.PreparedSQL.InterpolatedNotPrepared,PluginCheck.Security.DirectDB.UnescapedDBParameter
-		if ( ! is_string( $sql ) || '' === $sql ) {
-			return null;
-		}
-
-		// phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared,WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,PluginCheck.Security.DirectDB.UnescapedDBParameter -- Executes the prepared 2FA row lookup against the plugin-owned table.
-		$row = $wpdb->get_row( $sql );
-
-		return $row ?: null;
+	/** Confirm the account password, limited by the site's per-account login attempt settings. */
+	public static function verify_password( WP_REST_Request $request, int $user_id ): ?WP_Error {
+		return self::verify_password_value( (string) $request->get_param( 'password' ), $user_id );
 	}
 
-	/**
-	 * Verify the user's password from the REST request.
-	 *
-	 * Returns null on success, WP_Error if the password is missing or incorrect.
-	 *
-	 * @param WP_REST_Request $request The REST request.
-	 * @param int             $user_id The user ID to verify against.
-	 * @return WP_Error|null Null on success, WP_Error on failure.
-	 */
-	private function verify_password( WP_REST_Request $request, int $user_id ): ?WP_Error {
-		$password = $request->get_param( 'password' );
-		if ( empty( $password ) ) {
+	public static function verify_password_value( string $password, int $user_id ): ?WP_Error {
+		if ( '' === $password ) {
 			return new WP_Error(
 				'sitefort_2fa_password_required',
 				__( 'Password confirmation is required for this action.', 'sitefort' ),
@@ -896,81 +792,56 @@ class TwoFactorApi {
 		}
 
 		$user = get_userdata( $user_id );
-		if ( ! $user || ! wp_check_password( $password, $user->user_pass, $user_id ) ) {
-			return new WP_Error(
-				'sitefort_2fa_invalid_password',
-				__( 'Incorrect password.', 'sitefort' ),
-				[ 'status' => 403 ]
-			);
+		if ( ! $user instanceof \WP_User ) {
+			return new WP_Error( 'sitefort_2fa_invalid_password', __( 'Incorrect password.', 'sitefort' ), [ 'status' => 403 ] );
 		}
 
-		return null;
+		return EnrollmentStore::with_lock( $user_id, static fn() => self::check_password_attempt( $user, $password ) );
 	}
 
-	/**
-	 * Generate a QR code as an SVG data URI for safe image rendering.
-	 *
-	 * @param string $data The data to encode (e.g. otpauth:// URI).
-	 * @return string SVG data URI, or empty string on failure.
-	 */
-	private static function generate_qr_data_uri( string $data ): string {
-		try {
-			$options = new \SiteFort\Vendor\chillerlan\QRCode\QROptions( [
-				'outputType'       => \SiteFort\Vendor\chillerlan\QRCode\QRCode::OUTPUT_MARKUP_SVG,
-				'cssClass'         => '',
-				'addQuietzone'     => true,
-				'quietzoneSize'    => 2,
-				'svgDefs'          => '',
-			] );
+	private static function check_password_attempt( \WP_User $user, string $password ): ?WP_Error {
+		$limits  = Hardening::get_saved_settings();
+		$max     = max( 1, absint( $limits['limit_login_attempts_max_user'] ?? 10 ) );
+		$window  = max( MINUTE_IN_SECONDS, absint( $limits['limit_login_attempts_window'] ?? 300 ) );
+		$lockout = max( MINUTE_IN_SECONDS, absint( $limits['limit_login_attempts_lockout'] ?? 1800 ) );
+		$key     = 'sitefort_2fa_pw_attempts_' . $user->ID;
+		$state   = get_transient( $key );
+		$state   = is_array( $state ) ? $state : [ 'count' => 0, 'locked_until' => 0 ];
 
-			$qr = new \SiteFort\Vendor\chillerlan\QRCode\QRCode( $options );
-
-			return $qr->render( $data );
-		} catch ( \Throwable $e ) {
-			return '';
-		}
-	}
-
-	/**
-	 * Normalize allowed method settings to known values only.
-	 *
-	 * @param mixed $methods Raw methods setting payload.
-	 * @return array<int,string>
-	 */
-	private static function sanitize_allowed_methods( $methods ): array {
-		$valid = TwoFactor::sanitize_allowed_methods( $methods );
-		if ( ! empty( $valid ) ) {
-			return $valid;
+		if ( (int) $state['locked_until'] > time() ) {
+			return self::password_locked_error( (int) $state['locked_until'] );
 		}
 
-		$defaults = TwoFactor::get_default_settings();
-		return TwoFactor::sanitize_allowed_methods( $defaults['allowed_methods'] ?? [ 'totp', 'email' ] );
+		if ( wp_check_password( $password, $user->user_pass, $user->ID ) ) {
+			delete_transient( $key );
+			return null;
+		}
+
+		$state['count'] = (int) $state['count'] + 1;
+		if ( $state['count'] >= $max ) {
+			$state['locked_until'] = time() + $lockout;
+			set_transient( $key, $state, $lockout );
+			return self::password_locked_error( (int) $state['locked_until'] );
+		}
+		set_transient( $key, $state, $window );
+
+		return new WP_Error( 'sitefort_2fa_invalid_password', __( 'Incorrect password.', 'sitefort' ), [ 'status' => 403 ] );
 	}
 
-	/**
-	 * Return the current administrator-allowed method set.
-	 *
-	 * @return array<int,string>
-	 */
-	private function get_allowed_methods(): array {
-		$settings = \SiteFort\Includes\SettingsStore::get(
-			\SiteFort\Includes\SettingsStore::COL_TWOFA,
-			TwoFactor::get_default_settings()
+	private static function password_locked_error( int $locked_until ): WP_Error {
+		return new WP_Error(
+			'sitefort_2fa_password_locked',
+			sprintf(
+				/* translators: %s: human-readable time until password confirmation is available again, e.g. "25 mins". */
+				__( 'Too many incorrect passwords. Try again in %s.', 'sitefort' ),
+				human_time_diff( time(), $locked_until )
+			),
+			[ 'status' => 429 ]
 		);
-
-		return self::sanitize_allowed_methods( $settings['allowed_methods'] ?? TwoFactor::get_default_settings()['allowed_methods'] );
 	}
 
-	/**
-	 * Ensure the 2FA module is currently enabled before mutating setup state.
-	 */
 	private function ensure_module_enabled(): ?WP_Error {
-		$settings = \SiteFort\Includes\SettingsStore::get(
-			\SiteFort\Includes\SettingsStore::COL_TWOFA,
-			TwoFactor::get_default_settings()
-		);
-
-		if ( ! empty( $settings['enabled'] ) ) {
+		if ( ! empty( EnrollmentStatus::settings()['enabled'] ) ) {
 			return null;
 		}
 
@@ -981,11 +852,8 @@ class TwoFactorApi {
 		);
 	}
 
-	/**
-	 * Ensure setup-email delivery is only used for a valid pending email setup.
-	 */
 	private function ensure_pending_email_setup( int $user_id ): ?WP_Error {
-		if ( ! in_array( 'email', $this->get_allowed_methods(), true ) ) {
+		if ( ! in_array( 'email', TwoFactor::allowed_methods( EnrollmentStatus::settings() ), true ) ) {
 			return new WP_Error(
 				'sitefort_2fa_method_not_allowed',
 				__( 'Email verification is not currently allowed by your administrator.', 'sitefort' ),
@@ -993,8 +861,11 @@ class TwoFactorApi {
 			);
 		}
 
-		$row = $this->get_user_row( $user_id );
-		if ( ! $row || ( $row->method ?? '' ) !== 'email' || ! empty( $row->is_enabled ) || ! empty( $row->confirmed_at ) ) {
+		$row = EnrollmentStore::get_row( $user_id );
+		$pending = EnrollmentStore::pending( $row );
+		$initial_setup = $row && ( $row->method ?? '' ) === 'email' && empty( $row->is_enabled ) && empty( $row->confirmed_at );
+		$method_change = EnrollmentStore::is_enrolled( $row ) && null !== $pending && 'email' === $pending['method'];
+		if ( ! $initial_setup && ! $method_change ) {
 			return new WP_Error(
 				'sitefort_2fa_no_pending_email_setup',
 				__( 'No pending email-based two-factor setup was found for this account.', 'sitefort' ),
@@ -1005,17 +876,14 @@ class TwoFactorApi {
 		return null;
 	}
 
-	/**
-	 * Ensure the database-backed setup email state is available before use.
-	 */
 	private function ensure_setup_storage_ready(): ?WP_Error {
-		if ( EmailOTPProvider::is_setup_hash_schema_current() ) {
+		if ( MigrationManager::ensure_module_current( 'two_factor', 'two-factor-account' ) ) {
 			return null;
 		}
 
 		return new WP_Error(
 			'sitefort_2fa_setup_storage_unavailable',
-			__( 'Two-factor setup storage is not ready yet. Please try again in a moment.', 'sitefort' ),
+			__( '2FA is temporarily unavailable. Try again shortly.', 'sitefort' ),
 			[ 'status' => 503 ]
 		);
 	}

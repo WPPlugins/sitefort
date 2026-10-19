@@ -8,54 +8,23 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-/**
- * RFC 6238 TOTP and RFC 4226 HOTP implementation.
- *
- * Provides Time-based One-Time Password generation and verification
- * with base32 encoding/decoding per RFC 4648.
- *
- */
+/** RFC 6238 TOTP with RFC 4648 base32. */
 class TOTPProvider {
 
 	/** Associated-data context binding a stored TOTP secret to the 2FA slot. */
 	public const SECRET_CONTEXT = 'sitefort_2fa:totp';
 
-	/**
-	 * TOTP time step in seconds.
-	 */
 	private const TIME_STEP = 30;
 
-	/**
-	 * Number of digits in the OTP code.
-	 */
 	private const CODE_DIGITS = 6;
 
-	/**
-	 * Base32 alphabet per RFC 4648.
-	 */
 	private const BASE32_ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
 
-	/**
-	 * Generate a new random TOTP secret.
-	 *
-	 * Generates 20 bytes of cryptographically secure random data
-	 * and returns it as a base32-encoded string.
-	 *
-	 * @return string Base32-encoded secret (32 characters).
-	 * @throws \Exception If random_bytes() fails.
-	 */
 	public static function generate_secret(): string {
 		$secret = random_bytes( 20 );
 		return self::base32_encode( $secret );
 	}
 
-	/**
-	 * Generate an otpauth:// URI for QR code provisioning.
-	 *
-	 * @param string   $secret Base32-encoded TOTP secret.
-	 * @param \WP_User $user   The WordPress user.
-	 * @return string The otpauth:// URI.
-	 */
 	public static function generate_otp_url( string $secret, \WP_User $user ): string {
 		$site_name = get_bloginfo( 'name' );
 		$email     = $user->user_email;
@@ -72,34 +41,29 @@ class TOTPProvider {
 		return 'otpauth://totp/' . $label . '?' . $params;
 	}
 
-	/**
-	 * Verify a TOTP code against a secret.
-	 *
-	 * Checks the code against the current time step and a window
-	 * of adjacent time steps to account for clock drift.
-	 *
-	 * @param string $secret Base32-encoded TOTP secret.
-	 * @param string $code   The 6-digit code to verify.
-	 * @param int    $window Number of time steps to check in each direction (default 1).
-	 * @return bool True if the code is valid.
-	 */
+	/** Provisioning QR code as an SVG data URI, safe to use as an <img> source; empty when rendering fails. */
+	public static function qr_data_uri( string $secret, \WP_User $user ): string {
+		try {
+			$options = new \SiteFort\Vendor\chillerlan\QRCode\QROptions( [
+				'outputType'    => \SiteFort\Vendor\chillerlan\QRCode\QRCode::OUTPUT_MARKUP_SVG,
+				'cssClass'      => '',
+				'addQuietzone'  => true,
+				'quietzoneSize' => 2,
+				'svgDefs'       => '',
+			] );
+
+			return ( new \SiteFort\Vendor\chillerlan\QRCode\QRCode( $options ) )->render( self::generate_otp_url( $secret, $user ) );
+		} catch ( \Throwable $e ) {
+			return '';
+		}
+	}
+
 	public static function verify_code( string $secret, string $code, int $window = 1 ): bool {
 		return self::verify_code_with_step( $secret, $code, $window ) !== false;
 	}
 
-	/**
-	 * Verify a TOTP code and return the matched time step.
-	 *
-	 * Used internally to support replay prevention. Returns the time step
-	 * that matched, or false if no match was found.
-	 *
-	 * @param string $secret Base32-encoded TOTP secret.
-	 * @param string $code   The 6-digit code to verify.
-	 * @param int    $window Number of time steps to check in each direction (default 1).
-	 * @return int|false The matched time step, or false if invalid.
-	 */
+	/** @return int|false */
 	public static function verify_code_with_step( string $secret, string $code, int $window = 1 ) {
-		// Normalize: strip whitespace and ensure it looks like a 6-digit code.
 		$code = trim( $code );
 		if ( ! preg_match( '/^\d{' . self::CODE_DIGITS . '}$/', $code ) ) {
 			return false;
@@ -125,59 +89,42 @@ class TOTPProvider {
 	}
 
 	/**
-	 * Verify a TOTP code with replay prevention for a specific user.
+	 * A time step at or below the last one used is rejected, so each code works once.
 	 *
-	 * After successful verification, stores the used time step in user meta
-	 * to prevent the same code from being reused within its validity window.
-	 *
-	 * @param int    $user_id The WordPress user ID.
-	 * @param string $secret  Base32-encoded TOTP secret.
-	 * @param string $code    The 6-digit code to verify.
-	 * @param int    $window  Number of time steps to check in each direction (default 1).
-	 * @return bool True if the code is valid and has not been used before.
+	 * @return bool|\WP_Error
 	 */
-	public static function verify_code_for_user( int $user_id, string $secret, string $code, int $window = 1 ): bool {
+	public static function verify_code_for_user( int $user_id, string $secret, string $code, int $window = 1 ) {
 		$matched_step = self::verify_code_with_step( $secret, $code, $window );
 
 		if ( $matched_step === false ) {
 			return false;
 		}
 
-		global $wpdb;
-		$lock_name = 'sitefort_totp_replay_' . $user_id;
+		$meta_key = '_sitefort_2fa_last_step_' . get_current_blog_id();
+		return EnrollmentStore::with_lock( $user_id, static function () use ( $user_id, $meta_key, $matched_step ) {
+			global $wpdb;
 
-		// Acquire an advisory lock to make the replay-check-and-store atomic.
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Advisory locking requires a database-native GET_LOCK() call.
-		$lock = $wpdb->get_var( $wpdb->prepare( 'SELECT GET_LOCK(%s, 1)', $lock_name ) );
-		if ( '1' !== (string) $lock ) {
-			// Could not acquire lock within 1 s; refuse to allow the attempt.
-			return false;
-		}
-
-		try {
-			// Check for replay: ensure this time step has not already been used.
-			$last_used_step = (int) get_user_meta( $user_id, '_sitefort_2fa_last_step', true );
+			// Metadata may have been cached before another request completed verification.
+			wp_cache_delete( $user_id, 'user_meta' );
+			$stored_step = get_user_meta( $user_id, $meta_key, true );
+			// Each site keeps the old replay floor until its first successful verification.
+			$last_used_step = '' !== $stored_step ? (int) $stored_step : (int) get_user_meta( $user_id, '_sitefort_2fa_last_step', true );
+			if ( '' !== (string) $wpdb->last_error ) {
+				return new \WP_Error( 'sitefort_2fa_storage_unavailable', __( 'Verification is temporarily unavailable. Try again shortly.', 'sitefort' ), [ 'status' => 503 ] );
+			}
 
 			if ( $last_used_step >= $matched_step ) {
 				return false;
 			}
 
-			// Store the used time step to prevent replay.
-			update_user_meta( $user_id, '_sitefort_2fa_last_step', $matched_step );
+			if ( false === update_user_meta( $user_id, $meta_key, $matched_step ) ) {
+				return new \WP_Error( 'sitefort_2fa_storage_unavailable', __( 'Verification is temporarily unavailable. Try again shortly.', 'sitefort' ), [ 'status' => 503 ] );
+			}
 
 			return true;
-		} finally {
-			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Advisory locking requires a database-native RELEASE_LOCK() call.
-			$wpdb->get_var( $wpdb->prepare( 'SELECT RELEASE_LOCK(%s)', $lock_name ) );
-		}
+		} );
 	}
 
-	/**
-	 * Encode binary data to base32 per RFC 4648.
-	 *
-	 * @param string $data Raw binary data.
-	 * @return string Base32-encoded string (uppercase, no padding).
-	 */
 	public static function base32_encode( string $data ): string {
 		if ( $data === '' ) {
 			return '';
@@ -195,7 +142,6 @@ class TOTPProvider {
 
 		while ( $position < $bit_len ) {
 			$chunk = substr( $binary, $position, 5 );
-			// Pad the last chunk to 5 bits if needed.
 			if ( strlen( $chunk ) < 5 ) {
 				$chunk = str_pad( $chunk, 5, '0', STR_PAD_RIGHT );
 			}
@@ -206,21 +152,13 @@ class TOTPProvider {
 		return $encoded;
 	}
 
-	/**
-	 * Decode a base32-encoded string per RFC 4648.
-	 *
-	 * @param string $base32 Base32-encoded string (case-insensitive, padding optional).
-	 * @return string Raw binary data, or empty string on invalid input.
-	 */
 	public static function base32_decode( string $base32 ): string {
-		// Remove padding and convert to uppercase.
 		$base32 = rtrim( strtoupper( $base32 ), '=' );
 
 		if ( $base32 === '' ) {
 			return '';
 		}
 
-		// Validate characters.
 		if ( preg_match( '/[^A-Z2-7]/', $base32 ) ) {
 			return '';
 		}
@@ -243,18 +181,10 @@ class TOTPProvider {
 		return $decoded;
 	}
 
-	/**
-	 * Generate an HOTP code per RFC 4226.
-	 *
-	 * @param string $key     Raw binary secret key.
-	 * @param int    $counter The counter value (time step for TOTP).
-	 * @return string The generated OTP code as a zero-padded string.
-	 */
 	private static function generate_hotp( string $key, int $counter ): string {
-		// Pack counter as 8-byte big-endian unsigned integer.
+		// 8-byte big-endian counter.
 		$counter_bytes = pack( 'N*', 0, $counter );
 
-		// Compute HMAC-SHA1.
 		$hash = hash_hmac( 'sha1', $counter_bytes, $key, true );
 
 		// Dynamic truncation per RFC 4226 section 5.4.
@@ -272,11 +202,6 @@ class TOTPProvider {
 		return str_pad( (string) $otp, self::CODE_DIGITS, '0', STR_PAD_LEFT );
 	}
 
-	/**
-	 * Get the current TOTP time step.
-	 *
-	 * @return int Current time step (floor of Unix time / period).
-	 */
 	private static function get_current_time_step(): int {
 		return (int) floor( time() / self::TIME_STEP );
 	}

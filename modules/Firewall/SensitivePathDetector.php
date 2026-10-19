@@ -192,7 +192,7 @@ class SensitivePathDetector {
 
         // Always deny access to sensitive files regardless of threshold.
         require_once __DIR__ . '/block-page.php';
-        sitefort_render_block_page( 403, 'This request was blocked due to suspicious activity.', IpDetector::get_ip() );
+        sitefort_render_block_page( 403, __( 'Access to this resource is restricted.', 'sitefort' ), IpDetector::get_ip() );
         exit;
     }
 

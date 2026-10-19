@@ -119,13 +119,16 @@ class StatePush {
 		add_action( 'sitefort_scan_results_changed', [ __CLASS__, 'mark_scan_results_dirty' ] );
 		add_action( 'sitefort_scan_results_changed', [ __CLASS__, 'mark_site_health_dirty' ] );
 
-		// TwoFactor state changes.
-		add_action( 'sitefort_settings_saved_twofa', [ __CLASS__, 'mark_two_factor_dirty' ] );
-		add_action( 'sitefort_2fa_enrolled', [ __CLASS__, 'mark_two_factor_dirty' ] );
-		add_action( 'sitefort_2fa_disabled', [ __CLASS__, 'mark_two_factor_dirty' ] );
-		add_action( 'sitefort_settings_saved_twofa', [ __CLASS__, 'mark_site_health_dirty' ] );
-		add_action( 'sitefort_2fa_enrolled', [ __CLASS__, 'mark_site_health_dirty' ] );
-		add_action( 'sitefort_2fa_disabled', [ __CLASS__, 'mark_site_health_dirty' ] );
+		// Enrollment resets and role changes affect Console coverage and health too.
+		foreach ( [
+			'sitefort_settings_saved_twofa', 'sitefort_2fa_enrolled', 'sitefort_2fa_disabled',
+			'sitefort_2fa_reset_by_admin', 'sitefort_2fa_method_changed',
+			'user_register', 'deleted_user', 'remove_user_from_blog',
+			'set_user_role', 'add_user_role', 'remove_user_role',
+		] as $event ) {
+			add_action( $event, [ __CLASS__, 'mark_two_factor_dirty' ], 20, 0 );
+			add_action( $event, [ __CLASS__, 'mark_site_health_dirty' ], 20, 0 );
+		}
 
 		add_action( 'sitefort_settings_saved_notifications', [ __CLASS__, 'mark_notification_dirty' ] );
 
@@ -1683,6 +1686,7 @@ class StatePush {
 			'Two-Factor Verified', 'Two-Factor Verification Failed',
 			'Two-Factor Challenge Locked', 'Two-Factor Fallback Activated',
 			'Two-Factor Unavailable', 'Two-Factor Remembered Device Accepted',
+			'Two-Factor Method Changed', 'Two-Factor Reset',
 		];
 		if ( ! in_array( $event, $critical_events, true ) ) {
 			return;

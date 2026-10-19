@@ -597,7 +597,7 @@ class CaptchaProvider {
 		// Continuation forms are already authorized and do not need another CAPTCHA.
 		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Exact action routing only.
 		$action = isset( $_REQUEST['action'] ) && is_scalar( $_REQUEST['action'] ) ? sanitize_key( wp_unslash( (string) $_REQUEST['action'] ) ) : '';
-		return ! in_array( $action, [ 'sitefort_2fa', 'sitefort_password_change', 'sitefort_captcha_email' ], true );
+		return ! in_array( $action, [ 'sitefort_2fa', 'sitefort_2fa_setup', 'sitefort_password_change', 'sitefort_captcha_email' ], true );
 	}
 
 	private function is_woocommerce_login_request(): bool {

@@ -11,11 +11,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 /**
- * Email Digest - sends periodic summary emails of security activity.
- *
- * Supports daily, weekly, and monthly frequencies. Collects stats from the
- * audit log and scan results, then renders a branded HTML email.
- *
+ * Daily, weekly and monthly security summaries.
  */
 class EmailDigest {
 
@@ -35,7 +31,6 @@ class EmailDigest {
 	public function __construct( array $settings ) {
 		$this->settings = $settings;
 
-		// Register custom cron schedules that WordPress does not ship with.
 		add_filter( 'cron_schedules', [ $this, 'register_cron_schedules' ] );
 	}
 
@@ -80,21 +75,14 @@ class EmailDigest {
 
 		$stats = $this->collect_stats( $period );
 
-		$html    = $this->render_digest( $stats, $period );
-		$brand   = NotificationService::get_branding_context();
-		$subjects = [
+		$html      = $this->render_digest( $stats, $period );
+		$site_name = \SiteFort\Includes\SiteIdentity::name();
+		$labels    = self::period_labels();
+		$subject = sprintf( /* translators: 1: site name, 2: digest title, e.g. "Weekly security summary". */ __( '[%1$s] %2$s', 'sitefort' ), $site_name, $labels[ $period ] ?? $labels['weekly'] );
 
-			'daily' => /* translators: 1: product name, 2: site name. */ __( '[%1$s] Daily Security Digest - %2$s', 'sitefort' ),
-
-			'weekly' => /* translators: 1: product name, 2: site name. */ __( '[%1$s] Weekly Security Digest - %2$s', 'sitefort' ),
-
-			'monthly' => /* translators: 1: product name, 2: site name. */ __( '[%1$s] Monthly Security Digest - %2$s', 'sitefort' ),
-		];
-		$subject = sprintf( $subjects[ $period ] ?? $subjects['weekly'], (string) $brand['brand_name'], get_bloginfo( 'name' ) );
-
-		$sent = NotificationService::send_html_mail( $recipient, $subject, $html, (string) $brand['email_from_name'] );
+		$sent = NotificationService::send_html_mail( $recipient, $subject, $html, $site_name );
 		if ( ! $sent && function_exists( 'sitefort_log' ) ) {
-			sitefort_log( sprintf( '[%s Reporting] Digest email delivery failed.', (string) $brand['brand_name'] ) );
+			sitefort_log( sprintf( '[%s Reporting] Digest email delivery failed.', (string) NotificationService::get_branding_context()['brand_name'] ) );
 		}
 	}
 
@@ -115,15 +103,12 @@ class EmailDigest {
 		$table_exists = $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $table_name ) );
 
 		$stats = [
-			'period'          => $period,
 			'since'           => $since,
 			'until'           => $now,
 			'total_events'    => 0,
 			'firewall_blocks' => 0,
 			'login_failures'  => 0,
 			'scan_findings'   => 0,
-			'user_changes'    => 0,
-			'top_blocked_ips' => [],
 		];
 
 		if ( $table_exists ) {
@@ -152,22 +137,23 @@ class EmailDigest {
 		return $stats;
 	}
 
+	/** @return array<string,string> */
+	private static function period_labels(): array {
+		return [
+			'daily'   => __( 'Daily security summary', 'sitefort' ),
+			'weekly'  => __( 'Weekly security summary', 'sitefort' ),
+			'monthly' => __( 'Monthly security summary', 'sitefort' ),
+		];
+	}
+
 	private function render_digest( array $stats, string $period ): string {
-		$labels = [ 'daily' => __( 'Daily Security Digest', 'sitefort' ), 'weekly' => __( 'Weekly Security Digest', 'sitefort' ), 'monthly' => __( 'Monthly Security Digest', 'sitefort' ) ];
+		$labels       = self::period_labels();
 		$period_label = $labels[ $period ] ?? $labels['weekly'];
-		$timezone     = wp_timezone();
-		$date_range   = sprintf(
-			'%s - %s (%s)',
-			wp_date( 'M j', (int) $stats['since'], $timezone ),
-			wp_date( 'M j', (int) $stats['until'], $timezone ),
-			$timezone->getName()
-		);
 
 		$data = NotificationService::build_template_data(
 			$period_label,
 			[
 				'period_label' => $period_label,
-				'date_range'   => $date_range,
 				'stats'        => $stats,
 			]
 		);

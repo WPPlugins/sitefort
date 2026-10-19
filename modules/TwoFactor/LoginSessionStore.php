@@ -10,25 +10,26 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-/**
- * Database-backed, browser-bound sessions for ordered pre-auth challenges.
- *
- * Keeps pending authentication state out of transients so handling remains
- * reliable on hosts with persistent object caches or external object-cache
- * backends.
- */
+/** Browser-bound pre-auth challenge sessions, kept in a table so object caches cannot drop them. */
 final class LoginSessionStore {
 
 	public const TABLE_NAME = 'sitefort_two_factor_sessions';
-	private const SESSION_TTL = 300;
+	// Matches the email code lifetime so a delivered code never outlives its session.
+	private const SESSION_TTL = 600;
 	private const BROWSER_COOKIE_PREFIX = 'sitefort_auth_';
-	private const AUTH_STEPS = [ 'captcha_email', 'two_factor', 'password_change' ];
+	private const AUTH_STEPS = [ 'captcha_email', 'two_factor', 'two_factor_setup', 'two_factor_reset', 'password_change' ];
+
+	private static function session_lock_name( string $token_hash ): string {
+		return 'sitefort_auth_' . substr( $token_hash, 0, 48 );
+	}
+
+	private static function verification_unavailable(): \WP_Error {
+		return new \WP_Error( 'sitefort_auth_storage_unavailable', __( 'Verification is temporarily unavailable. Try again shortly.', 'sitefort' ), [ 'status' => 503 ] );
+	}
 
 	/**
-	 * Create a browser-bound, ordered authentication challenge.
-	 *
-	 * @param array<int,string>   $steps   Ordered authentication steps.
-	 * @param array<string,mixed> $context Source-owned login context.
+	 * @param array<int,string> $steps
+	 * @param array<string,mixed> $context
 	 */
 	public static function create_auth(
 		int $user_id,
@@ -101,11 +102,7 @@ final class LoginSessionStore {
 		return $token;
 	}
 
-	/**
-	 * Load an active session by its public token.
-	 *
-	 * @return array<string,mixed>|null
-	 */
+	/** @return array<string,mixed>|null */
 	public static function get( string $token ): ?array {
 		global $wpdb;
 
@@ -161,9 +158,6 @@ final class LoginSessionStore {
 		return $row;
 	}
 
-	/**
-	 * Delete a pending login challenge by public token.
-	 */
 	public static function delete( string $token ): void {
 		$token_hash = self::hash_token( $token );
 		self::delete_by_hash( $token_hash );
@@ -175,7 +169,7 @@ final class LoginSessionStore {
 		global $wpdb;
 
 		$session = self::get( $token );
-		if ( ! is_array( $session ) || 'pending' !== $session['status'] || $step !== $session['current_step'] ) {
+		if ( ! is_array( $session ) || 'pending' !== $session['status'] || $step !== $session['current_step'] || in_array( 'two_factor_reset', $session['steps'], true ) ) {
 			return null;
 		}
 
@@ -207,7 +201,7 @@ final class LoginSessionStore {
 		global $wpdb;
 
 		$session = self::get( $token );
-		if ( ! is_array( $session ) || 'pending' !== $session['status'] || '' !== $session['current_step'] ) {
+		if ( ! is_array( $session ) || 'pending' !== $session['status'] || '' !== $session['current_step'] || in_array( 'two_factor_reset', $session['steps'], true ) ) {
 			return null;
 		}
 
@@ -239,11 +233,10 @@ final class LoginSessionStore {
 			&& ( '' === $step || $step === $session['current_step'] );
 	}
 
-	/** Persist an allowed finalization flag. */
 	public static function set_context_flag( string $token, string $key, bool $value ): bool {
 		global $wpdb;
 
-		if ( ! in_array( $key, [ 'remember_device' ], true ) ) {
+		if ( ! in_array( $key, [ 'remember_device', 'setup_complete' ], true ) ) {
 			return false;
 		}
 		$session = self::get( $token );
@@ -267,18 +260,15 @@ final class LoginSessionStore {
 		return false !== $updated;
 	}
 
-	/**
-	 * Delete all pending sessions for a user.
-	 */
-	public static function delete_for_user( int $user_id ): void {
+	public static function delete_for_user( int $user_id ): bool {
 		global $wpdb;
 
 		if ( ! self::ensure_storage_ready() ) {
-			return;
+			return false;
 		}
 
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Deletes pending sessions for one user through wpdb's structured delete helper.
-		$wpdb->delete(
+		return false !== $wpdb->delete(
 			$wpdb->prefix . self::TABLE_NAME,
 			[ 'user_id' => $user_id ],
 			[ '%d' ]
@@ -298,9 +288,6 @@ final class LoginSessionStore {
 		// phpcs:enable WordPress.DB.PreparedSQL.InterpolatedNotPrepared,PluginCheck.Security.DirectDB.UnescapedDBParameter
 	}
 
-	/**
-	 * Increment the failed-attempt counter for a challenge session.
-	 */
 	public static function increment_fail_count( string $token ): int {
 		global $wpdb;
 
@@ -331,8 +318,43 @@ final class LoginSessionStore {
 	}
 
 	/**
-	 * Send an email verification code for a pending login session.
+	 * Claim one verification attempt before checking a code, so parallel submits cannot exceed the limit.
+	 *
+	 * @return int|null|\WP_Error Attempts used including this one, null once the limit is reached.
 	 */
+	public static function reserve_attempt( string $token, int $limit ) {
+		global $wpdb;
+
+		if ( ! self::ensure_storage_ready() ) {
+			return self::verification_unavailable();
+		}
+
+		$table = self::get_table_identifier();
+		// phpcs:disable WordPress.DB.PreparedSQL.InterpolatedNotPrepared,PluginCheck.Security.DirectDB.UnescapedDBParameter
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Atomic attempt counter on one session row.
+		$updated = $wpdb->query( $wpdb->prepare( "UPDATE {$table} SET fail_count = fail_count + 1, updated_at = %d WHERE token_hash = %s AND fail_count < %d", time(), self::hash_token( $token ), $limit ) );
+		// phpcs:enable WordPress.DB.PreparedSQL.InterpolatedNotPrepared,PluginCheck.Security.DirectDB.UnescapedDBParameter
+		if ( false === $updated ) {
+			return self::verification_unavailable();
+		}
+		if ( 1 !== (int) $updated ) {
+			return null;
+		}
+
+		return (int) ( self::get( $token )['fail_count'] ?? $limit );
+	}
+
+	/** Return an attempt claimed by reserve_attempt() when the code could not be checked. */
+	public static function release_attempt( string $token ): void {
+		global $wpdb;
+
+		$table = self::get_table_identifier();
+		// phpcs:disable WordPress.DB.PreparedSQL.InterpolatedNotPrepared,PluginCheck.Security.DirectDB.UnescapedDBParameter
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Atomic attempt counter on one session row.
+		$wpdb->query( $wpdb->prepare( "UPDATE {$table} SET fail_count = fail_count - 1 WHERE token_hash = %s AND fail_count > 0", self::hash_token( $token ) ) );
+		// phpcs:enable WordPress.DB.PreparedSQL.InterpolatedNotPrepared,PluginCheck.Security.DirectDB.UnescapedDBParameter
+	}
+
 	public static function send_email_code( string $token, int $user_id ): bool {
 		global $wpdb;
 
@@ -341,7 +363,7 @@ final class LoginSessionStore {
 		}
 
 		$token_hash = self::hash_token( $token );
-		$lock_name  = 'sitefort_2fa_session_' . $token_hash;
+		$lock_name  = self::session_lock_name( $token_hash );
 		$table      = SchemaInspector::table_identifier( $wpdb->prefix . self::TABLE_NAME );
 
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching
@@ -362,7 +384,8 @@ final class LoginSessionStore {
 			}
 
 			$code = EmailOTPProvider::generate_plaintext_code();
-			$sent = EmailOTPProvider::send_challenge_code( $user_id, $code, 'login' );
+			$purpose = 'two_factor_reset' === $session['current_step'] ? 'reset' : 'login';
+			$sent = EmailOTPProvider::send_challenge_code( $user_id, $code, $purpose );
 			if ( ! $sent ) {
 				return false;
 			}
@@ -373,6 +396,9 @@ final class LoginSessionStore {
 				return false;
 			}
 
+			// Each new code gets a full session window; fail_count still caps attempts.
+			$expires_at = $now + self::SESSION_TTL;
+
 			// phpcs:disable WordPress.DB.PreparedSQL.InterpolatedNotPrepared,PluginCheck.Security.DirectDB.UnescapedDBParameter
 			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching
 			$updated = $wpdb->query(
@@ -382,52 +408,62 @@ final class LoginSessionStore {
 					     email_attempts = 0,
 					     email_sent_at = %d,
 					     email_delivered = 1,
+					     expires_at = %d,
 					     updated_at = %d
 					 WHERE token_hash = %s",
 					$code_hash,
 					$now,
+					$expires_at,
 					$now,
 					$token_hash
 				)
 			);
 			// phpcs:enable WordPress.DB.PreparedSQL.InterpolatedNotPrepared,PluginCheck.Security.DirectDB.UnescapedDBParameter
 
-			return false !== $updated;
+			if ( false === $updated ) {
+				return false;
+			}
+
+			// get() already proved this browser holds the binding secret.
+			$browser_secret = self::browser_cookie_value( $token_hash );
+			if ( '' !== $browser_secret ) {
+				self::set_browser_cookie( $token_hash, $browser_secret, $expires_at, ! empty( $session['secure_cookie'] ) );
+			}
+
+			return true;
 		} finally {
 			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching
 			$wpdb->get_var( $wpdb->prepare( 'SELECT RELEASE_LOCK(%s)', $lock_name ) );
 		}
 	}
 
-	/**
-	 * Verify an email verification code for a pending login session.
-	 */
-	public static function verify_email_code( string $token, string $code ): bool {
+	/** @return bool|\WP_Error */
+	public static function verify_email_code( string $token, string $code ) {
 		global $wpdb;
 
 		if ( ! self::ensure_storage_ready() ) {
-			return false;
+			return self::verification_unavailable();
 		}
 
 		$token_hash = self::hash_token( $token );
-		$lock_name  = 'sitefort_2fa_session_' . $token_hash;
+		$lock_name  = self::session_lock_name( $token_hash );
 		$table      = SchemaInspector::table_identifier( $wpdb->prefix . self::TABLE_NAME );
 
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching
 		$lock = $wpdb->get_var( $wpdb->prepare( 'SELECT GET_LOCK(%s, 2)', $lock_name ) );
 		if ( '1' !== (string) $lock ) {
-			return false;
+			return self::verification_unavailable();
 		}
 
 		try {
 			$session = self::get( $token );
 			if ( ! is_array( $session ) ) {
-				return false;
+				return self::verification_unavailable();
 			}
 
 			$stored_hash = (string) ( $session['email_code_hash'] ?? '' );
 			if ( '' === $stored_hash ) {
-				return false;
+				return self::verification_unavailable();
 			}
 
 			$attempts = (int) ( $session['email_attempts'] ?? 0 );
@@ -439,25 +475,26 @@ final class LoginSessionStore {
 				$now = time();
 				// phpcs:disable WordPress.DB.PreparedSQL.InterpolatedNotPrepared,PluginCheck.Security.DirectDB.UnescapedDBParameter
 				// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching
-				$wpdb->query(
+				$consumed = $wpdb->query(
 					$wpdb->prepare(
 						"UPDATE {$table}
 						 SET email_code_hash = NULL,
 						     email_attempts = 0,
 						     updated_at = %d
-						 WHERE token_hash = %s",
+						 WHERE token_hash = %s AND email_code_hash = %s",
 						$now,
-						$token_hash
+						$token_hash,
+						$stored_hash
 					)
 				);
 				// phpcs:enable WordPress.DB.PreparedSQL.InterpolatedNotPrepared,PluginCheck.Security.DirectDB.UnescapedDBParameter
-				return true;
+				return 1 === (int) $consumed ? true : self::verification_unavailable();
 			}
 
 			$now = time();
 			// phpcs:disable WordPress.DB.PreparedSQL.InterpolatedNotPrepared,PluginCheck.Security.DirectDB.UnescapedDBParameter
 			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching
-			$wpdb->query(
+			$recorded = $wpdb->query(
 				$wpdb->prepare(
 					"UPDATE {$table}
 					 SET email_attempts = email_attempts + 1,
@@ -469,16 +506,13 @@ final class LoginSessionStore {
 			);
 			// phpcs:enable WordPress.DB.PreparedSQL.InterpolatedNotPrepared,PluginCheck.Security.DirectDB.UnescapedDBParameter
 
-			return false;
+			return 1 === (int) $recorded ? false : self::verification_unavailable();
 		} finally {
 			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching
 			$wpdb->get_var( $wpdb->prepare( 'SELECT RELEASE_LOCK(%s)', $lock_name ) );
 		}
 	}
 
-	/**
-	 * Delete expired session rows.
-	 */
 	public static function purge_expired( ?int $now = null ): int {
 		global $wpdb;
 
@@ -553,9 +587,6 @@ final class LoginSessionStore {
 			&& SchemaInspector::has_indexes( $table, [ 'idx_status_expires' ] );
 	}
 
-	/**
-	 * Delete every pending login challenge session.
-	 */
 	public static function delete_all(): void {
 		if ( ! self::ensure_storage_ready() ) {
 			return;
@@ -565,16 +596,11 @@ final class LoginSessionStore {
 	}
 
 	/**
-	 * Remove sessions whose interactive method is no longer allowed by policy.
+	 * Recovery-code sessions stay: recovery codes are not part of the allowed-methods policy.
 	 *
-	 * Recovery-code sessions remain valid because recovery codes are not part of
-	 * the administrator-managed primary method toggle.
-	 *
-	 * @param array<int,string> $allowed_methods Sanitized allowed method list.
+	 * @param array<int,string> $allowed_methods
 	 */
 	public static function delete_disallowed_methods( array $allowed_methods ): void {
-		global $wpdb;
-
 		if ( ! self::ensure_storage_ready() ) {
 			return;
 		}
@@ -602,8 +628,6 @@ final class LoginSessionStore {
 	}
 
 	private static function delete_by_hash( string $token_hash ): void {
-		global $wpdb;
-
 		if ( ! self::ensure_storage_ready() ) {
 			return;
 		}
@@ -641,7 +665,10 @@ final class LoginSessionStore {
 	/** @param array<string,mixed> $context */
 	private static function sanitize_context( array $context ): array {
 		$allowed = [];
-		foreach ( [ 'interim', 'reauth', 'customize', 'remember_device' ] as $boolean_key ) {
+		if ( isset( $context['reset_identity'] ) && is_string( $context['reset_identity'] ) && preg_match( '/^[a-f0-9]{64}$/D', $context['reset_identity'] ) ) {
+			$allowed['reset_identity'] = $context['reset_identity'];
+		}
+		foreach ( [ 'interim', 'reauth', 'customize', 'remember_device', 'setup_complete' ] as $boolean_key ) {
 			if ( isset( $context[ $boolean_key ] ) ) {
 				$allowed[ $boolean_key ] = (bool) $context[ $boolean_key ];
 			}
@@ -658,9 +685,13 @@ final class LoginSessionStore {
 		if ( '' === $stored_hash ) {
 			return false;
 		}
-		$name  = self::browser_cookie_name( $token_hash );
-		$value = isset( $_COOKIE[ $name ] ) && is_scalar( $_COOKIE[ $name ] ) ? sanitize_text_field( wp_unslash( (string) $_COOKIE[ $name ] ) ) : '';
+		$value = self::browser_cookie_value( $token_hash );
 		return '' !== $value && hash_equals( $stored_hash, hash( 'sha256', $value ) );
+	}
+
+	private static function browser_cookie_value( string $token_hash ): string {
+		$name = self::browser_cookie_name( $token_hash );
+		return isset( $_COOKIE[ $name ] ) && is_scalar( $_COOKIE[ $name ] ) ? sanitize_text_field( wp_unslash( (string) $_COOKIE[ $name ] ) ) : '';
 	}
 
 	private static function set_browser_cookie( string $token_hash, string $secret, int $expires, bool $secure ): void {
@@ -703,14 +734,12 @@ final class LoginSessionStore {
 			'totp_disabled_recovery',
 			'email_unavailable_recovery',
 			'email_disabled_recovery',
+			'reset_required',
 		];
 
 		return in_array( $notice_code, $allowed, true ) ? $notice_code : '';
 	}
 
-	/**
-	 * Ensure the DB-backed challenge store is available before use.
-	 */
 	private static function ensure_storage_ready(): bool {
 		return self::is_auth_schema_current();
 	}
@@ -782,9 +811,7 @@ final class LoginSessionStore {
 		return self::normalize_ids( $ids );
 	}
 
-	/**
-	 * @return array<int,int>
-	 */
+	/** @return array<int,int> */
 	private static function list_ids(): array {
 		global $wpdb;
 		$table = self::get_table_identifier();
@@ -797,9 +824,7 @@ final class LoginSessionStore {
 		return self::normalize_ids( $ids );
 	}
 
-	/**
-	 * @param array<int,int|string>|null $ids
-	 */
+	/** @param array<int,int|string>|null $ids */
 	private static function normalize_ids( ?array $ids ): array {
 		if ( ! is_array( $ids ) ) {
 			return [];
@@ -813,9 +838,7 @@ final class LoginSessionStore {
 		);
 	}
 
-	/**
-	 * @param array<int,int> $ids
-	 */
+	/** @param array<int,int> $ids */
 	private static function delete_rows_by_ids( array $ids ): void {
 		global $wpdb;
 

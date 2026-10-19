@@ -96,7 +96,7 @@ class RateLimiter {
 
             $this->send_429(
                 '404 Flood',
-                __('Too many not-found requests were detected from this IP. Please wait before trying again.', 'sitefort')
+                __('Too many requests for unavailable pages were received from this connection.', 'sitefort')
             );
         }
     }
@@ -154,7 +154,7 @@ class RateLimiter {
 
     private function send_429( string $attack_type = 'Rate Limit', string $message = '' ): void {
         if ( '' === $message ) {
-            $message = __( 'Request rate limit exceeded. Please wait before trying again.', 'sitefort' );
+            $message = __( 'Too many requests were received from this connection.', 'sitefort' );
         }
 
         if ( headers_sent() ) {

@@ -33,12 +33,16 @@ class ServerRulePluginConflictDetector {
 
         $labels       = array_values( $plugins );
         $plugin_label = self::format_plugin_list( $labels );
-        $verb         = count( $labels ) === 1 ? 'is' : 'are';
         $manage_url   = self::get_manage_plugins_url( $labels );
         $message      = sprintf(
-            /* translators: 1: active plugin names, 2: English verb, is or are. */ __('%1$s %2$s active and may apply server-level hardening that overlaps with SiteFort. Review the active security plugin settings to prevent conflicting rules or unexpected site behavior.', 'sitefort'),
-            $plugin_label,
-            $verb
+            /* translators: %s: active plugin name or comma-separated list of plugin names. */
+            _n(
+                '%s is active and may apply server-level hardening that overlaps with SiteFort. Review the active security plugin settings to prevent conflicting rules or unexpected site behavior.',
+                '%s are active and may apply server-level hardening that overlaps with SiteFort. Review the active security plugin settings to prevent conflicting rules or unexpected site behavior.',
+                count( $labels ),
+                'sitefort'
+            ),
+            $plugin_label
         );
         ?>
         <div class="notice notice-warning sitefort-compatibility-notice">
@@ -138,9 +142,7 @@ class ServerRulePluginConflictDetector {
             return (string) ( $labels[0] ?? '' );
         }
 
-        $last = array_pop( $labels );
-
-        return implode( ', ', $labels ) . ' and ' . $last;
+        return implode( ', ', $labels );
     }
 
     /**

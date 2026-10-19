@@ -46,6 +46,8 @@ class Notifications implements Module {
 		$loader->add_action( 'sitefort_lockout_activated', $this, 'on_login_lockout', 10, 3 );
 		$loader->add_action( 'sitefort_2fa_enrolled', $this, 'on_2fa_enrolled', 10, 2 );
 		$loader->add_action( 'sitefort_2fa_disabled', $this, 'on_2fa_disabled', 10, 2 );
+		$loader->add_action( 'sitefort_2fa_reset_by_admin', $this, 'on_2fa_reset', 10, 2 );
+		$loader->add_action( 'sitefort_2fa_method_changed', $this, 'on_2fa_method_changed', 10, 2 );
 		$loader->add_action( 'sitefort_scan_failure_alert', $this, 'on_scan_failure', 10, 3 );
 		$loader->add_action( 'sitefort_tools_action_completed', $this, 'on_tools_action', 10, 1 );
 		$loader->add_action( 'wp_login', $this, 'on_admin_login', 10, 2 );
@@ -204,6 +206,47 @@ class Notifications implements Module {
 			$site_name = get_bloginfo( 'name' ) ?: (string) wp_parse_url( home_url(), PHP_URL_HOST );
 			$digest_data = $this->build_firewall_digest_payload( $site_name, $period, $schedule, $count, $by_type );
 
+			// Top sources and targets for the digest.
+			// phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.PreparedSQL.InterpolatedNotPrepared,PluginCheck.Security.DirectDB.UnescapedDBParameter
+			$ip_rows = $wpdb->get_results(
+				$wpdb->prepare(
+					"SELECT ip_address, COUNT(*) AS cnt FROM {$table}
+					WHERE event_time >= %d AND blog_id = %d AND ip_address <> ''
+					GROUP BY ip_address ORDER BY cnt DESC LIMIT 5",
+					$since,
+					$current_blog_id
+				),
+				ARRAY_A
+			);
+			$path_rows = $wpdb->get_results(
+				$wpdb->prepare(
+					"SELECT request_uri, COUNT(*) AS cnt FROM {$table}
+					WHERE event_time >= %d AND blog_id = %d AND request_uri <> ''
+					GROUP BY request_uri ORDER BY cnt DESC LIMIT 20",
+					$since,
+					$current_blog_id
+				),
+				ARRAY_A
+			);
+			// phpcs:enable WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.PreparedSQL.InterpolatedNotPrepared,PluginCheck.Security.DirectDB.UnescapedDBParameter
+
+			$top_ips = [];
+			foreach ( (array) $ip_rows as $row ) {
+				$top_ips[ (string) $row['ip_address'] ] = (int) $row['cnt'];
+			}
+			// Query strings can carry tokens, so group by path only.
+			$top_paths = [];
+			foreach ( (array) $path_rows as $row ) {
+				$path = (string) strtok( (string) $row['request_uri'], '?' );
+				$top_paths[ $path ] = ( $top_paths[ $path ] ?? 0 ) + (int) $row['cnt'];
+			}
+			arsort( $top_paths );
+
+			$digest_data['top_ips']      = $top_ips;
+			$digest_data['top_paths']    = array_slice( $top_paths, 0, 5, true );
+			$digest_data['window_start'] = $since;
+			$digest_data['window_end']   = time();
+
 			$this->service->send( 'security.firewall_block', $digest_data, [ 'respect_cooldown' => false ] );
 		} finally {
 			delete_transient( $lock_key );
@@ -232,8 +275,9 @@ class Notifications implements Module {
 
 		return [
 			'message'         => sprintf(
-				/* translators: 1: number of blocked requests, 2: site name, 3: digest period. */
-				_n( 'SiteFort blocked %1$d request on %2$s during the %3$s.', 'SiteFort blocked %1$d requests on %2$s during the %3$s.', $count, 'sitefort' ),
+				/* translators: 1: product name, 2: number of blocked requests, 3: site name, 4: digest period. */
+				_n( '%1$s blocked %2$d request on %3$s during the %4$s.', '%1$s blocked %2$d requests on %3$s during the %4$s.', $count, 'sitefort' ),
+				(string) NotificationService::get_branding_context()['brand_name'],
 				$count,
 				$site_name,
 				$period
@@ -271,10 +315,16 @@ class Notifications implements Module {
 			: (int) ( $hardening['limit_login_attempts_max_user'] ?? 0 );
 		$window = (int) ( $hardening['limit_login_attempts_window'] ?? 0 );
 		$duration = (int) ( $hardening['limit_login_attempts_lockout'] ?? 0 );
+		// Fired inside the failing login request, so this is the attacker's request.
+		$request = NotificationService::request_actor();
 
 		$this->service->send( 'security.login_lockout', [
-			'identifier' => $identifier,
-			'type'       => $type, // 'ip' or 'user'
+			'identifier'         => $identifier,
+			'type'               => $type, // 'ip' or 'user'
+			'reason'             => sanitize_key( (string) ( $context['reason'] ?? 'threshold' ) ),
+			'attempted_username' => sanitize_text_field( (string) ( $context['attempted_username'] ?? '' ) ),
+			'source_ip'          => $request['ip'],
+			'user_agent'         => $request['user_agent'],
 				'message'    => 'ip' === $type
 
 					? sprintf( /* translators: %s: blocked IP address. */ __( 'IP address %s has been locked out due to too many failed login attempts.', 'sitefort' ), $identifier )
@@ -310,20 +360,16 @@ class Notifications implements Module {
 		$method = (string) ( $context['method'] ?? '' );
 		$remaining_codes = isset( $context['recovery_codes_remaining'] ) ? (int) $context['recovery_codes_remaining'] : null;
 
-
-		$message = sprintf( /* translators: %s: username or user ID. */ __( 'Two-factor authentication was enabled for user "%s".', 'sitefort' ), $name );
-		if ( $method !== '' ) {
-
-			$message .= ' ' . sprintf( /* translators: %s: two-factor authentication method. */ __( 'Method: %s.', 'sitefort' ), strtoupper( $method ) );
-		}
+		$message = sprintf( /* translators: 1: username or user ID, 2: site name. */ __( 'Two-factor authentication was enabled for account %1$s on %2$s.', 'sitefort' ), $name, \SiteFort\Includes\SiteIdentity::name() );
 
 		$details = [
 			'User'   => $name,
-			'Action' => __('Enrolled', 'sitefort'),
+			'Action' => __('Enabled', 'sitefort'),
 		];
+		$details += self::actor_details( __( 'Changed by', 'sitefort' ) );
 
 		if ( $method !== '' ) {
-			$details['Method'] = strtoupper( $method );
+			$details['Method'] = self::two_factor_method_label( $method );
 		}
 
 		if ( null !== $remaining_codes ) {
@@ -336,6 +382,10 @@ class Notifications implements Module {
 			'action'   => 'enrolled',
 			'message'  => $message,
 			'details'  => $details,
+		], [
+			'email_only_data' => [
+				'security_note' => sprintf( /* translators: %s: site name. */ __( 'If this change was unexpected, review it with the account owner. Visit %s directly to review the account\'s security settings and change its password if needed.', 'sitefort' ), \SiteFort\Includes\SiteIdentity::name() ),
+			],
 		] );
 	}
 
@@ -346,20 +396,16 @@ class Notifications implements Module {
 		$previous_method = (string) ( $context['previous_method'] ?? '' );
 		$recovery_codes_cleared = ! empty( $context['recovery_codes_cleared'] );
 
-
-		$message = sprintf( /* translators: %s: username or user ID. */ __( 'Two-factor authentication was disabled for user "%s".', 'sitefort' ), $name );
-		if ( $previous_method !== '' ) {
-
-			$message .= ' ' . sprintf( /* translators: %s: previous two-factor authentication method. */ __( 'Previous method: %s.', 'sitefort' ), strtoupper( $previous_method ) );
-		}
+		$message = sprintf( /* translators: 1: username or user ID, 2: site name. */ __( 'Two-factor authentication was disabled for account %1$s on %2$s.', 'sitefort' ), $name, \SiteFort\Includes\SiteIdentity::name() );
 
 		$details = [
 			'User'   => $name,
 			'Action' => __('Disabled', 'sitefort'),
 		];
+		$details += self::actor_details( __( 'Changed by', 'sitefort' ) );
 
 		if ( $previous_method !== '' ) {
-			$details['Previous method'] = strtoupper( $previous_method );
+			$details['Previous method'] = self::two_factor_method_label( $previous_method );
 		}
 
 		if ( $recovery_codes_cleared ) {
@@ -371,6 +417,54 @@ class Notifications implements Module {
 			'username' => $name,
 			'action'   => 'disabled',
 			'message'  => $message,
+			'details'  => $details,
+		], [
+			'email_only_data' => [
+				'security_note' => sprintf( /* translators: %s: site name. */ __( 'If this change was unexpected, review it with the account owner. Visit %s directly, change the account\'s password, and turn two-factor authentication back on.', 'sitefort' ), \SiteFort\Includes\SiteIdentity::name() ),
+			],
+		] );
+	}
+
+	public function on_2fa_reset( int $user_id, array $context = [] ): void {
+		$user = get_userdata( $user_id );
+		$name = $user ? $user->user_login : sprintf( /* translators: %d: user ID. */ __( 'ID %d', 'sitefort' ), $user_id );
+
+		$details = [
+			'User'   => $name,
+			'Action' => __( 'Reset', 'sitefort' ),
+		];
+		$details += self::actor_details( __( 'Reset by', 'sitefort' ) );
+		$previous_method = (string) ( $context['previous_method'] ?? '' );
+		if ( '' !== $previous_method ) {
+			$details['Previous method'] = self::two_factor_method_label( $previous_method );
+		}
+
+		$this->service->send( 'security.2fa_change', [
+			'user_id'  => $user_id,
+			'username' => $name,
+			'action'   => 'reset',
+			'message'  => sprintf( /* translators: 1: username or user ID, 2: site name. */ __( 'Two-factor authentication was reset for account %1$s on %2$s. The credential, recovery codes, and trusted device were removed.', 'sitefort' ), $name, \SiteFort\Includes\SiteIdentity::name() ),
+			'details'  => $details,
+		] );
+	}
+
+	public function on_2fa_method_changed( int $user_id, array $context = [] ): void {
+		$user = get_userdata( $user_id );
+		$name = $user ? $user->user_login : sprintf( /* translators: %d: user ID. */ __( 'ID %d', 'sitefort' ), $user_id );
+
+		$details = [
+			'User'   => $name,
+			'Action' => __( 'Method changed', 'sitefort' ),
+		];
+		$details += self::actor_details( __( 'Changed by', 'sitefort' ) );
+		$details['Previous method'] = self::two_factor_method_label( (string) ( $context['previous_method'] ?? '' ) );
+		$details['Method']          = self::two_factor_method_label( (string) ( $context['method'] ?? '' ) );
+
+		$this->service->send( 'security.2fa_change', [
+			'user_id'  => $user_id,
+			'username' => $name,
+			'action'   => 'method_changed',
+			'message'  => sprintf( /* translators: 1: username or user ID, 2: site name. */ __( 'The two-factor method changed for account %1$s on %2$s.', 'sitefort' ), $name, \SiteFort\Includes\SiteIdentity::name() ),
 			'details'  => $details,
 		] );
 	}
@@ -385,18 +479,21 @@ class Notifications implements Module {
 
 	public function on_tools_action( string $action_name ): void {
 		$labels = [
-			'regenerate_salts'       => __( 'Security Salts Regenerated', 'sitefort' ),
-			'change_prefix'          => __( 'Database Prefix Changed', 'sitefort' ),
-			'change_admin_id'        => __( 'Admin User ID Changed', 'sitefort' ),
-			'change_admin_username'  => __( 'Admin Username Changed', 'sitefort' ),
-			'rotate_encryption_key'  => __( 'Encryption Key Rotated', 'sitefort' ),
+			'regenerate_salts'       => __( 'WordPress security keys updated', 'sitefort' ),
+			'change_prefix'          => __( 'Database table prefix changed', 'sitefort' ),
+			'change_admin_id'        => __( 'Administrator account ID changed', 'sitefort' ),
+			'change_admin_username'  => __( 'Administrator username changed', 'sitefort' ),
+			'rotate_encryption_key'  => __( 'Encryption key updated', 'sitefort' ),
 		];
-		$label = $labels[ $action_name ] ?? ucwords( str_replace( '_', ' ', $action_name ) );
+		$label = $labels[ $action_name ] ?? ucfirst( str_replace( '_', ' ', $action_name ) );
 		$this->service->send( 'security.tools_action', [
 			'action'  => $action_name,
-
-			'message' => sprintf( /* translators: %s: security tool action label. */ __( 'Security tool action completed: %s.', 'sitefort' ), $label ),
-			'details' => [ 'Action' => $label ],
+			'message' => sprintf( /* translators: 1: security tool action label, 2: site name. */ __( '%1$s on %2$s.', 'sitefort' ), $label, \SiteFort\Includes\SiteIdentity::name() ),
+			'details' => [ 'Action' => $label ] + self::actor_details( __( 'Performed by', 'sitefort' ) ),
+		], [
+			'email_only_data' => [
+				'security_note' => sprintf( /* translators: %s: site name. */ __( 'If this change was unexpected, visit %s directly and review administrator accounts and recent activity.', 'sitefort' ), \SiteFort\Includes\SiteIdentity::name() ),
+			],
 		] );
 	}
 
@@ -409,9 +506,12 @@ class Notifications implements Module {
 		$ua = sanitize_text_field( wp_unslash( $_SERVER['HTTP_USER_AGENT'] ?? '' ) );
 		$login_time = current_time( 'mysql' );
 
+		$role_names = array_map( 'translate_user_role', array_intersect_key( wp_roles()->get_names(), array_flip( $user->roles ) ) );
+
 		$this->service->send( 'security.admin_login', [
 			'user_id'    => $user->ID,
 			'username'   => $user_login,
+			'role'       => implode( ', ', $role_names ),
 			'ip_address' => $ip,
 			'browser'    => $ua,
 			'login_time' => $login_time,
@@ -430,16 +530,22 @@ class Notifications implements Module {
 		$user     = wp_get_current_user();
 		$username = $user->exists() ? $user->user_login : __('Unknown', 'sitefort');
 		$ip       = \SiteFort\Includes\IpDetector::get_ip();
+		$brand_name = (string) NotificationService::get_branding_context()['brand_name'];
 
 		$this->service->send( 'security.plugin_deactivated', [
 			'user_id'  => $user->ID ?? 0,
 			'username' => $username,
 
-			'message'  => sprintf( /* translators: 1: administrator username, 2: IP address. */ __( 'SiteFort was deactivated by "%1$s" from %2$s.', 'sitefort' ), $username, $ip ),
+			'message'  => sprintf( /* translators: 1: product name, 2: site name. */ __( '%1$s was deactivated on %2$s.', 'sitefort' ), $brand_name, \SiteFort\Includes\SiteIdentity::name() ),
 			'details'  => [
 				'User'       => $username,
 				'IP Address' => $ip,
+				'User agent' => \SiteFort\Includes\IpDetector::get_server_value( 'HTTP_USER_AGENT' ),
 				'Time'       => current_time( 'mysql' ),
+			],
+		], [
+			'email_only_data' => [
+				'security_note' => sprintf( /* translators: 1: product name, 2: site name. */ __( 'Review this change. If it was unexpected, visit %2$s directly, reactivate %1$s, and review administrator accounts and recent activity.', 'sitefort' ), $brand_name, \SiteFort\Includes\SiteIdentity::name() ),
 			],
 		] );
 	}
@@ -449,11 +555,11 @@ class Notifications implements Module {
 		// delivered to third-party webhooks or retained in mail systems, so emit
 		// the state change without copying the route outside WordPress.
 		$this->service->send( 'security.login_url_changed', [
-			'message'       => __( 'The private WordPress login route was changed. View the current route in SiteFort settings.', 'sitefort' ),
+			'message'       => sprintf( /* translators: %s: product name. */ __( 'The private WordPress login route was changed. View the current route in %s settings.', 'sitefort' ), (string) NotificationService::get_branding_context()['brand_name'] ),
 			'details'       => [
 				'Change' => __('Private login route updated', 'sitefort'),
 				'Time'   => current_time( 'mysql' ),
-			],
+			] + self::actor_details( __( 'Changed by', 'sitefort' ) ),
 		] );
 	}
 
@@ -548,7 +654,7 @@ class Notifications implements Module {
 			],
 		] );
 
-		$success = $test_delivery->send( 'test.webhook', [ 'message' => __( 'This is a test notification from SiteFort.', 'sitefort' ) ] );
+		$success = $test_delivery->send( 'test.webhook', [ 'message' => sprintf( /* translators: %s: product name. */ __( 'This is a test notification from %s.', 'sitefort' ), (string) NotificationService::get_branding_context()['brand_name'] ) ] );
 
 		return new \WP_REST_Response( [
 			'success' => $success,
@@ -711,5 +817,33 @@ class Notifications implements Module {
 		}
 
 		return is_scalar( $value ) || null === $value ? $value : null;
+	}
+
+	private static function two_factor_method_label( string $method ): string {
+		$labels = [
+			'totp'     => __( 'Authenticator app', 'sitefort' ),
+			'email'    => __( 'Email', 'sitefort' ),
+			'recovery' => __( 'Recovery code', 'sitefort' ),
+		];
+		return $labels[ strtolower( $method ) ] ?? $method;
+	}
+
+	/**
+	 * Who did it, from which IP and browser, and when, as detail rows.
+	 *
+	 * @return array<string,string>
+	 */
+	private static function actor_details( string $actor_label ): array {
+		$request = NotificationService::request_actor();
+		$details = [ $actor_label => $request['actor'] ];
+		if ( '' !== $request['ip'] ) {
+			$details['IP Address'] = $request['ip'];
+		}
+		if ( '' !== $request['user_agent'] ) {
+			$details['User agent'] = $request['user_agent'];
+		}
+		$details['Time'] = current_time( 'mysql' );
+
+		return $details;
 	}
 }

@@ -21,6 +21,9 @@ use SiteFort\Modules\Hardening\Migrations\LoginAttemptSchemaV1;
 use SiteFort\Modules\Hardening\Migrations\CaptchaStatsSchemaV2;
 use SiteFort\Modules\TwoFactor\Migrations\TwoFactorSchemaV6;
 use SiteFort\Modules\TwoFactor\Migrations\TwoFactorSchemaV7;
+use SiteFort\Modules\TwoFactor\Migrations\TwoFactorSchemaV8;
+use SiteFort\Modules\TwoFactor\Migrations\TwoFactorSchemaV9;
+use SiteFort\Modules\TwoFactor\Migrations\TwoFactorSchemaV10;
 
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;
@@ -47,6 +50,9 @@ final class MigrationRegistry {
 			new ScannerRuntimeCleanupSchemaV1(),
 			new TwoFactorSchemaV6(),
 			new TwoFactorSchemaV7(),
+			new TwoFactorSchemaV8(),
+			new TwoFactorSchemaV9(),
+			new TwoFactorSchemaV10(),
 		];
 
 		usort(

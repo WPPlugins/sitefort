@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace SiteFort\Modules\TwoFactor;
 
 use SiteFort\Core\Database\SchemaInspector;
+use SiteFort\Includes\IpDetector;
+use SiteFort\Includes\SiteIdentity;
 use SiteFort\Modules\Notifications\NotificationService;
 
 if ( ! defined( 'ABSPATH' ) ) {
@@ -31,9 +33,6 @@ class EmailOTPProvider {
 	/** Maximum verification attempts per code. */
 	private const MAX_ATTEMPTS = 5;
 
-	/** Advisory lock prefix for authenticated verification state. */
-	private const AUTHENTICATED_LOCK_PREFIX = 'sitefort_email_setup_otp_';
-
 	/**
 	 * Generate and deliver an email OTP for an authenticated setup flow.
 	 */
@@ -54,29 +53,20 @@ class EmailOTPProvider {
 			return false;
 		}
 
-		global $wpdb;
-		$lock_name = self::AUTHENTICATED_LOCK_PREFIX . $user_id;
-
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Advisory locking requires a database-native GET_LOCK() call.
-		$lock = $wpdb->get_var( $wpdb->prepare( 'SELECT GET_LOCK(%s, 2)', $lock_name ) );
-		if ( '1' !== (string) $lock ) {
-			return false;
-		}
-
-		try {
+		return true === EnrollmentStore::with_lock( $user_id, static function () use ( $user_id, $context, $user ): bool {
 			$state = self::load_authenticated_state( $user_id );
 			if ( ! is_array( $state ) ) {
 				return false;
 			}
 
 			$sent_at = (int) ( $state['setup_email_sent_at'] ?? 0 );
-			if ( ! empty( $state['setup_email_delivered'] ) && $sent_at > 0 && ( time() - $sent_at ) < self::COOLDOWN ) {
+			if ( $context === ( $state['setup_email_context'] ?? null ) && ! empty( $state['setup_email_delivered'] ) && $sent_at > 0 && ( time() - $sent_at ) < self::COOLDOWN ) {
 				return true;
 			}
 
-			$code      = self::generate_code();
-			$site_name = get_bloginfo( 'name' ) ?: (string) wp_parse_url( home_url(), PHP_URL_HOST );
-			$sent      = self::send_email( $user->user_email, $code, $site_name, $context );
+			$code      = self::generate_plaintext_code();
+			$site_name = SiteIdentity::name();
+			$sent      = self::send_email( $user->user_email, $code, $site_name, $context, $user->user_login );
 
 			if ( ! $sent ) {
 				return false;
@@ -92,45 +82,34 @@ class EmailOTPProvider {
 				$user_id,
 				[
 					'setup_email_code_hash' => $code_hash,
+					'setup_email_context'   => $context,
 					'setup_email_attempts'  => 0,
 					'setup_email_sent_at'   => $now,
 					'setup_email_delivered' => 1,
 					'updated_at'            => $now,
 				]
 			);
-		} finally {
-			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Advisory locking requires a database-native RELEASE_LOCK() call.
-			$wpdb->get_var( $wpdb->prepare( 'SELECT RELEASE_LOCK(%s)', $lock_name ) );
-		}
+		} );
 	}
 
 	/**
 	 * Verify a submitted email OTP for an authenticated setup flow.
 	 */
 	public static function verify_setup_code( int $user_id, string $code ): bool {
-		return self::verify_authenticated_code( $user_id, $code );
+		return self::verify_authenticated_code( $user_id, $code, 'setup' );
 	}
 
 	/**
 	 * Verify an email OTP issued for an authenticated account action.
 	 */
 	public static function verify_account_action_code( int $user_id, string $code ): bool {
-		return self::verify_authenticated_code( $user_id, $code );
+		return self::verify_authenticated_code( $user_id, $code, 'account' );
 	}
 
-	private static function verify_authenticated_code( int $user_id, string $code ): bool {
-		global $wpdb;
-		$lock_name = self::AUTHENTICATED_LOCK_PREFIX . $user_id;
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Advisory locking requires a database-native GET_LOCK() call.
-		$lock = $wpdb->get_var( $wpdb->prepare( 'SELECT GET_LOCK(%s, 2)', $lock_name ) );
-
-		if ( '1' !== (string) $lock ) {
-			return false;
-		}
-
-		try {
+	private static function verify_authenticated_code( int $user_id, string $code, string $context ): bool {
+		return true === EnrollmentStore::with_lock( $user_id, static function () use ( $user_id, $code, $context ): bool {
 			$state = self::load_authenticated_state( $user_id );
-			if ( ! is_array( $state ) || empty( $state['setup_email_code_hash'] ) ) {
+			if ( ! is_array( $state ) || empty( $state['setup_email_code_hash'] ) || $context !== ( $state['setup_email_context'] ?? null ) ) {
 				return false;
 			}
 
@@ -150,8 +129,7 @@ class EmailOTPProvider {
 			$stored_hash = (string) $state['setup_email_code_hash'];
 
 			if ( self::verify_stored_code( (string) $code, $stored_hash ) ) {
-				self::reset_authenticated_state( $user_id );
-				return true;
+				return self::reset_authenticated_state( $user_id );
 			}
 
 			$next_attempts = $attempts + 1;
@@ -169,20 +147,18 @@ class EmailOTPProvider {
 			);
 
 			return false;
-		} finally {
-			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Advisory locking requires a database-native RELEASE_LOCK() call.
-			$wpdb->get_var( $wpdb->prepare( 'SELECT RELEASE_LOCK(%s)', $lock_name ) );
-		}
+		} );
 	}
 
 	/**
 	 * Clear any pending authenticated email OTP state for the user.
 	 */
-	private static function reset_authenticated_state( int $user_id ): void {
-		self::update_authenticated_state(
+	private static function reset_authenticated_state( int $user_id ): bool {
+		return self::update_authenticated_state(
 			$user_id,
 			[
 				'setup_email_code_hash' => null,
+				'setup_email_context'   => null,
 				'setup_email_attempts'  => 0,
 				'setup_email_sent_at'   => null,
 				'setup_email_delivered' => 0,
@@ -217,8 +193,16 @@ class EmailOTPProvider {
 			&& self::column_supports_password_hash_storage( $table_name, 'setup_email_code_hash' );
 	}
 
+	public static function is_authenticated_schema_current(): bool {
+		global $wpdb;
+
+		return self::is_setup_hash_schema_current()
+			&& is_array( SchemaInspector::get_column( $wpdb->prefix . 'sitefort_two_factor', 'setup_email_context' ) );
+	}
+
+	/** Generate a cryptographically random, zero-padded 6-digit code. */
 	public static function generate_plaintext_code(): string {
-		return self::generate_code();
+		return str_pad( (string) random_int( 0, 999999 ), self::CODE_LENGTH, '0', STR_PAD_LEFT );
 	}
 
 	public static function hash_code_for_storage( string $code ): string {
@@ -264,8 +248,8 @@ class EmailOTPProvider {
 			return false;
 		}
 
-		$site_name = get_bloginfo( 'name' ) ?: (string) wp_parse_url( home_url(), PHP_URL_HOST );
-		return self::send_email( $user->user_email, $code, $site_name, $context );
+		$site_name = SiteIdentity::name();
+		return self::send_email( $user->user_email, $code, $site_name, $context, $user->user_login );
 	}
 
 	public static function cooldown_seconds(): int {
@@ -276,9 +260,9 @@ class EmailOTPProvider {
 		return self::MAX_ATTEMPTS;
 	}
 
-	public static function has_recent_authenticated_code( int $user_id ): bool {
+	public static function has_recent_authenticated_code( int $user_id, string $context = 'setup' ): bool {
 		$state = self::load_authenticated_state( $user_id );
-		if ( ! is_array( $state ) || empty( $state['setup_email_code_hash'] ) || empty( $state['setup_email_delivered'] ) ) {
+		if ( ! is_array( $state ) || empty( $state['setup_email_code_hash'] ) || empty( $state['setup_email_delivered'] ) || $context !== ( $state['setup_email_context'] ?? null ) ) {
 			return false;
 		}
 
@@ -297,7 +281,7 @@ class EmailOTPProvider {
 		global $wpdb;
 
 		$table_name = $wpdb->prefix . 'sitefort_two_factor';
-		if ( ! SchemaInspector::table_exists( $table_name ) || ! self::is_setup_schema_current() ) {
+		if ( ! SchemaInspector::table_exists( $table_name ) || ! self::is_authenticated_schema_current() ) {
 			return null;
 		}
 
@@ -307,7 +291,7 @@ class EmailOTPProvider {
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching
 		$row = $wpdb->get_row(
 			$wpdb->prepare(
-				"SELECT user_id, setup_email_code_hash, setup_email_attempts, setup_email_sent_at, setup_email_delivered
+				"SELECT user_id, setup_email_code_hash, setup_email_context, setup_email_attempts, setup_email_sent_at, setup_email_delivered
 				 FROM {$table}
 				 WHERE user_id = %d
 				 LIMIT 1",
@@ -361,16 +345,7 @@ class EmailOTPProvider {
 			[ '%d' ]
 		);
 
-		return false !== $updated;
-	}
-
-	/**
-	 * Generate a cryptographically random 6-digit numeric code.
-	 *
-	 * @return string Zero-padded 6-digit code.
-	 */
-	private static function generate_code(): string {
-		return str_pad( (string) random_int( 0, 999999 ), self::CODE_LENGTH, '0', STR_PAD_LEFT );
+		return 1 === (int) $updated;
 	}
 
 	/**
@@ -380,55 +355,92 @@ class EmailOTPProvider {
 	 * @param string $code      The plaintext OTP code.
 	 * @param string $site_name Site name for display.
 	 * @param string $context   'login', 'setup', or 'account'.
+	 * @param string $account   Username the code belongs to.
 	 * @return bool Whether delivery reported success.
 	 */
-	private static function send_email( string $email, string $code, string $site_name, string $context = 'login' ): bool {
+	private static function send_email( string $email, string $code, string $site_name, string $context = 'login', string $account = '' ): bool {
+		$site_strong = '<strong>' . esc_html( $site_name ) . '</strong>';
+
 		if ( 'setup' === $context ) {
-			$subject_label = __( 'Verify Your Two-Factor Authentication Setup', 'sitefort' );
-			$heading = __( 'Two-Factor Authentication Setup', 'sitefort' );
-			$intro   = sprintf(
-				/* translators: %s: site name */
-				__( 'Use the following code to verify your two-factor authentication setup on %s:', 'sitefort' ),
-				$site_name
-			);
-			$warning = __( 'If you did not initiate this setup, you can safely ignore this email.', 'sitefort' );
+			$subject_label   = __( 'Confirm email codes for two-factor authentication', 'sitefort' );
+			$heading         = __( 'Confirm email codes', 'sitefort' );
+			$intro_format    = /* translators: %s: site name */ __( 'Enter this code on the 2FA settings screen to confirm email codes for your account on %s.', 'sitefort' );
+			$details_heading = __( 'Setup request details', 'sitefort' );
+			$warning_format  = /* translators: %s: site name */ __( 'If you did not start this setup, do not use or share this code. Visit %s directly and change your password.', 'sitefort' );
+		} elseif ( 'reset' === $context ) {
+			$subject_label   = __( 'Confirm your 2FA reset', 'sitefort' );
+			$heading         = __( 'Confirm your 2FA reset', 'sitefort' );
+			$intro_format    = /* translators: %s: site name */ __( 'Enter this code on the sign-in screen to reset two-factor authentication for your account on %s. This removes your current verification method and recovery codes.', 'sitefort' );
+			$details_heading = __( 'Reset request details', 'sitefort' );
+			$warning_format  = /* translators: %s: site name */ __( 'If you did not request this reset, do not use or share this code. Visit %s directly and change your password.', 'sitefort' );
 		} elseif ( 'account' === $context ) {
-			$subject_label = __( 'Confirm Your Account Security Change', 'sitefort' );
-			$heading = __( 'Account Security Verification', 'sitefort' );
-			$intro   = sprintf(
-				/* translators: %s: site name */
-				__( 'Use the following code to confirm an account security change on %s:', 'sitefort' ),
-				$site_name
-			);
-			$warning = __( 'If you did not request this change, review your account security immediately.', 'sitefort' );
+			$subject_label   = __( 'Confirm your recovery code request', 'sitefort' );
+			$heading         = __( 'Confirm your recovery code request', 'sitefort' );
+			$intro_format    = /* translators: %s: site name */ __( 'Enter this code on the account screen to generate new recovery codes for your account on %s.', 'sitefort' );
+			$details_heading = __( 'Recovery code request details', 'sitefort' );
+			$warning_format  = /* translators: %s: site name */ __( 'If you did not request new recovery codes, do not use or share this code. Visit %s directly and change your password.', 'sitefort' );
 		} else {
-			$subject_label = __( 'Your Login Verification Code', 'sitefort' );
-			$heading = __( 'Login Verification Code', 'sitefort' );
-			$intro   = sprintf(
-				/* translators: %s: site name */
-				__( 'Use the following code to complete your login to %s:', 'sitefort' ),
-				$site_name
-			);
-			$warning = __( 'If you did not attempt to log in, someone may have your password. Consider changing it immediately.', 'sitefort' );
+			$subject_label   = __( 'Your sign-in verification code', 'sitefort' );
+			$heading         = __( 'Verify your sign-in', 'sitefort' );
+			$intro_format    = /* translators: %s: site name */ __( 'Enter this code on the sign-in screen to continue to %s.', 'sitefort' );
+			$details_heading = __( 'Sign-in request details', 'sitefort' );
+			$warning_format  = /* translators: %s: site name */ __( 'If you did not try to sign in, do not use or share this code. Visit %s directly and change your password.', 'sitefort' );
 		}
 
+		$subject       = sprintf( /* translators: 1: site name, 2: email subject. */ __( '[%1$s] %2$s', 'sitefort' ), $site_name, $subject_label );
+		$minutes       = (int) ceil( self::CODE_TTL / 60 );
+		$minutes_label = sprintf( /* translators: %d: number of minutes. */ _n( '%d minute', '%d minutes', $minutes, 'sitefort' ), $minutes );
+		$expiry_format = /* translators: %s: code lifetime, e.g. "10 minutes". */ __( 'This code expires in %s and can be used once.', 'sitefort' );
+		$no_share      = __( 'Do not share this code with anyone.', 'sitefort' );
+		$requested     = self::describe_request( $account );
+
 		$data = NotificationService::build_template_data(
-			$heading,
+			$subject,
 			[
+				'audience'        => 'user',
+				'preheader'       => sprintf( $intro_format, $site_name ) . ' ' . sprintf( $expiry_format, $minutes_label ),
 				'code'            => $code,
-				'site_name'       => $site_name,
-				'site_url'        => home_url(),
-				'expires_minutes' => (int) ceil( self::CODE_TTL / 60 ),
 				'heading'         => $heading,
-				'intro'           => $intro,
-				'warning'         => $warning,
+				'intro_html'      => sprintf( esc_html( $intro_format ), $site_strong ),
+				'expiry_html'     => sprintf( esc_html( $expiry_format ), '<strong>' . esc_html( $minutes_label ) . '</strong>' ),
+				'no_share'        => $no_share,
+				'details_heading' => $details_heading,
+				'requested'       => $requested,
+				'warning'         => sprintf( $warning_format, $site_name ),
 			]
 		);
-		$subject = sprintf( '[%s] %s', (string) $data['brand_name'], $subject_label );
 
-		$template_path = __DIR__ . '/templates/email-otp.php';
-		$html = NotificationService::render_template_file( $template_path, $data );
+		$html = NotificationService::render_template_file( __DIR__ . '/templates/email-otp.php', $data );
 
-		return NotificationService::send_html_mail( $email, $subject, $html, (string) $data['email_from_name'] );
+		return NotificationService::send_html_mail( $email, $subject, $html, $site_name );
+	}
+
+	/**
+	 * Account and request details for the verification email.
+	 *
+	 * @return array<int,array{label:string,value:string,mono?:bool}>
+	 */
+	private static function describe_request( string $account ): array {
+		$rows = [];
+		if ( '' !== $account ) {
+			$rows[] = [ 'label' => __( 'Account', 'sitefort' ), 'value' => $account ];
+		}
+		$rows[] = [ 'label' => __( 'Time', 'sitefort' ), 'value' => NotificationService::display_time( time() ) ];
+
+		$ip = IpDetector::get_ip();
+		if ( '' !== $ip ) {
+			$rows[] = [ 'label' => __( 'IP address', 'sitefort' ), 'value' => $ip ];
+		}
+
+		$user_agent = IpDetector::get_server_value( 'HTTP_USER_AGENT' );
+		$browser    = NotificationService::describe_user_agent( $user_agent );
+		if ( '' !== $browser ) {
+			$rows[] = [ 'label' => __( 'Browser', 'sitefort' ), 'value' => $browser ];
+		}
+		if ( '' !== $user_agent ) {
+			$rows[] = [ 'label' => __( 'User agent', 'sitefort' ), 'value' => $user_agent, 'mono' => true ];
+		}
+
+		return $rows;
 	}
 }

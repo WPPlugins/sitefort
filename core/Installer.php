@@ -766,6 +766,7 @@ class Installer {
             user_id bigint(20) UNSIGNED NOT NULL,
             totp_secret text DEFAULT NULL,
             setup_email_code_hash varchar(255) DEFAULT NULL,
+            setup_email_context varchar(10) DEFAULT NULL,
             setup_email_attempts int(10) UNSIGNED NOT NULL DEFAULT 0,
             setup_email_sent_at int(10) UNSIGNED DEFAULT NULL,
             setup_email_delivered tinyint(1) NOT NULL DEFAULT 0,
@@ -775,6 +776,10 @@ class Installer {
             last_used_at int(10) UNSIGNED DEFAULT NULL,
             remember_token varchar(64) DEFAULT NULL,
             remember_expires int(10) UNSIGNED DEFAULT NULL,
+            pending_method varchar(10) DEFAULT NULL,
+            pending_id varchar(64) DEFAULT NULL,
+            pending_totp_secret text DEFAULT NULL,
+            pending_started_at int(10) UNSIGNED DEFAULT NULL,
             created_at int(10) UNSIGNED NOT NULL,
             updated_at int(10) UNSIGNED NOT NULL,
             PRIMARY KEY (user_id)

@@ -15,16 +15,23 @@ use SiteFort\Modules\Cloud\Service\CloudSettings;
  * The plugin posts a one-time token and its probe URL to IntelEngine, which
  * calls that URL back from a known external IP. The callback finds where that
  * IP arrived and stores the header and chain position for IpDetector.
+ *
+ * Connected sites use the signed init route and the callback is signed with the
+ * site secret. Sites without an account use the public route and send a one-time
+ * callback key instead, but only after an admin has opened a firewall screen.
  */
 class IpProbe {
 
     public const RECOMMENDATION_TRANSIENT = 'sitefort_ip_probe_recommendation';
     public const CHALLENGE_TRANSIENT       = 'sitefort_ip_probe_challenge';
+    public const CALLBACK_KEY_TRANSIENT    = 'sitefort_ip_probe_callback_key';
     public const DISPATCH_LOCK_TRANSIENT   = 'sitefort_ip_probe_dispatched';
     public const NEXT_CHECK_OPTION         = 'sitefort_ip_probe_next_check';
     public const DISPATCH_STATE_OPTION     = 'sitefort_ip_probe_dispatch_state';
+    public const PUBLIC_PROBE_ALLOWED_OPTION = 'sitefort_ip_probe_public_allowed';
 
     private const DISPATCH_LOCK_OPTION = 'sitefort_ip_probe_dispatch_lock';
+    private const PUBLIC_INIT_PATH     = '/ip-detect/public-init';
 
     /** How long before the recorded topology is measured again. */
     public const PROBE_TTL = DAY_IN_SECONDS;
@@ -35,7 +42,6 @@ class IpProbe {
     public const TOKEN_TTL              = 600;
     public const SEND_FAILURE_RETRY_TTL = 15 * MINUTE_IN_SECONDS;
 
-    private const NO_CREDENTIALS_RETRY_TTL = 15 * MINUTE_IN_SECONDS;
     private const RETRY_AFTER_MIN          = 15 * MINUTE_IN_SECONDS;
     private const RETRY_AFTER_MAX          = 7 * DAY_IN_SECONDS;
     private const SIGNATURE_SKEW           = 15 * MINUTE_IN_SECONDS;
@@ -292,11 +298,6 @@ class IpProbe {
         $refresh_recommended = self::readiness_recommends_probe_refresh( $readiness );
         $blocker             = self::dispatch_blocker( false, $refresh_recommended );
 
-        if ( 'no_credentials' === $blocker ) {
-            self::record_no_credentials( false );
-            return;
-        }
-
         if ( '' !== $blocker ) {
             return;
         }
@@ -342,16 +343,36 @@ class IpProbe {
             }
         }
 
-        $settings = CloudSettings::get_all();
-        if ( empty( $settings['site_token'] ) || empty( $settings['site_secret'] ) ) {
-            return 'no_credentials';
+        // Without an account the site URL goes to SiteFort Cloud only after an admin asked for it.
+        if ( ! $force && ! self::has_account() && ! self::public_probe_allowed() ) {
+            return 'awaiting_admin';
         }
 
         return '';
     }
 
     /**
-     * @return string 'dispatched' | 'locked' | 'fresh' | 'backoff' | 'no_credentials' | 'send_failed'
+     * Record that an admin opened a firewall screen, which lets a site without an
+     * account be probed from then on.
+     */
+    public static function allow_public_probe(): void {
+        if ( ! self::public_probe_allowed() ) {
+            update_option( self::PUBLIC_PROBE_ALLOWED_OPTION, time(), false );
+        }
+    }
+
+    private static function public_probe_allowed(): bool {
+        return (int) get_option( self::PUBLIC_PROBE_ALLOWED_OPTION, 0 ) > 0;
+    }
+
+    private static function has_account(): bool {
+        $settings = CloudSettings::get_all();
+
+        return ! empty( $settings['site_token'] ) && ! empty( $settings['site_secret'] );
+    }
+
+    /**
+     * @return string 'dispatched' | 'locked' | 'fresh' | 'backoff' | 'awaiting_admin' | 'send_failed'
      */
     public static function request_probe( bool $force = false, bool $refresh_recommended = false, string $lock_owner = '' ): string {
         if ( '' === $lock_owner ) {
@@ -367,11 +388,6 @@ class IpProbe {
         $blocker = self::dispatch_blocker( $force, $refresh_recommended, $lock_owner );
         $now     = time();
 
-        if ( 'no_credentials' === $blocker ) {
-            self::release_dispatch_lock( $lock_owner );
-            return self::record_no_credentials( $force );
-        }
-
         if ( '' !== $blocker ) {
             self::release_dispatch_lock( $lock_owner );
             return $blocker;
@@ -385,24 +401,38 @@ class IpProbe {
 
         $probe_url = add_query_arg( 'token', $token, rest_url( 'sitefort/v1/firewall/ip-probe' ) );
 
-        $api = new SecureApi(
-            $settings['license_key'] ?? '',
-            $settings['site_token'],
-            $settings['site_secret']
-        );
+        if ( self::has_account() ) {
+            // A key left by an earlier unsigned probe would shadow the site secret.
+            delete_transient( self::CALLBACK_KEY_TRANSIENT );
 
-        $response = $api->post( 'services/ip-detect/init', [
-            'probe_url'    => $probe_url,
-            'site_url'     => get_site_url(),
-            'callback_ttl' => self::TOKEN_TTL,
-        ] );
+            $api = new SecureApi(
+                $settings['license_key'] ?? '',
+                $settings['site_token'],
+                $settings['site_secret']
+            );
+
+            $response = $api->post( 'services/ip-detect/init', [
+                'probe_url'    => $probe_url,
+                'site_url'     => get_site_url(),
+                'callback_ttl' => self::TOKEN_TTL,
+            ] );
+        } else {
+            if ( $force ) {
+                self::allow_public_probe();
+            }
+            $response = self::post_public_init( $probe_url );
+        }
 
         if ( ! is_array( $response ) || empty( $response['ok'] ) ) {
             $stored = get_transient( self::CHALLENGE_TRANSIENT );
             if ( is_string( $stored ) && hash_equals( $stored, $token ) ) {
                 delete_transient( self::CHALLENGE_TRANSIENT );
+                delete_transient( self::CALLBACK_KEY_TRANSIENT );
                 self::release_dispatch_lock( $lock_owner );
-                self::record_dispatch_state( 'send_failed', $now, $now + self::SEND_FAILURE_RETRY_TTL, $force, 'send_failed' );
+                $retry = is_array( $response ) && ! empty( $response['retry_after'] )
+                    ? self::resolve_retry_after( $response )
+                    : self::SEND_FAILURE_RETRY_TTL;
+                self::record_dispatch_state( 'send_failed', $now, $now + $retry, $force, 'send_failed' );
                 return 'send_failed';
             }
 
@@ -448,6 +478,7 @@ class IpProbe {
         }
 
         delete_transient( self::CHALLENGE_TRANSIENT );
+        delete_transient( self::CALLBACK_KEY_TRANSIENT );
         self::delete_shared( self::DISPATCH_LOCK_TRANSIENT );
 
         $match           = self::locate_ip( $ie_ip );
@@ -502,11 +533,40 @@ class IpProbe {
         ];
     }
 
-    private static function record_no_credentials( bool $force ): string {
-        $now = time();
-        self::record_dispatch_state( 'no_credentials', $now, $now + self::NO_CREDENTIALS_RETRY_TTL, $force, 'no_credentials' );
+    /**
+     * Ask the public route for a probe. The callback key travels only in this TLS body,
+     * so a leaked probe URL alone cannot forge a callback.
+     *
+     * @return array<string,mixed>|null Decoded response, or null when the call failed.
+     */
+    private static function post_public_init( string $probe_url ): ?array {
+        $key = wp_generate_password( 64, false, false );
+        set_transient( self::CALLBACK_KEY_TRANSIENT, $key, self::TOKEN_TTL );
 
-        return 'no_credentials';
+        $version  = defined( 'SITEFORT_VERSION' ) ? (string) SITEFORT_VERSION : 'dev';
+        // Short: on hosts without fastcgi_finish_request the admin's request waits for this.
+        $response = wp_safe_remote_post( SecureApi::public_cloud_url( self::PUBLIC_INIT_PATH ), [
+            'timeout'     => 5,
+            'redirection' => 0,
+            'sslverify'   => true,
+            'headers'     => [
+                'Content-Type' => 'application/json',
+                'Accept'       => 'application/json',
+                'User-Agent'   => 'SiteFort/' . preg_replace( '/[^A-Za-z0-9._+-]/', '', $version ),
+            ],
+            'body'        => (string) wp_json_encode( [
+                'probe_url'    => $probe_url,
+                'callback_key' => $key,
+            ] ),
+        ] );
+
+        if ( is_wp_error( $response ) ) {
+            return null;
+        }
+
+        $body = json_decode( (string) wp_remote_retrieve_body( $response ), true );
+
+        return is_array( $body ) ? $body : null;
     }
 
     private static function signature_valid( string $token, string $ie_ip, int $timestamp, string $signature ): bool {
@@ -514,7 +574,10 @@ class IpProbe {
             return false;
         }
 
-        $secret = (string) ( CloudSettings::get_all()['site_secret'] ?? '' );
+        $key    = get_transient( self::CALLBACK_KEY_TRANSIENT );
+        $secret = is_string( $key ) && '' !== $key
+            ? $key
+            : (string) ( CloudSettings::get_all()['site_secret'] ?? '' );
         if ( '' === $secret ) {
             return false;
         }

@@ -733,7 +733,7 @@ if ( is_multisite() ) {
 
 global $wpdb;
 
-foreach ( [ 'sitefort_' ] as $sitefort_usermeta_prefix ) {
+foreach ( [ 'sitefort_', '_sitefort_' ] as $sitefort_usermeta_prefix ) {
 	// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Removes this plugin's usermeta rows during uninstall cleanup.
 	$wpdb->query(
 		$wpdb->prepare(

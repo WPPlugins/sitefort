@@ -31,6 +31,11 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 
 class FirewallApi {
     private const USER_INI_ADVISORY_ACK_KEY = 'waf_user_ini_advisory_ack';
+    private const HISTOGRAM_MAX_BUCKETS = 96;
+    // Country codes are cosmetic; cap lookups so a slow disk can't slow the log.
+    private const GEOIP_MAX_LOOKUPS = 100;
+    private const GEOIP_TIME_BUDGET = 0.05;
+    private const EVENT_COLUMNS = 'id, event_time, ip_address, request_uri, http_method, http_status, attack_type, user_agent';
 
     public function register_routes() {
         // --- Existing routes ---
@@ -263,15 +268,22 @@ class FirewallApi {
                 'methods'             => WP_REST_Server::READABLE,
                 'callback'            => [ $this, 'get_events' ],
                 'permission_callback' => [ $this, 'check_permission' ],
-                'args'                => [
-                    'per_page'    => [ 'type' => 'integer', 'default' => 50, 'minimum' => 1, 'maximum' => 200 ],
-                    'page'        => [ 'type' => 'integer', 'default' => 1,  'minimum' => 1 ],
-                    'attack_type' => [ 'type' => 'string',  'default' => '' ],
-                    'ip'          => [ 'type' => 'string',  'default' => '' ],
-                    'uri'         => [ 'type' => 'string',  'default' => '' ],
-                    'since'       => [ 'type' => 'integer', 'default' => 0 ],
-                    'until'       => [ 'type' => 'integer', 'default' => 0 ],
-                ],
+                'args'                => array_merge( self::event_filter_args(), [
+                    'per_page' => [ 'type' => 'integer', 'default' => 50, 'minimum' => 1, 'maximum' => 200 ],
+                    'page'     => [ 'type' => 'integer', 'default' => 1,  'minimum' => 1 ],
+                    'group'    => [ 'type' => 'boolean', 'default' => false ],
+                    // Exports page through every row and need none of the per-page extras.
+                    'rows_only' => [ 'type' => 'boolean', 'default' => false ],
+                ] ),
+            ],
+        ] );
+
+        register_rest_route( 'sitefort/v1', '/firewall/events/summary', [
+            [
+                'methods'             => WP_REST_Server::READABLE,
+                'callback'            => [ $this, 'get_event_summary' ],
+                'permission_callback' => [ $this, 'check_permission' ],
+                'args'                => self::event_filter_args(),
             ],
         ] );
 
@@ -288,33 +300,36 @@ class FirewallApi {
         return \SiteFort\Includes\Capabilities::can_manage_plugin();
     }
 
+    /** Filters shared by the event list and its summary. */
+    private static function event_filter_args(): array {
+        return [
+            'attack_type' => [ 'type' => 'string',  'default' => '' ],
+            'ip'          => [ 'type' => 'string',  'default' => '' ],
+            'uri'         => [ 'type' => 'string',  'default' => '' ],
+            'method'      => [ 'type' => 'string',  'default' => '' ],
+            'status'      => [ 'type' => 'integer', 'default' => 0, 'minimum' => 0, 'maximum' => 599 ],
+            'user_agent'  => [ 'type' => 'string',  'default' => '' ],
+            'since'       => [ 'type' => 'integer', 'default' => 0 ],
+            'until'       => [ 'type' => 'integer', 'default' => 0 ],
+        ];
+    }
+
     /**
-     * GET /sitefort/v1/firewall/events
+     * WHERE clause for the log filters. Path filters also match their
+     * query-string variants, like the dashboard's Paths breakdown.
      *
-     * Returns paginated firewall block events with optional filters.
-     * Response shape mirrors DashboardLogEntry so the feed can reuse types.
-     *
-     * @param WP_REST_Request $request
-     * @return WP_REST_Response
+     * @return array{0:string,1:array<int,int|string>}
      */
-    public function get_events( WP_REST_Request $request ): WP_REST_Response {
-        if ( ! FirewallLogger::is_table_ready() ) {
-            return new WP_REST_Response( [
-                'items' => [],
-                'total' => 0,
-                'pages' => 1,
-            ] );
-        }
-
+    private static function event_filter_where( WP_REST_Request $request, bool $ignore_type = false ): array {
         global $wpdb;
-        $table = self::table_identifier( $wpdb->prefix . 'sitefort_firewall_events' );
 
-        $per_page    = (int) $request->get_param( 'per_page' );
-        $page        = (int) $request->get_param( 'page' );
-        $attack_type = sanitize_text_field( $request->get_param( 'attack_type' ) );
-        $ip          = sanitize_text_field( $request->get_param( 'ip' ) );
-        // Dashboard paths also match their query-string variants.
+        $attack_type = $ignore_type ? '' : sanitize_text_field( (string) $request->get_param( 'attack_type' ) );
+        $ip          = sanitize_text_field( (string) $request->get_param( 'ip' ) );
         $uri         = sanitize_text_field( (string) $request->get_param( 'uri' ) );
+        $method      = strtoupper( sanitize_text_field( (string) $request->get_param( 'method' ) ) );
+        $status      = (int) $request->get_param( 'status' );
+        // Exact match, so the full stored string must survive sanitizing.
+        $user_agent  = wp_check_invalid_utf8( (string) $request->get_param( 'user_agent' ) );
         $since       = (int) $request->get_param( 'since' );
         $until       = (int) $request->get_param( 'until' );
 
@@ -347,60 +362,345 @@ class FirewallApi {
             $params[] = $uri;
             $params[] = $wpdb->esc_like( $uri ) . '?%';
         }
+        if ( $method !== '' ) {
+            $where[]  = 'http_method = %s';
+            $params[] = $method;
+        }
+        if ( $status > 0 ) {
+            $where[]  = 'http_status = %d';
+            $params[] = $status;
+        }
+        if ( $user_agent !== '' ) {
+            $where[]  = 'user_agent = %s';
+            $params[] = $user_agent;
+        }
 
-        $where_sql = 'WHERE ' . implode( ' AND ', $where );
-        $offset    = ( $page - 1 ) * $per_page;
+        return [ 'WHERE ' . implode( ' AND ', $where ), $params ];
+    }
 
-        // Total count for pagination headers.
-        // phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.PreparedSQL.InterpolatedNotPrepared,WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare,PluginCheck.Security.DirectDB.UnescapedDBParameter
-        $total = (int) $wpdb->get_var(
+    /** Thresholds the log quotes when it explains a block. */
+    private static function event_limits(): array {
+        $settings = FirewallConfigService::load_effective_settings();
+
+        return [
+            'rate_limit_requests'      => (int) ( $settings['rate_limit_requests'] ?? 60 ),
+            'rate_limit_404'           => (int) ( $settings['rate_limit_404'] ?? 10 ),
+            'sensitive_path_threshold' => (int) ( $settings['sensitive_path_threshold'] ?? 3 ),
+            'sensitive_path_window'    => (int) ( $settings['sensitive_path_window'] ?? 600 ),
+        ];
+    }
+
+    /** @param array<string,mixed> $row */
+    private static function event_item( array $row ): array {
+        return [
+            'id'          => (int) $row['id'],
+            'timestamp'   => gmdate( 'Y-m-d\TH:i:s\Z', (int) $row['event_time'] ),
+            'event_time'  => (int) $row['event_time'],
+            'ip_address'  => (string) $row['ip_address'],
+            'request_uri' => (string) $row['request_uri'],
+            'http_method' => (string) $row['http_method'],
+            'http_status' => (int) $row['http_status'],
+            'attack_type' => (string) $row['attack_type'],
+            'user_agent'  => (string) $row['user_agent'],
+        ];
+    }
+
+    /**
+     * GET /sitefort/v1/firewall/events
+     *
+     * Returns paginated firewall events with optional filters. With
+     * `group`, identical requests (IP, path, type, status, method) collapse
+     * into one item carrying a count and first/last seen times. Grouped pages
+     * report `has_more` instead of totals: counting every group costs as much
+     * as building the page.
+     *
+     * @param WP_REST_Request $request
+     * @return WP_REST_Response
+     */
+    public function get_events( WP_REST_Request $request ): WP_REST_Response {
+        $grouped = (bool) $request->get_param( 'group' );
+
+        if ( ! FirewallLogger::is_table_ready() ) {
+            return new WP_REST_Response( [
+                'items'       => [],
+                'total'       => 0,
+                'event_total' => 0,
+                'pages'       => 1,
+                'has_more'    => false,
+                'type_counts' => [],
+                'ip_states'   => new \stdClass(),
+                'viewer_ip'   => IpDetector::get_ip(),
+                'limits'      => self::event_limits(),
+            ] );
+        }
+
+        global $wpdb;
+        $table = self::table_identifier( $wpdb->prefix . 'sitefort_firewall_events' );
+
+        $per_page = (int) $request->get_param( 'per_page' );
+        $page     = (int) $request->get_param( 'page' );
+        $offset   = ( $page - 1 ) * $per_page;
+
+        [ $where_sql, $params ] = self::event_filter_where( $request );
+        $columns = self::EVENT_COLUMNS;
+
+        // phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.PreparedSQL.InterpolatedNotPrepared,WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare,WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber,PluginCheck.Security.DirectDB.UnescapedDBParameter
+        $event_total = (int) $wpdb->get_var(
             $wpdb->prepare( "SELECT COUNT(*) FROM {$table} {$where_sql}", ...$params )
         );
-        // phpcs:enable WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.PreparedSQL.InterpolatedNotPrepared,WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare,PluginCheck.Security.DirectDB.UnescapedDBParameter
-
-        // Fetch page.
-        $limit_params = array_merge( $params, [ $per_page, $offset ] );
-        // phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.PreparedSQL.InterpolatedNotPrepared,WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber,PluginCheck.Security.DirectDB.UnescapedDBParameter
-        $rows = $wpdb->get_results(
-            $wpdb->prepare(
-                "SELECT id, event_time, ip_address, request_uri, http_method, http_status, attack_type, user_agent
-                 FROM {$table} {$where_sql} ORDER BY event_time DESC LIMIT %d OFFSET %d",
-                ...$limit_params
-            ),
-            ARRAY_A
-        );
-        // phpcs:enable WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.PreparedSQL.InterpolatedNotPrepared,WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber,PluginCheck.Security.DirectDB.UnescapedDBParameter
 
         $items = [];
-        if ( is_array( $rows ) ) {
-            foreach ( $rows as $row ) {
-                $attack = (string) $row['attack_type'];
-                $items[] = [
-                    'id'          => (int) $row['id'],
-                    'timestamp'   => gmdate( 'Y-m-d\TH:i:s\Z', (int) $row['event_time'] ),
-                    'event_time'  => (int) $row['event_time'],
-                    'ip_address'  => (string) $row['ip_address'],
-                    'request_uri' => (string) $row['request_uri'],
-                    'http_method' => (string) $row['http_method'],
-                    'http_status' => (int) $row['http_status'],
-                    'attack_type' => $attack,
-                    'severity'    => \SiteFort\Modules\Firewall\FirewallLogger::get_severity( $attack ),
-                    'user_agent'  => (string) $row['user_agent'],
-                ];
+        if ( $grouped ) {
+            $total  = null;
+            // One extra group tells whether a next page exists.
+            $groups = $wpdb->get_results( $wpdb->prepare(
+                "SELECT ip_address, SUBSTRING_INDEX(request_uri, '?', 1) AS path, attack_type, http_status, http_method,
+                        COUNT(*) AS cnt, MIN(event_time) AS first_seen, MAX(event_time) AS last_seen, MAX(id) AS sample_id,
+                        COUNT(DISTINCT user_agent) AS ua_count, COUNT(DISTINCT request_uri) AS uri_count
+                 FROM {$table} {$where_sql}
+                 GROUP BY ip_address, path, attack_type, http_status, http_method
+                 ORDER BY last_seen DESC, sample_id DESC
+                 LIMIT %d OFFSET %d",
+                ...array_merge( $params, [ $per_page + 1, $offset ] )
+            ), ARRAY_A );
+            $has_more = count( (array) $groups ) > $per_page;
+            $groups   = array_slice( (array) $groups, 0, $per_page );
+
+            $sample_ids = array_map( 'intval', array_column( $groups, 'sample_id' ) );
+            $samples    = [];
+            if ( ! empty( $sample_ids ) ) {
+                $placeholders = implode( ', ', array_fill( 0, count( $sample_ids ), '%d' ) );
+                $sample_rows  = $wpdb->get_results( $wpdb->prepare(
+                    "SELECT {$columns} FROM {$table} WHERE id IN ($placeholders)",
+                    ...$sample_ids
+                ), ARRAY_A );
+                foreach ( (array) $sample_rows as $row ) {
+                    $samples[ (int) $row['id'] ] = $row;
+                }
+            }
+
+            foreach ( $groups as $group ) {
+                $sample = $samples[ (int) $group['sample_id'] ] ?? null;
+                if ( null === $sample ) {
+                    continue;
+                }
+                $items[] = array_merge( self::event_item( $sample ), [
+                    'count'      => (int) $group['cnt'],
+                    'first_seen' => (int) $group['first_seen'],
+                    'last_seen'  => (int) $group['last_seen'],
+                    'ua_count'   => (int) $group['ua_count'],
+                    'uri_count'  => (int) $group['uri_count'],
+                ] );
+            }
+        } else {
+            $total    = $event_total;
+            $has_more = $page * $per_page < $total;
+            $rows     = $wpdb->get_results( $wpdb->prepare(
+                "SELECT {$columns} FROM {$table} {$where_sql} ORDER BY event_time DESC, id DESC LIMIT %d OFFSET %d",
+                ...array_merge( $params, [ $per_page, $offset ] )
+            ), ARRAY_A );
+            foreach ( (array) $rows as $row ) {
+                $items[] = self::event_item( $row );
             }
         }
 
-        $pages    = max( 1, (int) ceil( $total / $per_page ) );
+        // The type dropdown lists alternatives, so its counts ignore the type filter.
+        // Paging never changes them; the app keeps the page-1 counts.
+        $rows_only   = (bool) $request->get_param( 'rows_only' );
+        $type_counts = null;
+        if ( $page === 1 && ! $rows_only ) {
+            [ $type_where, $type_params ] = self::event_filter_where( $request, true );
+            $type_rows   = $wpdb->get_results( $wpdb->prepare(
+                "SELECT attack_type, COUNT(*) AS cnt FROM {$table} {$type_where} GROUP BY attack_type ORDER BY cnt DESC LIMIT 50",
+                ...$type_params
+            ), ARRAY_A );
+            $type_counts = [];
+            foreach ( (array) $type_rows as $row ) {
+                $type_counts[] = [ 'type' => (string) $row['attack_type'], 'count' => (int) $row['cnt'] ];
+            }
+        }
+        // phpcs:enable WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.PreparedSQL.InterpolatedNotPrepared,WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare,WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber,PluginCheck.Security.DirectDB.UnescapedDBParameter
+
+        $pages    = null === $total ? null : max( 1, (int) ceil( $total / $per_page ) );
         $response = new WP_REST_Response( [
-            'items' => $items,
-            'total' => $total,
-            'pages' => $pages,
+            'items'       => $items,
+            'total'       => $total,
+            'event_total' => $event_total,
+            'pages'       => $pages,
+            'has_more'    => $has_more,
+            'type_counts' => $type_counts,
+            'ip_states'   => $rows_only ? new \stdClass() : self::event_ip_states( array_column( $items, 'ip_address' ) ),
+            'viewer_ip'   => IpDetector::get_ip(),
+            'limits'      => $rows_only ? null : self::event_limits(),
         ], 200 );
 
-        $response->header( 'X-WP-Total',      (string) $total );
-        $response->header( 'X-WP-TotalPages', (string) $pages );
+        if ( null !== $total ) {
+            $response->header( 'X-WP-Total',      (string) $total );
+            $response->header( 'X-WP-TotalPages', (string) $pages );
+        }
 
         return $response;
+    }
+
+    /**
+     * GET /sitefort/v1/firewall/events/summary
+     *
+     * Activity histogram and top values for the current log filters.
+     */
+    public function get_event_summary( WP_REST_Request $request ): WP_REST_Response {
+        $summary = [
+            'total'      => 0,
+            'first_seen' => 0,
+            'last_seen'  => 0,
+            'histogram'  => null,
+            'top'        => [ 'ips' => [], 'paths' => [], 'types' => [] ],
+        ];
+
+        if ( ! FirewallLogger::is_table_ready() ) {
+            return new WP_REST_Response( $summary );
+        }
+
+        global $wpdb;
+        $table = self::table_identifier( $wpdb->prefix . 'sitefort_firewall_events' );
+        [ $where_sql, $params ] = self::event_filter_where( $request );
+
+        // phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.PreparedSQL.InterpolatedNotPrepared,WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare,WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber,PluginCheck.Security.DirectDB.UnescapedDBParameter
+        $stats = $wpdb->get_row( $wpdb->prepare(
+            "SELECT COUNT(*) AS total, MIN(event_time) AS first_seen, MAX(event_time) AS last_seen FROM {$table} {$where_sql}",
+            ...$params
+        ), ARRAY_A );
+
+        $summary['total'] = (int) ( $stats['total'] ?? 0 );
+        if ( $summary['total'] === 0 ) {
+            return new WP_REST_Response( $summary );
+        }
+        $summary['first_seen'] = (int) $stats['first_seen'];
+        $summary['last_seen']  = (int) $stats['last_seen'];
+
+        $since = (int) $request->get_param( 'since' );
+        $until = (int) $request->get_param( 'until' );
+        $start = $since > 0 ? $since : $summary['first_seen'];
+        // Exclusive end.
+        $end   = ( $until > 0 ? $until : max( time(), $summary['last_seen'] ) ) + 1;
+        $size  = self::histogram_bucket_size( max( 1, $end - $start ) );
+        // Whole days start at site-local midnight; shorter bars on their own boundary.
+        if ( $size >= DAY_IN_SECONDS ) {
+            $start = ( new \DateTimeImmutable( '@' . $start ) )->setTimezone( wp_timezone() )->setTime( 0, 0 )->getTimestamp();
+        } else {
+            $start -= $start % $size;
+        }
+        $count = (int) ceil( ( $end - $start ) / $size );
+
+        $bucket_rows = $wpdb->get_results( $wpdb->prepare(
+            "SELECT FLOOR((event_time - %d) / %d) AS bucket, COUNT(*) AS cnt FROM {$table} {$where_sql} GROUP BY bucket",
+            ...array_merge( [ $start, $size ], $params )
+        ), ARRAY_A );
+        $counts = array_fill( 0, $count, 0 );
+        foreach ( (array) $bucket_rows as $row ) {
+            $bucket = (int) $row['bucket'];
+            if ( $bucket >= 0 && $bucket < $count ) {
+                $counts[ $bucket ] = (int) $row['cnt'];
+            }
+        }
+        $summary['histogram'] = [ 'start' => $start, 'end' => $end, 'size' => $size, 'counts' => $counts ];
+
+        $top_columns = [
+            'ips'   => [ 'ip_address', "ip_address <> ''" ],
+            'paths' => [ "SUBSTRING_INDEX(request_uri, '?', 1)", "request_uri <> ''" ],
+            'types' => [ 'attack_type', "attack_type <> ''" ],
+        ];
+        foreach ( $top_columns as $key => [ $column, $not_empty ] ) {
+            $rows = $wpdb->get_results( $wpdb->prepare(
+                "SELECT {$column} AS value, COUNT(*) AS cnt FROM {$table} {$where_sql} AND {$not_empty}
+                 GROUP BY value ORDER BY cnt DESC LIMIT 5",
+                ...$params
+            ), ARRAY_A );
+            foreach ( (array) $rows as $row ) {
+                $summary['top'][ $key ][] = [ 'value' => (string) $row['value'], 'count' => (int) $row['cnt'] ];
+            }
+        }
+        // phpcs:enable WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.PreparedSQL.InterpolatedNotPrepared,WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare,WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber,PluginCheck.Security.DirectDB.UnescapedDBParameter
+
+        return new WP_REST_Response( $summary );
+    }
+
+    /**
+     * Smallest bucket that keeps the histogram within its bar budget, in
+     * natural units only (minute, 5/15 minutes, hour, day, week).
+     */
+    private static function histogram_bucket_size( int $span ): int {
+        $sizes = [
+            MINUTE_IN_SECONDS,
+            5 * MINUTE_IN_SECONDS,
+            15 * MINUTE_IN_SECONDS,
+            HOUR_IN_SECONDS,
+            DAY_IN_SECONDS,
+            WEEK_IN_SECONDS,
+        ];
+        foreach ( $sizes as $size ) {
+            if ( (int) ceil( $span / $size ) <= self::HISTOGRAM_MAX_BUCKETS ) {
+                return $size;
+            }
+        }
+
+        return (int) ceil( $span / self::HISTOGRAM_MAX_BUCKETS );
+    }
+
+    /**
+     * Rule and location state for the IPs on one log page. The block flags
+     * match the dashboard's Top Threats so both surfaces offer the same actions.
+     *
+     * @param string[] $ips
+     * @return array<string,array<string,mixed>>|\stdClass
+     */
+    private static function event_ip_states( array $ips ) {
+        $ips = array_unique( array_filter( $ips, 'strlen' ) );
+        if ( empty( $ips ) ) {
+            return new \stdClass();
+        }
+
+        $settings = FirewallConfigService::load_effective_settings();
+        $banned   = array_flip( RuleEngine::normalize_ip_entries( (string) ( $settings['banned_ips'] ?? '' ), true ) );
+        $allowed  = array_flip( RuleEngine::normalize_ip_entries( (string) ( $settings['allowlist'] ?? '' ), true ) );
+        $geo      = self::log_geoip();
+        $started  = microtime( true );
+        $lookups  = 0;
+
+        $states = [];
+        foreach ( $ips as $ip ) {
+            $normalized = RuleEngine::normalize_ip( $ip );
+            $country    = null;
+            if ( null !== $geo && $lookups < self::GEOIP_MAX_LOOKUPS && microtime( true ) - $started < self::GEOIP_TIME_BUDGET ) {
+                ++$lookups;
+                try {
+                    $country = $geo->lookup_exact_ip( $ip );
+                } catch ( \Throwable $e ) {
+                    // A damaged database must not break the log; skip the remaining lookups.
+                    $geo = null;
+                }
+            }
+            $states[ $ip ] = [
+                'blocked'   => isset( $banned[ $normalized ] ),
+                'allowed'   => isset( $allowed[ $normalized ] ),
+                'server'    => FirewallBypass::is_server_ip( $ip ),
+                'protected' => null !== \SiteFort\Modules\Firewall\ProtectedNetworkGuard::describe_block_rejection( $ip ),
+                'country'   => $country,
+            ];
+        }
+        return $states;
+    }
+
+    /**
+     * The local GeoIP database, or null when it is missing, unreadable, or
+     * damaged. Sites without a MaxMind key simply show no country codes.
+     */
+    private static function log_geoip(): ?GeoIPService {
+        try {
+            $geo = new GeoIPService();
+            return $geo->has_usable_mmdb() ? $geo : null;
+        } catch ( \Throwable $e ) {
+            return null;
+        }
     }
 
     /**
@@ -465,6 +765,14 @@ class FirewallApi {
     // =========================================================================
 
     public function get_settings() {
+        // Opening a firewall screen (page or setup wizard) is the admin's go-ahead for an
+        // IP check on sites without an account.
+        if ( ! class_exists( 'SiteFort\\Includes\\IpProbe' ) ) {
+            require_once dirname( __DIR__, 3 ) . '/includes/IpProbe.php';
+        }
+        IpProbe::allow_public_probe();
+        IpProbe::maybe_schedule();
+
         $redacted = FirewallSettings::redact_sensitive_keys( $this->get_effective_firewall_settings() );
 
         return new WP_REST_Response( $this->with_computed_settings_flags( $redacted ) );
@@ -1876,7 +2184,7 @@ class FirewallApi {
     }
 
     /**
-     * Ensure the WAF advisory always carries stable backend-driven actions.
+     * Action identifiers and labels for the WAF advisory.
      *
      * @return array{action:string,action_label:string,secondary_action:string,secondary_action_label:string,tertiary_action:string,tertiary_action_label:string}
      */

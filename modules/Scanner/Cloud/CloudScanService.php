@@ -1343,7 +1343,7 @@ class CloudScanService {
 		}
 
 		if ( ( $file_info['type'] ?? '' ) === 'plugin' ) {
-			$this->create_unknown_plugin_file_finding( $file, $result, $file_info );
+			$this->create_unknown_plugin_file_finding( $file, $file_info );
 		}
 	}
 
@@ -1602,10 +1602,9 @@ class CloudScanService {
 	 * Create an orphaned-file finding for a plugin (PHP or JS file not in the indexed manifest).
 	 *
 	 * @param array $file      File record.
-	 * @param array $result    Hash check result.
 	 * @param array $file_info File info from collector.
 	 */
-	private function create_unknown_plugin_file_finding( array $file, array $result, array $file_info ): void {
+	private function create_unknown_plugin_file_finding( array $file, array $file_info ): void {
 		$file_path = (string) ( $file['file_path'] ?? '' );
 		if ( $file_path === '' ) {
 			return;

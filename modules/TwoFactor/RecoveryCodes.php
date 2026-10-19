@@ -10,12 +10,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-/**
- * Recovery code manager for Two-Factor Authentication.
- *
- * Recovery codes are stored as one-way hashes in a plugin-owned table so they
- * remain usable even when the master encryption key is unavailable.
- */
+/** Stored as one-way hashes so codes keep working when the master encryption key is unavailable. */
 final class RecoveryCodes {
 
 	public const TABLE_NAME = 'sitefort_two_factor_recovery_codes';
@@ -33,32 +28,24 @@ final class RecoveryCodes {
 		return $codes;
 	}
 
-	public static function verify_and_consume( int $user_id, string $input_code ): bool {
-		global $wpdb;
-		$lock_name = 'sitefort_recovery_' . $user_id;
-
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching
-		$lock = $wpdb->get_var( $wpdb->prepare( 'SELECT GET_LOCK(%s, 2)', $lock_name ) );
-		if ( '1' !== (string) $lock ) {
-			return false;
-		}
-
-		try {
+	/** @return bool|\WP_Error */
+	public static function verify_and_consume( int $user_id, string $input_code ) {
+		return EnrollmentStore::with_lock( $user_id, static function () use ( $user_id, $input_code ) {
 			$normalized_input = self::normalize_code( $input_code );
 			if ( $normalized_input === '' ) {
 				return false;
 			}
 
 			$hashed_codes = self::load_hashed_codes( $user_id );
+			if ( is_wp_error( $hashed_codes ) ) {
+				return $hashed_codes;
+			}
 			if ( empty( $hashed_codes ) ) {
 				return false;
 			}
 
 			return self::consume_hashed_code( $user_id, $normalized_input, $hashed_codes );
-		} finally {
-			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching
-			$wpdb->get_var( $wpdb->prepare( 'SELECT RELEASE_LOCK(%s)', $lock_name ) );
-		}
+		} );
 	}
 
 	public static function get_remaining_count( int $user_id ): int {
@@ -69,8 +56,12 @@ final class RecoveryCodes {
 		return self::persist_hashed_codes( $user_id, $codes );
 	}
 
-	public static function clear_codes( int $user_id ): bool {
-		return self::persist_hashed_codes( $user_id, [] );
+	/**
+	 * @param array<string,mixed> $row
+	 * @param array<int,string|null> $row_format
+	 */
+	public static function clear_codes( int $user_id, array $row = [], array $row_format = [] ): bool {
+		return self::persist_hashed_codes( $user_id, [], $row, $row_format );
 	}
 
 	public static function delete_all(): void {
@@ -149,15 +140,13 @@ final class RecoveryCodes {
 		return false;
 	}
 
-	/**
-	 * @return array<int,array{id:int,code_hash:string}>
-	 */
-	private static function load_hashed_codes( int $user_id ): array {
+	/** @return array<int,array{id:int,code_hash:string}>|\WP_Error */
+	private static function load_hashed_codes( int $user_id ) {
 		global $wpdb;
 
 		$table_name = $wpdb->prefix . self::TABLE_NAME;
 		if ( ! SchemaInspector::table_exists( $table_name ) ) {
-			return [];
+			return new \WP_Error( 'sitefort_2fa_storage_unavailable', __( 'Verification is temporarily unavailable. Try again shortly.', 'sitefort' ), [ 'status' => 503 ] );
 		}
 
 		$table = SchemaInspector::table_identifier( $table_name );
@@ -176,7 +165,7 @@ final class RecoveryCodes {
 		);
 		// phpcs:enable WordPress.DB.PreparedSQL.InterpolatedNotPrepared,PluginCheck.Security.DirectDB.UnescapedDBParameter
 
-		return is_array( $rows ) ? $rows : [];
+		return is_array( $rows ) ? $rows : new \WP_Error( 'sitefort_2fa_storage_unavailable', __( 'Verification is temporarily unavailable. Try again shortly.', 'sitefort' ), [ 'status' => 503 ] );
 	}
 
 	private static function count_hashed_codes( int $user_id ): int {
@@ -202,7 +191,7 @@ final class RecoveryCodes {
 		return max( 0, (int) $count );
 	}
 
-	private static function consume_hashed_code( int $user_id, string $normalized_input, array $hashed_codes ): bool {
+	private static function consume_hashed_code( int $user_id, string $normalized_input, array $hashed_codes ) {
 		global $wpdb;
 
 		$table = SchemaInspector::table_identifier( $wpdb->prefix . self::TABLE_NAME );
@@ -230,14 +219,14 @@ final class RecoveryCodes {
 				);
 				// phpcs:enable WordPress.DB.PreparedSQL.InterpolatedNotPrepared,PluginCheck.Security.DirectDB.UnescapedDBParameter
 
-				return (int) $result > 0;
+				return 1 === (int) $result ? true : new \WP_Error( 'sitefort_2fa_storage_unavailable', __( 'Verification is temporarily unavailable. Try again shortly.', 'sitefort' ), [ 'status' => 503 ] );
 			}
 		}
 
 		return false;
 	}
 
-	private static function persist_hashed_codes( int $user_id, array $codes, bool $lock_held = false ): bool {
+	private static function persist_hashed_codes( int $user_id, array $codes, array $row = [], array $row_format = [] ): bool {
 		global $wpdb;
 
 		$two_factor_table_name = $wpdb->prefix . 'sitefort_two_factor';
@@ -260,31 +249,25 @@ final class RecoveryCodes {
 		$normalized_codes = array_values( array_unique( $normalized_codes ) );
 		$now              = time();
 		$batch_id         = function_exists( 'wp_generate_uuid4' ) ? wp_generate_uuid4() : bin2hex( random_bytes( 16 ) );
-		$lock_name        = 'sitefort_recovery_' . $user_id;
-		$acquired_lock    = false;
 		$max_attempts     = 3;
 
-		try {
-			if ( ! $lock_held ) {
-				// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching
-				$lock = $wpdb->get_var( $wpdb->prepare( 'SELECT GET_LOCK(%s, 2)', $lock_name ) );
-				if ( '1' !== (string) $lock ) {
-					return false;
-				}
-				$acquired_lock = true;
-			}
-
+		return true === EnrollmentStore::with_lock( $user_id, static function () use ( $wpdb, $user_id, $two_factor_table, $codes_table, $normalized_codes, $now, $batch_id, $max_attempts, $row, $row_format ): bool {
 			for ( $attempt = 1; $attempt <= $max_attempts; $attempt++ ) {
 				try {
 					// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching
-					$wpdb->query( 'START TRANSACTION' );
+					if ( false === $wpdb->query( 'START TRANSACTION' ) ) {
+						throw new \RuntimeException( 'Failed to start recovery code transaction.' );
+					}
 
 					// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Deletes prior recovery codes for this user through wpdb's structured delete helper.
-					$wpdb->delete(
+					$deleted = $wpdb->delete(
 						trim( $codes_table, '`' ),
 						[ 'user_id' => $user_id ],
 						[ '%d' ]
 					);
+					if ( false === $deleted ) {
+						throw new \RuntimeException( 'Failed to remove previous recovery codes.' );
+					}
 
 					foreach ( $normalized_codes as $normalized ) {
 						$hash = password_hash( $normalized, PASSWORD_DEFAULT );
@@ -314,11 +297,9 @@ final class RecoveryCodes {
 					// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching
 					$updated = $wpdb->update(
 						trim( $two_factor_table, '`' ),
-						[
-							'updated_at' => $now,
-						],
+						array_merge( $row, [ 'updated_at' => $now ] ),
 						[ 'user_id' => $user_id ],
-						[ '%d' ],
+						array_merge( $row_format, [ '%d' ] ),
 						[ '%d' ]
 					);
 
@@ -328,7 +309,9 @@ final class RecoveryCodes {
 					}
 
 					// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching
-					$wpdb->query( 'COMMIT' );
+					if ( false === $wpdb->query( 'COMMIT' ) ) {
+						throw new \RuntimeException( 'Failed to commit recovery codes.' );
+					}
 					return true;
 				} catch ( \Throwable $throwable ) {
 					// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching
@@ -344,12 +327,7 @@ final class RecoveryCodes {
 			}
 
 			return false;
-		} finally {
-			if ( $acquired_lock ) {
-				// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching
-				$wpdb->get_var( $wpdb->prepare( 'SELECT RELEASE_LOCK(%s)', $lock_name ) );
-			}
-		}
+		} );
 	}
 
 	private static function normalize_code( string $code ): string {
@@ -361,9 +339,7 @@ final class RecoveryCodes {
 		return implode( '-', str_split( $hex, 4 ) );
 	}
 
-	/**
-	 * @return array<int,int>
-	 */
+	/** @return array<int,int> */
 	private static function list_ids( string $table_name ): array {
 		global $wpdb;
 

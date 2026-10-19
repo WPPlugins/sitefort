@@ -2086,8 +2086,7 @@ class Hardening implements Module {
             return true;
         }
 
-        $config_dir = dirname( $wp_config_path );
-        $backup     = $this->build_wp_config_backup_path( $wp_config_path );
+        $backup = $this->build_wp_config_backup_path( $wp_config_path );
         if ( ! FilesystemMutation::copy_path( $wp_config_path, $backup ) ) {
             return 'backup_failed';
         }
@@ -2463,6 +2462,7 @@ class Hardening implements Module {
 		// Preserve in-flight password-change challenges across policy changes.
 		$interstitial = new PasswordChangeInterstitial( $this->settings, $this->wp_tweaks );
 		$loader->add_filter( 'login_message', $interstitial, 'render_login_notice', 10, 1 );
+		$loader->add_action( 'woocommerce_before_customer_login_form', $interstitial, 'render_woocommerce_login_notice', 10, 0 );
 		$loader->add_action( 'login_form_sitefort_password_change', $interstitial, 'render_form', 10, 0 );
         if ( $needs_interstitial ) {
             $loader->add_filter( 'authenticate', $this, 'enforce_password_change_on_api_authentication', 29, 3 );
@@ -3025,6 +3025,8 @@ class Hardening implements Module {
         $lockout_activated  = false;
         $lockout_context    = [
             'authentication_channel' => self::is_xmlrpc_authentication_request() ? 'xml-rpc' : 'login',
+            // What was typed on the attempt that tripped the lockout; notifications show it.
+            'attempted_username'     => (string) $display_identifier,
         ];
 
         // Auto-ban "admin" username: instantly lock out the IP on the first
@@ -3039,7 +3041,7 @@ class Hardening implements Module {
             $lockout_key = 'sitefort_lockout_' . md5( $ip );
             set_transient( $lockout_key, $locked_at, $lockout_duration );
             LockoutRegistry::add_ip_lockout( $ip, $locked_at );
-            do_action( 'sitefort_lockout_activated', $ip, 'ip', $lockout_context );
+            do_action( 'sitefort_lockout_activated', $ip, 'ip', $lockout_context + [ 'reason' => 'admin_username_attempt' ] );
             AuditLog::add_log(
                 'IP Lockout',
                 [
@@ -3374,11 +3376,9 @@ class Hardening implements Module {
      * Return true when the current request contains credential-submit fields.
      */
     private static function request_contains_login_payload(): bool {
-        // sitefort_2fa_token: the 2FA challenge form (LoginInterstitial) fires
-        // wp_login_failed synthetically on a wrong code so those attempts count
-        // toward the same lockout thresholds as a wrong password, but that POST
-        // never carries the classic username/password field names below.
-        $keys = [ 'log', 'username', 'user_login', 'pwd', 'password', 'sitefort_2fa_token' ];
+        // Factor challenges emit wp_login_failed on a wrong code without posting
+        // the classic username/password fields. Include both challenge forms.
+        $keys = [ 'log', 'username', 'user_login', 'pwd', 'password', 'sitefort_2fa_token', 'sitefort_captcha_email_token' ];
 
         foreach ( $keys as $key ) {
             // phpcs:disable WordPress.Security.NonceVerification.Missing
@@ -3696,7 +3696,7 @@ class Hardening implements Module {
         $time_remaining = max( 1, $time_remaining );
         $message        = sprintf(
             /* translators: %s: human-readable time remaining until login access is restored. */
-            __( 'Authentication access is temporarily restricted after repeated failed sign-in attempts. Please wait %s before trying again.', 'sitefort' ),
+            __( 'Sign-ins are temporarily blocked. Try again in %s.', 'sitefort' ),
             human_time_diff( time(), time() + $time_remaining )
         );
 

@@ -154,7 +154,7 @@ class ContentScanner {
 						'status'   => 'infected',
 						'severity' => $sig['severity'] ?? 'high',
 						'file'     => $label,
-						'message'  => $this->signature_title( $sig, $table_key ),
+						'message'  => $this->signature_title( $sig ),
 						'data'     => $issue_data,
 					];
 				}
@@ -168,10 +168,9 @@ class ContentScanner {
 	 * Resolve the short title shown on a finding card.
 	 *
 	 * @param array  $signature Database pattern from Intel Engine.
-	 * @param string $table_key WordPress table category.
 	 * @return string
 	 */
-	private function signature_title( array $signature, string $table_key ): string {
+	private function signature_title( array $signature ): string {
 		return trim( (string) ( $signature['title'] ?? $signature['name'] ?? $signature['id'] ?? '' ) );
 	}
 

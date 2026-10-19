@@ -183,6 +183,11 @@ class SecureApi {
         return $fallback;
     }
 
+    /** Cloud URL for an unsigned call to a public route, honouring the validated override. */
+    public static function public_cloud_url( string $path ): string {
+        return self::validated_base_url( 'SITEFORT_CLOUD_API_URL', self::CLOUD_API_URL, self::CLOUD_API_ALLOWED_SUFFIXES ) . $path;
+    }
+
     /**
      * Resolve endpoint to full URL based on path.
      * Uses explicit routing maps to avoid implicit endpoint guessing.

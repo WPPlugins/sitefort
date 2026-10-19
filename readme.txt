@@ -4,7 +4,7 @@ Tags: security, malware scanner, firewall, 2fa, vulnerability
 Requires at least: 6.0
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 1.8.7
+Stable tag: 1.8.8
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -237,6 +237,7 @@ Optional integrations are not contacted unless they are enabled or used.
 * **Used for:** License activation, service metadata, cloud malware analysis, vulnerability intelligence, firewall intelligence, reputation checks, community blocklist sync, clean-file repair, and optional Console sync.
 * **Data sent:** Email address, license key or token, site URL, WordPress and plugin versions, installed plugin and theme names and versions, file hashes, scan results, vulnerability findings, reputation status, firewall metadata, blocked IP addresses, and security configuration metadata.
 * **Malware scanning:** File hashes are sent first. Only unknown or suspicious files may be uploaded for deeper analysis and are deleted after processing. Database pattern checks run locally. External-destination reputation checks hash host, URL, and path expressions locally and screen four-byte SHA-256 prefixes. Only the full SHA-256 hashes whose prefix matched are sent for confirmation, under a per-request random identifier. Plaintext destination hostnames and URLs are not sent by this lookup. Its bounded working index stores local hostname context and hashes, and is cleared when the scan finishes. Database values, full URLs, credentials, query strings, and fragments are not uploaded for this check. If `wp-config.php` requires analysis, sensitive configuration values are removed before upload.
+* **Firewall IP verification:** Works without an account. After an administrator opens a firewall screen (or runs a re-check), SiteFort asks intel.securewp.net to send one request back to the site, so it can tell which server header carries the real visitor IP. The request contains the site's probe URL, a one-time token, and a one-time signing key. It repeats about once a day, sooner after a failed attempt or a hosting change.
 * **Temporary storage:** SiteFort Cloud may return temporary `*.amazonaws.com` upload or download URLs for malware analysis or clean-file repair.
 * **Privacy:** https://securewp.net/privacy-policy/
 * **Terms:** https://securewp.net/terms-and-conditions/
@@ -260,6 +261,19 @@ Some SiteFort checks send loopback requests to the protected site's own public U
 
 == Changelog ==
 
+= 1.8.8 - 2026-10-19 =
+* Simplified setup with clearer steps and an easier path to the first scan.
+* Refreshed blocked-access and unlock pages with clearer messages and a simpler layout.
+* Updated email templates with clearer messages and site branding where appropriate.
+* Made the Firewall Traffic Log easier to dig through: click any IP, path, type, or status to filter by it.
+* Repeated requests now group into one row with a count, so attack bursts no longer flood the log.
+* Added an overview of top sources, event types, and paths, with a chart of when blocks happened.
+* Added allow, block, or unblock an IP straight from a log entry.
+* Refreshed the 2FA sign-in screen with clearer instructions and easier code entry.
+* Reworked 2FA settings and user management, with clearer setup status, reminders, and deadlines.
+* Added password and email recovery for users who lose access to their authenticator app.
+* Made it easier to switch verification methods and manage recovery codes.
+
 = 1.8.7 - 2026-10-15 =
 * Made the dashboard's security status and next steps clearer.
 * Added date filters and activity comparisons.
@@ -282,7 +296,7 @@ Some SiteFort checks send loopback requests to the protected site's own public U
 
 = 1.8.4 - 2026-10-04 =
 * Improved file integrity checks for known WordPress core, plugin, and theme files while keeping local hash caching for files without component details.
-* Fixed deep scans flagging valid WordPress images as unknown files, and updated integrity cards to show the affected file path.
+* Fixed high sensitivity scans flagging valid WordPress images as unknown files, and updated integrity cards to show the affected file path.
 * Fixed IP detection sometimes running the same check more than once.
 * Made scheduled scans more reliable when a scan is already running or the service is temporarily busy.
 * Cloudflare Sync now only shows warnings when something needs your attention.
@@ -294,7 +308,7 @@ Some SiteFort checks send loopback requests to the protected site's own public U
 * Made ignore and unignore actions faster and more reliable when updating several findings.
 * Scan status messages now clearly reflect whether a scan completed, stopped, or failed.
 * Improved scan progress messages and moved result preparation out of the malware analysis stage.
-* Deep scans now check the full weak-password list for administrators, editors, and super admins, including accounts with bcrypt passwords.
+* High sensitivity scans now check the full weak-password list for administrators, editors, and super admins, including accounts with bcrypt passwords.
 * Password checks now resume where they left off on slower sites.
 
 = 1.8.2 - 2026-09-25 =
@@ -311,10 +325,10 @@ Some SiteFort checks send loopback requests to the protected site's own public U
 - Improved Console delivery with a durable outbound queue and safe migration of legacy scheduled events.
 - Replaced the permanent scanner watchdog with scan-scoped recovery, scheduler fallback, and bounded maintenance.
 - Improved constrained-hosting recovery, queue safeguards, and firewall response handling.
-- Reduced false alarms when deep scans inspect valid images or harmless placeholder files.
+- Reduced false alarms when high sensitivity scans inspect valid images or harmless placeholder files.
 - Improved large-file scanning with hash analysis up to 20 MB, an 8 MB secure upload limit, and clearer results when either step is skipped.
 
 == Upgrade Notice ==
 
-= 1.8.7 =
-Update for clearer dashboard and scan results, faster Two-Factor settings.
+= 1.8.8 =
+Simpler setup, clearer 2FA controls, improved firewall traffic logs, and refreshed security emails and blocked-access pages.

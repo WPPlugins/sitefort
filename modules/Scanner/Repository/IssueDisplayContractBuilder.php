@@ -66,8 +66,6 @@ class IssueDisplayContractBuilder {
     }
 
 	private static function build_external_domain_subject( array $data ): array {
-		global $wpdb;
-
 		$entity_type = sanitize_key( (string) ( $data['entity_type'] ?? '' ) );
 		if ( $entity_type === 'post' ) {
 			$post_id = max( 0, (int) ( $data['post_id'] ?? 0 ) );
@@ -309,7 +307,7 @@ class IssueDisplayContractBuilder {
             case 'theme':
                 return __('Theme', 'sitefort');
             case 'core':
-                return 'WordPress Core';
+                return __( 'WordPress core', 'sitefort' );
             case 'uploads':
                 return __('Uploads', 'sitefort');
             default:
@@ -858,17 +856,14 @@ class IssueDisplayContractBuilder {
             }
         }
 
-        // Fallback for title if missing
         if ( empty( $row['title'] ) && ! empty( $row['message'] ) ) {
             $row['title'] = $row['message'];
         }
 
-        // Fallback for name (UI often checks name || title)
         if ( empty( $row['name'] ) && ! empty( $row['title'] ) ) {
             $row['name'] = $row['title'];
         }
 
-        // Inject Presentation Metadata
         try {
             $typeEnum = IssueType::tryFrom( $row['type'] ) ?? IssueType::UNKNOWN;
 

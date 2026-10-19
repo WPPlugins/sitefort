@@ -1956,14 +1956,14 @@ class ServerConfigWriter {
         }
 
         if ( ! $write_enabled ) {
-            return $prefix . __(' Automatic file updates are disabled in Advanced settings. Review the generated rules and apply them manually to ', 'sitefort') . $path . '.';
+            return $prefix . sprintf( /* translators: %s: server configuration file path. */ __(' Automatic file updates are disabled in Advanced settings. Review the generated rules and apply them manually to %s.', 'sitefort'), $path );
         }
 
         if ( $server === 'nginx' ) {
-            return $prefix . ' SiteFort does not have write access to ' . $path . '. Add the generated rules to this file or include them in your active Nginx server block, then reload Nginx.';
+            return $prefix . sprintf( /* translators: %s: server configuration file path. */ __(' SiteFort does not have write access to %s. Add the generated rules to this file or include them in your active Nginx server block, then reload Nginx.', 'sitefort'), $path );
         }
 
-        return $prefix . ' SiteFort does not have write access to ' . $path . '. Add the generated rules to this file or include them in your active virtual host configuration.';
+        return $prefix . sprintf( /* translators: %s: server configuration file path. */ __(' SiteFort does not have write access to %s. Add the generated rules to this file or include them in your active virtual host configuration.', 'sitefort'), $path );
     }
 
     /**
@@ -1990,8 +1990,6 @@ class ServerConfigWriter {
      * Describe a recorded sync failure.
      */
     private static function describe_sync_failure( string $operation, string $reason, string $server ): string {
-        $verb = $operation === 'remove' ? 'remove' : 'write';
-
         switch ( $reason ) {
             case 'platform_managed_nginx':
                 return self::build_managed_nginx_platform_message( self::get_managed_nginx_platform() );
@@ -2010,7 +2008,9 @@ class ServerConfigWriter {
             case 'file_not_writable':
                 return __('The server rule file is not writable. Adjust file permissions or apply the generated rules manually.', 'sitefort');
             case 'read_failed':
-                return sprintf( /* translators: %1$s: literal rule operation, apply or remove. */ __('The existing server configuration file could not be read before attempting to %1$s the generated rules. Review file permissions and apply the rules manually if needed.', 'sitefort'), $verb);
+                return $operation === 'remove'
+                    ? __('The existing server configuration file could not be read before removing the generated rules. Review file permissions and remove the rules manually if needed.', 'sitefort')
+                    : __('The existing server configuration file could not be read before writing the generated rules. Review file permissions and apply the rules manually if needed.', 'sitefort');
             case 'temp_file_failed':
                 return __('A temporary file could not be created to safely update the server configuration. Review directory permissions or apply the generated rules manually.', 'sitefort');
             case 'write_failed':
@@ -2023,10 +2023,14 @@ class ServerConfigWriter {
                 return __( 'SiteFort found existing Nginx location rules that already manage paths it needs to protect. Automatic updates were stopped to avoid duplicate or conflicting directives. Review the generated rules and keep one owner for those protections.', 'sitefort' );
             default:
                 if ( $server === 'nginx' ) {
-                    return sprintf( /* translators: %1$s: literal operation result, removed or written. */ __('The server hardening rules could not be %1$s automatically. Review the include path and file permissions, or apply the generated rules manually.', 'sitefort'), $operation === 'remove' ? 'removed' : 'written');
+                    return $operation === 'remove'
+                        ? __('The server hardening rules could not be removed automatically. Review the include path and file permissions, or remove the generated rules manually.', 'sitefort')
+                        : __('The server hardening rules could not be written automatically. Review the include path and file permissions, or apply the generated rules manually.', 'sitefort');
                 }
 
-                return sprintf( /* translators: %1$s: literal operation result, removed or written. */ __('The server hardening rules could not be %1$s automatically. Review file permissions or apply the generated rules manually.', 'sitefort'), $operation === 'remove' ? 'removed' : 'written');
+                return $operation === 'remove'
+                    ? __('The server hardening rules could not be removed automatically. Review file permissions or remove the generated rules manually.', 'sitefort')
+                    : __('The server hardening rules could not be written automatically. Review file permissions or apply the generated rules manually.', 'sitefort');
         }
     }
 
@@ -2047,8 +2051,8 @@ class ServerConfigWriter {
         }
 
         $prefix = $managed_present
-            ? 'SiteFort generated the hardening rules, but they need to be applied manually.'
-            : 'SiteFort cannot apply hardening rules automatically on this host.';
+            ? __( 'SiteFort generated the hardening rules, but they need to be applied manually.', 'sitefort' )
+            : __( 'SiteFort cannot apply hardening rules automatically on this host.', 'sitefort' );
 
         if ( $path !== '' ) {
             return sprintf(

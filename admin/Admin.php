@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace SiteFort\Admin;
 
+use SiteFort\Includes\AdminAppBuild;
 use SiteFort\Includes\Capabilities;
 use SiteFort\Includes\RequestInput;
 use SiteFort\Modules\Firewall\FirewallConfigService;
@@ -29,47 +30,12 @@ class Admin {
 	private string $version;
 
 	/**
-	 * Parsed build metadata for the admin app.
-	 *
-	 * @var array<string, mixed>|null
-	 */
-	private ?array $admin_build_meta = null;
-
-	/**
 	 * @param string $plugin_name Plugin slug.
 	 * @param string $version     Plugin version.
 	 */
 	public function __construct( string $plugin_name, string $version ) {
 		$this->plugin_name = $plugin_name;
 		$this->version     = $version;
-	}
-
-	/**
-	 * Load the admin build metadata when available.
-	 *
-	 * @return array<string, mixed>
-	 */
-	private function get_admin_build_meta(): array {
-		if ( $this->admin_build_meta !== null ) {
-			return $this->admin_build_meta;
-		}
-
-		$build_meta_path = SITEFORT_PLUGIN_DIR . 'assets/admin-app/build-meta.json';
-		if ( ! file_exists( $build_meta_path ) ) {
-			$this->admin_build_meta = [];
-			return $this->admin_build_meta;
-		}
-
-		$build_meta_raw = file_get_contents( $build_meta_path ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- trusted local build artifact
-		if ( ! is_string( $build_meta_raw ) || $build_meta_raw === '' ) {
-			$this->admin_build_meta = [];
-			return $this->admin_build_meta;
-		}
-
-		$decoded = json_decode( $build_meta_raw, true );
-		$this->admin_build_meta = is_array( $decoded ) ? $decoded : [];
-
-		return $this->admin_build_meta;
 	}
 
 	/**
@@ -174,23 +140,17 @@ class Admin {
 	 * @return array{script: string|null, style: string|null, version: string}
 	 */
 	private function get_admin_app_assets(): array {
-		$build_meta   = $this->get_admin_build_meta();
+		$build_meta   = AdminAppBuild::meta();
 		$current_page = $this->get_current_admin_page_slug();
 		$entry_key    = $this->resolve_admin_entry_key( $build_meta, $current_page );
 		$entries      = isset( $build_meta['entries'] ) && is_array( $build_meta['entries'] ) ? $build_meta['entries'] : [];
 		$script_file  = isset( $entries[ $entry_key ] ) && is_string( $entries[ $entry_key ] ) ? $entries[ $entry_key ] : null;
 		$style_file   = isset( $build_meta['style'] ) && is_string( $build_meta['style'] ) ? $build_meta['style'] : null;
-		$build_ver    = isset( $build_meta['buildVersion'] ) && is_scalar( $build_meta['buildVersion'] )
-			? (string) $build_meta['buildVersion']
-			: $this->version;
-		$build_meta_path = SITEFORT_PLUGIN_DIR . 'assets/admin-app/build-meta.json';
-		$build_stamp     = file_exists( $build_meta_path ) ? (int) filemtime( $build_meta_path ) : 0;
-		$asset_version   = $build_stamp > 0 ? $build_ver . '.' . $build_stamp : $build_ver;
 
 		return [
 			'script'  => $script_file,
 			'style'   => $style_file,
-			'version' => $asset_version,
+			'version' => AdminAppBuild::version(),
 		];
 	}
 
@@ -279,27 +239,31 @@ class Admin {
 			true
 		);
 		wp_enqueue_script( $this->plugin_name . '-admin-script' );
+		AdminAppBuild::mark_module( $this->plugin_name . '-admin-script' );
 
 		$current_page  = $this->get_current_admin_page_slug();
 		$localize_data = [
-			'apiUrl'          => rest_url( SITEFORT_REST_NAMESPACE . '/' ),
-			'apiRoot'         => rest_url(),
-			'nonce'           => wp_create_nonce( 'wp_rest' ),
-			'secure_nonce'    => wp_create_nonce( 'sitefort_nonce' ),
-			'pluginName'      => $this->plugin_name,
-			'version'         => $this->version,
-			'assetsUrl'       => SITEFORT_PLUGIN_URL . 'assets/admin-app/',
-			'adminUrl'        => admin_url(),
-			'locale'          => get_user_locale(),
-			'ajaxUrl'         => admin_url( 'admin-ajax.php' ),
+			'apiUrl'           => rest_url( SITEFORT_REST_NAMESPACE . '/' ),
+			'apiRoot'          => rest_url(),
+			'nonce'            => wp_create_nonce( 'wp_rest' ),
+			'secure_nonce'     => wp_create_nonce( 'sitefort_nonce' ),
+			'pluginName'       => $this->plugin_name,
+			'version'          => $this->version,
+			'assetsUrl'        => SITEFORT_PLUGIN_URL . 'assets/admin-app/',
+			'adminUrl'         => admin_url(),
+			'locale'           => get_user_locale(),
+			'timezone'         => wp_timezone_string(),
+			'startOfWeek'      => (int) get_option( 'start_of_week', 0 ),
+			'ajaxUrl'          => admin_url( 'admin-ajax.php' ),
 			// Both bases matter on subdirectory installs: front-end routes (custom login
 			// slug) hang off home_url, core files (wp-signup.php) off site_url.
-			'homeUrl'         => home_url( '/' ),
-			'siteUrl'         => site_url( '/' ),
-			'networkAdminUrl' => is_network_admin() ? network_admin_url() : admin_url(),
-			'isNetworkAdmin'  => is_network_admin(),
-			'currentPage'     => $current_page,
-			'branding'        => $this->get_branding_data(),
+			'homeUrl'          => home_url( '/' ),
+			'siteUrl'          => site_url( '/' ),
+			'networkAdminUrl'  => is_network_admin() ? network_admin_url() : admin_url(),
+			'isNetworkAdmin'   => is_network_admin(),
+			'currentPage'      => $current_page,
+			'currentUserEmail' => (string) wp_get_current_user()->user_email,
+			'branding'         => $this->get_branding_data(),
 		];
 
 		// Call get_all() once; license and key-health checks need the same cloud snapshot.
@@ -397,30 +361,7 @@ class Admin {
 
 		wp_localize_script( $this->plugin_name . '-admin-script', 'sitefortData', $localize_data );
 		wp_set_script_translations( $this->plugin_name . '-admin-script', 'sitefort', SITEFORT_PLUGIN_DIR . 'languages' );
-		$this->add_admin_chunk_translations( $script_file );
-	}
-
-	/** Load imported/lazy module catalogs before any module-level gettext runs. */
-	private function add_admin_chunk_translations( string $entry ): void {
-		$meta = $this->get_admin_build_meta();
-		$chunks = $meta['translationChunks'][ $entry ] ?? [];
-		if ( ! is_array( $chunks ) ) {
-			return;
-		}
-		foreach ( $chunks as $chunk ) {
-			if ( ! is_string( $chunk ) || ! preg_match( '~^(?:chunks|pages)/[A-Za-z0-9_.-]+\.js$~D', $chunk ) ) {
-				continue;
-			}
-			$handle = 'sitefort-i18n-' . md5( $chunk );
-			// Registration is for WP's catalog resolution only. Do not enqueue or
-			// execute the chunk twice; the browser imports it as an ES module.
-			wp_register_script( $handle, SITEFORT_PLUGIN_URL . 'assets/admin-app/' . $chunk, [ 'wp-i18n' ], $this->version, true );
-			wp_set_script_translations( $handle, 'sitefort', SITEFORT_PLUGIN_DIR . 'languages' );
-			$translations = wp_scripts()->print_translations( $handle, false );
-			if ( $translations ) {
-				wp_add_inline_script( $this->plugin_name . '-admin-script', $translations, 'before' );
-			}
-		}
+		AdminAppBuild::add_chunk_translations( $script_file, $this->plugin_name . '-admin-script' );
 	}
 
 	/**
@@ -438,31 +379,6 @@ class Admin {
 	}
 
 	/**
-	 * Replace the enqueued script tag with a module script.
-	 *
-	 * The admin build appends the same build version to internal imports, so
-	 * the entry URL can retain WordPress versioning safely.
-	 *
-	 * @param string $tag    Script tag.
-	 * @param string $handle Script handle.
-	 * @param string $src    Script URL.
-	 * @return string Modified script tag.
-	 */
-	public function add_type_attribute( string $tag, string $handle, string $src ): string {
-		if ( $handle !== $this->plugin_name . '-admin-script' ) {
-			return $tag;
-		}
-
-		unset( $src );
-
-		if ( strpos( $tag, ' type=' ) !== false ) {
-			return $tag;
-		}
-
-		return str_replace( '<' . 'script ', '<' . 'script type="module" ', $tag );
-	}
-
-	/**
 	 * Add the admin menu and submenus.
 	 */
 	public function add_admin_menu(): void {
@@ -473,12 +389,7 @@ class Admin {
 			$license_status = '';
 		}
 
-		$setup_dismissed = \SiteFort\Includes\SettingsStore::get_field(
-			\SiteFort\Includes\SettingsStore::COL_STATE,
-			'setup_dismissed',
-			''
-		) === '1';
-		$wizard_done     = $setup_dismissed || ( $cloud_has_creds && $license_status !== '' );
+		$wizard_done = $this->is_setup_done();
 
 		$icon_path         = SITEFORT_PLUGIN_DIR . 'assets/images/icon-light.svg';
 		$icon_contents     = file_exists( $icon_path ) ? file_get_contents( $icon_path ) : false; // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- local trusted path
@@ -636,6 +547,28 @@ class Admin {
 	}
 
 	/**
+	 * Setup is done once the wizard is finished or closed. Connecting an account no longer
+	 * counts, since the account step is optional and comes last.
+	 */
+	private function is_setup_done(): bool {
+		$state = \SiteFort\Includes\SettingsStore::COL_STATE;
+
+		// Sites connected under the old flow counted as set up. Keep them that way, once.
+		if ( (string) \SiteFort\Includes\SettingsStore::get_field( $state, 'setup_flow', '' ) !== '2' ) {
+			$cloud_all = \SiteFort\Modules\Cloud\Service\CloudSettings::get_all();
+			$connected = ! empty( $cloud_all['site_token'] )
+				&& ! empty( $cloud_all['site_secret'] )
+				&& (string) ( $cloud_all['license_status'] ?? '' ) !== '';
+			if ( $connected ) {
+				\SiteFort\Includes\SettingsStore::set_field( $state, 'setup_dismissed', '1' );
+			}
+			\SiteFort\Includes\SettingsStore::set_field( $state, 'setup_flow', '2' );
+		}
+
+		return \SiteFort\Includes\SettingsStore::get_field( $state, 'setup_dismissed', '' ) === '1';
+	}
+
+	/**
 	 * Resolve setup notice data, or null when the notice should not render.
 	 *
 	 * @return array{plugin_name:string,setup_url:string,nonce:string,ajax_url:string}|null
@@ -649,20 +582,7 @@ class Admin {
 			return null;
 		}
 
-		$cloud_all       = \SiteFort\Modules\Cloud\Service\CloudSettings::get_all();
-		$cloud_has_creds = ! empty( $cloud_all['site_token'] ) && ! empty( $cloud_all['site_secret'] );
-		$license_status  = (string) ( $cloud_all['license_status'] ?? '' );
-		if ( $license_status === 'active' && ! $cloud_has_creds ) {
-			$license_status = '';
-		}
-
-		$setup_dismissed = \SiteFort\Includes\SettingsStore::get_field(
-			\SiteFort\Includes\SettingsStore::COL_STATE,
-			'setup_dismissed',
-			''
-		) === '1';
-		$wizard_done     = $setup_dismissed || ( $cloud_has_creds && $license_status !== '' );
-		if ( $wizard_done ) {
+		if ( $this->is_setup_done() ) {
 			return null;
 		}
 
@@ -711,8 +631,8 @@ class Admin {
 		</svg>
 
 		<div class="sitefort-setup-notice-body">
-			<span class="sitefort-setup-notice-title"><?php echo esc_html( $plugin_name ); ?> <?php esc_html_e( 'is not yet configured', 'sitefort' ); ?></span>
-			<span class="sitefort-setup-notice-copy"><?php esc_html_e( 'Complete the setup to activate firewall protection, security hardening, and malware scanning.', 'sitefort' ); ?></span>
+			<span class="sitefort-setup-notice-title"><?php echo esc_html( $plugin_name ); ?> <?php esc_html_e( 'setup is not finished', 'sitefort' ); ?></span>
+			<span class="sitefort-setup-notice-copy"><?php esc_html_e( 'Finish setup to apply hardening and review firewall protection. No account is needed.', 'sitefort' ); ?></span>
 		</div>
 
 		<a href="<?php echo esc_url( $setup_url ); ?>"

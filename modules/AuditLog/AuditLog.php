@@ -41,6 +41,10 @@ class AuditLog implements Module {
         $loader->add_action( 'sitefort_2fa_fallback_activated', $this, 'log_2fa_fallback_activated', 10, 2 );
         $loader->add_action( 'sitefort_2fa_unavailable', $this, 'log_2fa_unavailable', 10, 2 );
         $loader->add_action( 'sitefort_2fa_remembered_device', $this, 'log_2fa_remembered_device', 10, 2 );
+        $loader->add_action( 'sitefort_2fa_method_changed', $this, 'log_2fa_method_changed', 10, 2 );
+        $loader->add_action( 'sitefort_2fa_reset_by_admin', $this, 'log_2fa_reset_by_admin', 10, 2 );
+        $loader->add_action( 'sitefort_2fa_grace_extended', $this, 'log_2fa_grace_extended', 10, 2 );
+        $loader->add_action( 'sitefort_2fa_reminder_sent', $this, 'log_2fa_reminder_sent', 10, 2 );
 
         // Plugins / Themes / Core
         $loader->add_action( 'activated_plugin', $this, 'log_plugin_activation' );
@@ -653,6 +657,26 @@ class AuditLog implements Module {
             }
             case 'Two-Factor Remembered Device Accepted':
                 return sprintf( /* translators: %s: user label. */ __('%s bypassed the interactive two-factor challenge using a remembered device.', 'sitefort'), $u );
+            case 'Two-Factor Method Changed': {
+                $from_label = self::format_2fa_method_label( (string) ( $details['previous_method'] ?? '' ) );
+                $to_label   = self::format_2fa_method_label( (string) ( $details['method'] ?? '' ) );
+                return '' !== $from_label && '' !== $to_label
+                    ? sprintf( /* translators: 1: user label, 2: previous two-factor method, 3: new two-factor method. */ __('%1$s changed the two-factor method from %2$s to %3$s.', 'sitefort'), $u, $from_label, $to_label )
+                    : sprintf( /* translators: %s: user label. */ __('%s changed the two-factor method.', 'sitefort'), $u );
+            }
+            case 'Two-Factor Reset': {
+                $actor = isset( $details['actor'] ) && is_string( $details['actor'] ) ? $details['actor'] : '';
+                return '' !== $actor
+                    ? sprintf( /* translators: 1: administrator username, 2: user label. */ __('%1$s reset two-factor authentication for %2$s.', 'sitefort'), $actor, $u )
+                    : sprintf( /* translators: %s: user label. */ __('Two-factor authentication was reset for %s.', 'sitefort'), $u );
+            }
+            case 'Two-Factor Grace Extended': {
+                $days  = isset( $details['days'] ) ? (int) $details['days'] : 0;
+                $actor = isset( $details['actor'] ) && is_string( $details['actor'] ) ? $details['actor'] : '';
+                return sprintf( /* translators: 1: administrator username, 2: user label, 3: number of days. */ _n( '%1$s set the two-factor setup deadline for %2$s to %3$d day from now.', '%1$s set the two-factor setup deadline for %2$s to %3$d days from now.', $days, 'sitefort' ), '' !== $actor ? $actor : __( 'An administrator', 'sitefort' ), $u, $days );
+            }
+            case 'Two-Factor Reminder Sent':
+                return sprintf( /* translators: %s: user label. */ __('A two-factor setup reminder was emailed to %s.', 'sitefort'), $u );
 
             // Password
             case 'Password Changed': {
@@ -1151,6 +1175,10 @@ class AuditLog implements Module {
                 'Two-Factor Fallback Activated',
                 'Two-Factor Unavailable',
                 'Two-Factor Remembered Device Accepted',
+                'Two-Factor Method Changed',
+                'Two-Factor Reset',
+                'Two-Factor Grace Extended',
+                'Two-Factor Reminder Sent',
                 'Password Changed',
                 'Password Reset Requested',
                 'Password Reset Completed',
@@ -1497,6 +1525,22 @@ class AuditLog implements Module {
 
     public function log_2fa_remembered_device( $user_id, $details = [] ) {
         $this->add_log( 'Two-Factor Remembered Device Accepted', self::with_subject_details( (int) $user_id, is_array( $details ) ? $details : [] ), 'info', 'authentication' );
+    }
+
+    public function log_2fa_method_changed( $user_id, $details = [] ) {
+        $this->add_log( 'Two-Factor Method Changed', self::with_subject_details( (int) $user_id, is_array( $details ) ? $details : [] ), 'warning', 'authentication' );
+    }
+
+    public function log_2fa_reset_by_admin( $user_id, $details = [] ) {
+        $this->add_log( 'Two-Factor Reset', self::with_subject_details( (int) $user_id, is_array( $details ) ? $details : [] ), 'warning', 'authentication' );
+    }
+
+    public function log_2fa_grace_extended( $user_id, $details = [] ) {
+        $this->add_log( 'Two-Factor Grace Extended', self::with_subject_details( (int) $user_id, is_array( $details ) ? $details : [] ), 'info', 'authentication' );
+    }
+
+    public function log_2fa_reminder_sent( $user_id, $details = [] ) {
+        $this->add_log( 'Two-Factor Reminder Sent', self::with_subject_details( (int) $user_id, is_array( $details ) ? $details : [] ), 'info', 'authentication' );
     }
 
     public function log_user_update( $user_id, $old_user_data ) {
