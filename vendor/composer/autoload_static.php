@@ -4,7 +4,7 @@
 
 namespace Composer\Autoload;
 
-class ComposerStaticInit480884cf203c751c2a79eb8fa4015328
+class ComposerStaticInita12e863be88c35338e94a279ae3cf442
 {
     public static $files = array (
         'a9b68ac4adaabfc1e01397c2509f840d' => __DIR__ . '/../..' . '/includes/compat.php',
@@ -81,6 +81,7 @@ class ComposerStaticInit480884cf203c751c2a79eb8fa4015328
         'SiteFort\\Modules\\Cloud\\Services\\IntegrationSecretApplyService' => __DIR__ . '/../..' . '/modules/Cloud/Services/IntegrationSecretApplyService.php',
         'SiteFort\\Modules\\Cloud\\Services\\IntelFeedStore' => __DIR__ . '/../..' . '/modules/Cloud/Services/IntelFeedStore.php',
         'SiteFort\\Modules\\Cloud\\Services\\OutboundEventDispatcher' => __DIR__ . '/../..' . '/modules/Cloud/Services/OutboundEventDispatcher.php',
+        'SiteFort\\Modules\\Cloud\\Services\\PeriodicSync' => __DIR__ . '/../..' . '/modules/Cloud/Services/PeriodicSync.php',
         'SiteFort\\Modules\\Cloud\\Services\\Repair' => __DIR__ . '/../..' . '/modules/Cloud/Services/Repair.php',
         'SiteFort\\Modules\\Cloud\\Services\\SiteHealthScore' => __DIR__ . '/../..' . '/modules/Cloud/Services/SiteHealthScore.php',
         'SiteFort\\Modules\\Cloud\\Services\\SiteMigrationService' => __DIR__ . '/../..' . '/modules/Cloud/Services/SiteMigrationService.php',
@@ -172,6 +173,7 @@ class ComposerStaticInit480884cf203c751c2a79eb8fa4015328
         'SiteFort\\Modules\\Scanner\\Migrations\\ReputationSchemaV2' => __DIR__ . '/../..' . '/modules/Scanner/Migrations/ReputationSchemaV2.php',
         'SiteFort\\Modules\\Scanner\\Migrations\\ScanQueueSchemaV1' => __DIR__ . '/../..' . '/modules/Scanner/Migrations/ScanQueueSchemaV1.php',
         'SiteFort\\Modules\\Scanner\\Migrations\\ScannerRuntimeCleanupSchemaV1' => __DIR__ . '/../..' . '/modules/Scanner/Migrations/ScannerRuntimeCleanupSchemaV1.php',
+        'SiteFort\\Modules\\Scanner\\Migrations\\VerdictCacheSchemaV2' => __DIR__ . '/../..' . '/modules/Scanner/Migrations/VerdictCacheSchemaV2.php',
         'SiteFort\\Modules\\Scanner\\PrivilegedAccountInspector' => __DIR__ . '/../..' . '/modules/Scanner/PrivilegedAccountInspector.php',
         'SiteFort\\Modules\\Scanner\\Queue\\CloudResultProcessor' => __DIR__ . '/../..' . '/modules/Scanner/Queue/CloudResultProcessor.php',
         'SiteFort\\Modules\\Scanner\\Queue\\Handler\\FinalizeHandler' => __DIR__ . '/../..' . '/modules/Scanner/Queue/Handler/FinalizeHandler.php',
@@ -203,12 +205,14 @@ class ComposerStaticInit480884cf203c751c2a79eb8fa4015328
         'SiteFort\\Modules\\Scanner\\Repository\\ScanQueueRepository' => __DIR__ . '/../..' . '/modules/Scanner/Repository/ScanQueueRepository.php',
         'SiteFort\\Modules\\Scanner\\Repository\\ScanStatusRepository' => __DIR__ . '/../..' . '/modules/Scanner/Repository/ScanStatusRepository.php',
         'SiteFort\\Modules\\Scanner\\Repository\\TaskQueueRepository' => __DIR__ . '/../..' . '/modules/Scanner/Repository/TaskQueueRepository.php',
+        'SiteFort\\Modules\\Scanner\\Repository\\VerdictCacheRepository' => __DIR__ . '/../..' . '/modules/Scanner/Repository/VerdictCacheRepository.php',
         'SiteFort\\Modules\\Scanner\\ReputationScanner' => __DIR__ . '/../..' . '/modules/Scanner/ReputationScanner.php',
         'SiteFort\\Modules\\Scanner\\ScanController' => __DIR__ . '/../..' . '/modules/Scanner/ScanController.php',
         'SiteFort\\Modules\\Scanner\\ScanTypes' => __DIR__ . '/../..' . '/modules/Scanner/ScanTypes.php',
         'SiteFort\\Modules\\Scanner\\Scanner' => __DIR__ . '/../..' . '/modules/Scanner/Scanner.php',
         'SiteFort\\Modules\\Scanner\\Schema\\IssueStoreSchema' => __DIR__ . '/../..' . '/modules/Scanner/Schema/IssueStoreSchema.php',
         'SiteFort\\Modules\\Scanner\\Security\\HashCacheProof' => __DIR__ . '/../..' . '/modules/Scanner/Security/HashCacheProof.php',
+        'SiteFort\\Modules\\Scanner\\Security\\VerdictReceipt' => __DIR__ . '/../..' . '/modules/Scanner/Security/VerdictReceipt.php',
         'SiteFort\\Modules\\Scanner\\SensitiveDataScanner' => __DIR__ . '/../..' . '/modules/Scanner/SensitiveDataScanner.php',
         'SiteFort\\Modules\\Scanner\\Service\\AIMDController' => __DIR__ . '/../..' . '/modules/Scanner/Service/AIMDController.php',
         'SiteFort\\Modules\\Scanner\\Service\\DatabaseDomainDiscovery' => __DIR__ . '/../..' . '/modules/Scanner/Service/DatabaseDomainDiscovery.php',
@@ -224,6 +228,7 @@ class ComposerStaticInit480884cf203c751c2a79eb8fa4015328
         'SiteFort\\Modules\\Scanner\\Service\\RepairService' => __DIR__ . '/../..' . '/modules/Scanner/Service/RepairService.php',
         'SiteFort\\Modules\\Scanner\\Service\\ResourcePressure' => __DIR__ . '/../..' . '/modules/Scanner/Service/ResourcePressure.php',
         'SiteFort\\Modules\\Scanner\\Service\\ScanAlertService' => __DIR__ . '/../..' . '/modules/Scanner/Service/ScanAlertService.php',
+        'SiteFort\\Modules\\Scanner\\Service\\ScanCachePolicy' => __DIR__ . '/../..' . '/modules/Scanner/Service/ScanCachePolicy.php',
         'SiteFort\\Modules\\Scanner\\Service\\ScanLogger' => __DIR__ . '/../..' . '/modules/Scanner/Service/ScanLogger.php',
         'SiteFort\\Modules\\Scanner\\Service\\ScanStatusService' => __DIR__ . '/../..' . '/modules/Scanner/Service/ScanStatusService.php',
         'SiteFort\\Modules\\Scanner\\Service\\ScannerMaintenanceService' => __DIR__ . '/../..' . '/modules/Scanner/Service/ScannerMaintenanceService.php',
@@ -332,7 +337,7 @@ class ComposerStaticInit480884cf203c751c2a79eb8fa4015328
     public static function getInitializer(ClassLoader $loader)
     {
         return \Closure::bind(function () use ($loader) {
-            $loader->classMap = ComposerStaticInit480884cf203c751c2a79eb8fa4015328::$classMap;
+            $loader->classMap = ComposerStaticInita12e863be88c35338e94a279ae3cf442::$classMap;
 
         }, null, ClassLoader::class);
     }

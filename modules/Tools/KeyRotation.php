@@ -95,8 +95,6 @@ class KeyRotation {
 			return $swap_result;
 		}
 
-		$new_key = $swap_result;
-
 		$reencrypt_result = $this->reencrypt_all( $secrets, $old_key, $source );
 		if ( is_wp_error( $reencrypt_result ) ) {
 			$this->release_lock();
@@ -506,7 +504,6 @@ class KeyRotation {
 		// Restore the in-memory key to old value.
 		MasterKey::clear_cache();
 	}
-
 
 	/**
 	 * Get the list of encrypted option names (without the prefix).

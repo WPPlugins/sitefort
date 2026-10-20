@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace SiteFort\Modules\Firewall;
 
-// If this file is called directly, abort.
 if ( ! defined( 'ABSPATH' ) ) {
 	 exit;
 }
@@ -44,8 +43,6 @@ class Firewall implements Module {
 	private const SAFE_NETWORK_SYNC_LOCK_OPTION = 'sitefort_safe_network_ranges_sync_lock';
 	private const SAFE_NETWORK_SYNC_LOCK_TTL = 900;
 
-	private $plugin_name;
-	private $version;
     private $settings;
     private $ip_blocking;
     private $api;
@@ -104,8 +101,6 @@ class Firewall implements Module {
     private ?SearchTrustRuntimeResolver $search_trust_runtime_resolver = null;
 
     public function __construct( string $plugin_name, string $version ) {
-		$this->plugin_name = $plugin_name;
-		$this->version = $version;
         $this->load_settings();
 	}
 
@@ -168,7 +163,7 @@ class Firewall implements Module {
         $loader->add_action( 'admin_init', $this, 'refresh_ip_readiness_cache', 1 );
         $loader->add_action( 'admin_init', $this, 'ingest_waf_log', 2 );
         $loader->add_action( 'admin_init', $this, 'reconcile_background_tasks', 3 );
-        $loader->add_action( 'sitefort_daily_event', $this, 'refresh_ip_probe' );
+        $loader->add_action( 'sitefort_daily_maintenance', $this, 'refresh_ip_probe' );
         $loader->add_action( 'rest_api_init', $this->api, 'register_routes' );
         $loader->add_action( 'wp_ajax_sitefort_check_ip', $this, 'handle_check_ip' );
         $loader->add_action( 'wp_ajax_sitefort_auto_configure_ip', $this, 'handle_auto_configure_ip' );

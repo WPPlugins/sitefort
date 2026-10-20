@@ -17,6 +17,91 @@ if ( ! defined( 'ABSPATH' ) ) {
  */
 final class RequestInput {
 
+	/**
+	 * Remove control bytes without altering URL, token or path characters.
+	 *
+	 * @param mixed $value
+	 */
+	public static function without_controls( $value ): string {
+		if ( ! is_scalar( $value ) ) {
+			return '';
+		}
+		return preg_replace( '/[\x00-\x1F\x7F]/', '', (string) $value ) ?? '';
+	}
+
+	/**
+	 * Decode JSON without stripping paths, URLs or multiline setting values.
+	 *
+	 * @return array<mixed>|null
+	 */
+	public static function json_array( string $raw ): ?array {
+		$decoded = json_decode( $raw, true );
+		return is_array( $decoded ) ? self::sanitize_json_value( $decoded ) : null;
+	}
+
+	/**
+	 * Accept a JSON array, scalar list or comma/newline-delimited text.
+	 *
+	 * @param mixed $input
+	 * @return string[]
+	 */
+	public static function delimited_list( $input ): array {
+		if ( is_string( $input ) ) {
+			$decoded = json_decode( $input, true );
+			if ( is_array( $decoded ) ) {
+				$input = $decoded;
+			}
+		}
+
+		$flat = [];
+		if ( is_array( $input ) ) {
+			foreach ( $input as $item ) {
+				foreach ( is_array( $item ) ? $item : [ $item ] as $value ) {
+					if ( is_scalar( $value ) ) {
+						$flat[] = (string) $value;
+					}
+				}
+			}
+		} elseif ( is_scalar( $input ) ) {
+			$flat[] = (string) $input;
+		}
+
+		$items = [];
+		foreach ( $flat as $value ) {
+			foreach ( preg_split( '/[\r\n,]+/', $value, -1, PREG_SPLIT_NO_EMPTY ) ?: [] as $part ) {
+				$part = trim( $part );
+				if ( $part !== '' ) {
+					$items[] = $part;
+				}
+			}
+		}
+		return $items;
+	}
+
+	/**
+	 * @param mixed $value
+	 * @return mixed
+	 */
+	private static function sanitize_json_value( $value ) {
+		if ( is_array( $value ) ) {
+			$sanitized = [];
+			foreach ( $value as $key => $item ) {
+				$clean_key = is_int( $key ) ? $key : (string) preg_replace(
+					'/[\x00-\x1F\x7F]/', '', sanitize_text_field( wp_check_invalid_utf8( (string) $key ) )
+				);
+				if ( ! is_int( $key ) && '' === $clean_key ) {
+					continue;
+				}
+				$sanitized[ $clean_key ] = self::sanitize_json_value( $item );
+			}
+			return $sanitized;
+		}
+		if ( is_string( $value ) ) {
+			return str_replace( "\0", '', wp_check_invalid_utf8( $value ) );
+		}
+		return is_scalar( $value ) || null === $value ? $value : null;
+	}
+
 	public static function has( int $type, string $key ): bool {
 		$source = self::source( $type );
 

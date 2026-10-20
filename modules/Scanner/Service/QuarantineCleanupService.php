@@ -18,10 +18,6 @@ class QuarantineCleanupService {
         }
     }
 
-    public static function unregister(): void {
-        wp_clear_scheduled_hook( self::HOOK );
-    }
-
     public static function run(): void {
         $service = new QuarantineService();
         $service->purge_expired_items();

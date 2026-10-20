@@ -101,7 +101,7 @@ class ScanWorkerHandler {
 			}
 
 			$runtime = WorkerRuntime::current( $scan_id );
-			$orchestrator = new ScanOrchestrator( $scan_id, $controller );
+			$orchestrator = new ScanOrchestrator( $scan_id );
 			$execution_limit = $runtime->get_file_slice_limit_seconds();
 			$orchestrator->set_execution_limit( $execution_limit );
 

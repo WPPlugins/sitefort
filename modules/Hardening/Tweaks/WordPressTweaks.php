@@ -13,7 +13,6 @@ use SiteFort\Modules\Hardening\LockoutRegistry;
 
 if ( ! defined( 'ABSPATH' ) ) { exit; }
 
-
 class WordPressTweaks {
     private const XMLRPC_MULTIAUTH_ERROR = 'sitefort_xmlrpc_multiauth_blocked';
 
@@ -74,24 +73,10 @@ class WordPressTweaks {
                 continue;
             }
 
-            return self::sanitize_url_request_scalar( RequestInput::scalar( $input_type, $key ) );
+            return trim( RequestInput::without_controls( RequestInput::scalar( $input_type, $key ) ) );
         }
 
         return '';
-    }
-
-    /**
-     * @param mixed $value
-     */
-    public static function sanitize_url_request_scalar( $value ): string {
-        if ( ! is_scalar( $value ) ) {
-            return '';
-        }
-
-        $value = str_replace( "\0", '', (string) $value );
-        $value = preg_replace( '/[\x00-\x1F\x7F]/', '', $value );
-
-        return is_string( $value ) ? trim( $value ) : '';
     }
 
     private function apply_tweaks( Module_Loader $loader ) {
@@ -233,7 +218,6 @@ class WordPressTweaks {
 
     }
 
-
     public function remove_x_pingback_header( $headers ) {
         if ( isset( $headers['X-Pingback'] ) ) {
             unset( $headers['X-Pingback'] );
@@ -345,7 +329,6 @@ class WordPressTweaks {
         return new \IXR_Error( 403, __( 'XML-RPC authentication request rejected.', 'sitefort' ) );
     }
 
-
     /**
      * Replace the WordPress core version in script/style ?ver= query
      * strings with a per-site hash.
@@ -386,7 +369,6 @@ class WordPressTweaks {
         // breaking the asset.
         return $result ?? $src;
     }
-
 
     /**
      * Replace detailed login errors with a generic message.
@@ -883,7 +865,6 @@ class WordPressTweaks {
         $response->set_data( array_values( $data ) );
         return $response;
     }
-
 
     /**
      * Block user enumeration via author archives.
@@ -1545,7 +1526,6 @@ class WordPressTweaks {
         }
         return $user;
     }
-
 
     public function validate_strong_password( $errors, $update, $user ) {
         $password = self::read_post_password_field( 'pass1' );

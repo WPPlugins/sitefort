@@ -17,11 +17,13 @@ use SiteFort\Modules\Cloud\License\LicenseManager;
 use SiteFort\Modules\Cloud\Service\CloudSettings;
 use SiteFort\Modules\Cloud\Service\Entitlements;
 use SiteFort\Modules\Cloud\Services\StatePush;
+use SiteFort\Modules\Cloud\Services\PeriodicSync;
 use SiteFort\Modules\Cloud\Services\SiteMigrationService;
 
+require_once __DIR__ . '/Services/PeriodicSync.php';
+
 /**
- * The Cloud module class.
- * Coordinates connection to AWS Lambda Cloud Services.
+ * Console connection and state synchronization.
  */
 class Cloud implements Module {
     private const VULNERABILITY_REFRESH_HOOK = 'sitefort_vulnerability_refresh';
@@ -31,19 +33,14 @@ class Cloud implements Module {
     private const VULNERABILITY_REFRESH_PENDING_OPTION = 'sitefort_vulnerability_refresh_pending';
     private const RETIRED_FIREWALL_RULE_SYNC_CLEANUP_OPTION = 'sitefort_retired_firewall_rule_sync_cleaned_v1';
 
-    private $plugin_name;
-    private $version;
     private $license_manager;
     private $settings;
 
     public function __construct( string $plugin_name, string $version ) {
-        $this->plugin_name = $plugin_name;
-        $this->version = $version;
-        // Settings load lazily; front-end requests only need the reactive StatePush listeners.
     }
 
     /**
-     * Lazily load and memoize cloud settings for this request.
+     * Load cloud settings once per request.
      *
      * @return array<string,mixed>
      */
@@ -69,24 +66,26 @@ class Cloud implements Module {
     }
 
     public function initialize( \SiteFort\Includes\Module_Loader $loader ): void {
-        // StatePush listeners react to front-end security events (lockouts, audit),
-        // so they must be registered on every request, not just management ones.
+        // Lockout and audit listeners also run on frontend requests.
         (new StatePush())->register_hooks();
 
         add_filter( 'cron_schedules', [ $this, 'register_cron_schedules' ] );
 
-        // License, cron scheduling, and cleanup are only needed in management contexts.
         if ( \SiteFort\Includes\RequestContext::is_privileged() ) {
             $this->cleanup_retired_firewall_rule_sync();
             $this->get_license_manager();
-            $this->ensure_hourly_metrics_cron();
-            $this->ensure_scheduled_events();
-            // Heal sites whose WP-Cron is broken, well before the cached entitlement set could
-            // go stale. Queues an off-request job at most once an hour.
+            // Action Scheduler initializes at init priority 1.
+            if ( did_action( 'init' ) ) {
+                $this->ensure_periodic_syncs();
+            } else {
+                $loader->add_action( 'init', $this, 'ensure_periodic_syncs', 20, 0 );
+            }
+            // Refresh stale entitlements in the background.
             Entitlements::maybe_schedule_refresh();
         }
 
         $loader->add_action( 'sitefort_daily_event', $this, 'run_daily_syncs' );
+        $loader->add_action( PeriodicSync::RETRY_HOOK, $this, 'retry_periodic_sync', 10, 1 );
         $loader->add_action( 'sitefort_entitlement_refresh', $this, 'handle_entitlement_refresh', 10, 0 );
         $loader->add_action( 'upgrader_process_complete', $this, 'sync_vulns_on_upgrade', 10, 2 );
         $loader->add_action( self::VULNERABILITY_REFRESH_HOOK, $this, 'handle_scheduled_vulnerability_refresh', 10, 0 );
@@ -762,73 +761,42 @@ class Cloud implements Module {
         return $schedules;
     }
 
-    /**
-     * Schedule daily event and clean up removed periodic jobs (idempotent).
-     *
-     * State push is now event-driven (fires on settings/plugin/theme changes)
-     * so only the daily sync needs a recurring schedule.
-     */
-    private function ensure_scheduled_events(): void {
-        // Clean up obsolete periodic jobs.
-        $this->cleanup_removed_schedules();
-
-        if ( function_exists( '\\as_has_scheduled_action' ) && function_exists( '\\as_schedule_recurring_action' ) ) {
-            if ( ! \as_has_scheduled_action( 'sitefort_daily_event' ) ) {
-                \as_schedule_recurring_action( time() + 120, DAY_IN_SECONDS, 'sitefort_daily_event', [], 'sitefort_cloud' );
-            }
+    public function ensure_periodic_syncs(): void {
+        if ( ! \SiteFort\Includes\RequestContext::is_privileged() ) {
             return;
         }
-
-        // WP-Cron fallback.
-        if ( ! wp_next_scheduled( 'sitefort_daily_event' ) ) {
-            wp_schedule_event( time() + 120, 'daily', 'sitefort_daily_event' );
-        }
+        PeriodicSync::ensure( 'sitefort_metrics_push', $this->should_schedule_metrics_push() );
+        $this->cleanup_removed_schedules();
+        PeriodicSync::ensure( 'sitefort_daily_event' );
     }
 
     /**
-     * Remove obsolete periodic schedules from previous releases.
+     * Remove retired sync hooks.
      */
     private function cleanup_removed_schedules(): void {
+        $check_key = 'sitefort_retired_sync_checked';
+        if ( get_transient( $check_key ) ) {
+            return;
+        }
         $removed_hooks = [
             'sitefort_telemetry_heartbeat',
             'sitefort_state_push',
             'sitefort_keepalive',
         ];
 
-        foreach ( $removed_hooks as $hook ) {
-            // Action Scheduler.
-            if ( function_exists( '\\as_unschedule_all_actions' ) ) {
-                \as_unschedule_all_actions( $hook );
+        try {
+            foreach ( $removed_hooks as $hook ) {
+                if ( function_exists( '\\as_unschedule_all_actions' ) && did_action( 'action_scheduler_init' ) ) {
+                    \as_unschedule_all_actions( $hook );
+                }
+                $result = wp_unschedule_hook( $hook, true );
+                if ( is_wp_error( $result ) || $result === false ) {
+                    throw new \RuntimeException( 'Could not clear retired sync jobs.' );
+                }
             }
-            // WP-Cron.
-            $ts = wp_next_scheduled( $hook );
-            if ( $ts ) {
-                wp_unschedule_event( $ts, $hook );
-            }
-        }
-    }
-
-    /**
-     * Register the hourly metrics push cron event.
-     */
-    private function ensure_hourly_metrics_cron(): void {
-        if ( ! $this->should_schedule_metrics_push() ) {
-            if ( $this->has_hourly_metrics_cron() ) {
-                \SiteFort\Core\Installer::clear_scheduled_hook_everywhere( 'sitefort_metrics_push' );
-            }
-            return;
-        }
-
-        if ( function_exists( '\\as_has_scheduled_action' ) && function_exists( '\\as_schedule_recurring_action' ) ) {
-            if ( ! \as_has_scheduled_action( 'sitefort_metrics_push' ) ) {
-                \as_schedule_recurring_action( time() + 300, HOUR_IN_SECONDS, 'sitefort_metrics_push', [], 'sitefort_cloud' );
-            }
-            return;
-        }
-
-        // WP-Cron fallback.
-        if ( ! wp_next_scheduled( 'sitefort_metrics_push' ) ) {
-            wp_schedule_event( time() + 300, 'hourly', 'sitefort_metrics_push' );
+            set_transient( $check_key, 1, 300 );
+        } catch ( \Throwable $error ) {
+            sitefort_log( 'SiteFort retired sync cleanup failed: ' . $error->getMessage() );
         }
     }
 
@@ -841,29 +809,36 @@ class Cloud implements Module {
             && ( $migration_status === '' || $migration_status === 'none' );
     }
 
-    private function has_hourly_metrics_cron(): bool {
-        if ( wp_next_scheduled( 'sitefort_metrics_push' ) ) {
+    public function run_daily_syncs() {
+        PeriodicSync::run( 'sitefort_daily_event', function (): bool {
+            try {
+                $this->get_license_manager()->check_status();
+                // Reconcile cached entitlements even when the Console call fails.
+                Entitlements::reconcile();
+
+                if ( $this->allows_scheduled_vulnerability_refresh() ) {
+                    $this->queue_vulnerability_refresh( 'daily_sync' );
+                }
+                do_action( PeriodicSync::MAINTENANCE_HOOK ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.DynamicHooknameFound -- sitefort_daily_maintenance.
+            } finally {
+                StatePush::push_daily_state();
+            }
             return true;
-        }
-
-        if ( function_exists( '\\as_has_scheduled_action' ) ) {
-            return (bool) \as_has_scheduled_action( 'sitefort_metrics_push', [], 'sitefort_cloud' )
-                || (bool) \as_has_scheduled_action( 'sitefort_metrics_push' );
-        }
-
-        return false;
+        } );
     }
 
-    public function run_daily_syncs() {
-        $this->get_license_manager()->check_status();
-        // check_status() reconciles on a successful round trip. Reconcile again unconditionally
-        // so a site whose Console call failed still converges to its cached entitlements.
-        Entitlements::reconcile();
-
-        if ( $this->allows_scheduled_vulnerability_refresh() ) {
-            $this->queue_vulnerability_refresh( 'daily_sync' );
+    public function retry_periodic_sync( string $hook ): void {
+        if ( $hook === 'sitefort_daily_event' ) {
+            $this->run_daily_syncs();
+        } elseif ( $hook === 'sitefort_daily_state_push' ) {
+            StatePush::push_daily_state();
+        } elseif ( $hook === 'sitefort_metrics_push' ) {
+            StatePush::push_hourly_metrics();
+        } elseif ( $hook === StatePush::DISPATCH_HOOK ) {
+            StatePush::process_deferred();
+        } elseif ( $hook === StatePush::LOW_PRIORITY_DISPATCH_HOOK ) {
+            StatePush::process_low_priority();
         }
-        (new StatePush())->run();
     }
 
     /**
@@ -1033,7 +1008,6 @@ class Cloud implements Module {
     private function clear_pending_vulnerability_refresh(): void {
         delete_option( self::VULNERABILITY_REFRESH_PENDING_OPTION );
     }
-
 
     public function get_license_manager(): LicenseManager {
         if ( null === $this->license_manager ) {
@@ -1534,7 +1508,6 @@ class Cloud implements Module {
             'upgrade_url'        => 'https://console.securewp.net/dashboard/billing',
         ] );
     }
-
 
     public function handle_ajax_deactivate() {
         check_ajax_referer( 'sitefort_nonce', '_ajax_nonce' );

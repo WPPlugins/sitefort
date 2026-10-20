@@ -11,7 +11,6 @@ use SiteFort\Includes\RequestInput;
 
 if ( ! defined( 'ABSPATH' ) ) { exit; }
 
-
 /**
  * Main module class for the Scanner feature.
  */
@@ -590,7 +589,7 @@ class Scanner extends Module {
         }
 
         $raw_items = $this->read_post_json_payload( 'items', '[]' );
-        $items     = $this->decode_json_array_payload( $raw_items );
+        $items     = RequestInput::json_array( $raw_items );
         if ( null === $items || empty( $items ) ) {
             wp_send_json_error( [ 'message' => __( 'No remediation targets were supplied.', 'sitefort' ) ] );
             return;
@@ -715,52 +714,6 @@ class Scanner extends Module {
      */
     public static function sanitize_json_payload( $value ): string {
         return is_scalar( $value ) ? str_replace( "\0", '', (string) $value ) : '';
-    }
-
-    /**
-     * Decode an AJAX JSON object/list and sanitize the decoded structure before
-     * field-specific scanners/settings normalization runs.
-     *
-     * @return array<mixed>|null
-     */
-    private function decode_json_array_payload( string $raw ): ?array {
-        $decoded = json_decode( $raw, true );
-        if ( ! is_array( $decoded ) ) {
-            return null;
-        }
-
-        return self::sanitize_decoded_json_payload( $decoded );
-    }
-
-    /**
-     * Recursively sanitize decoded JSON keys and scalar string values without
-     * corrupting paths, URLs, or multiline scanner exclusions.
-     *
-     * @param mixed $value
-     * @return mixed
-     */
-    private static function sanitize_decoded_json_payload( $value ) {
-        if ( is_array( $value ) ) {
-            $sanitized = [];
-            foreach ( $value as $key => $item ) {
-                $clean_key = is_int( $key )
-                    ? $key
-                    : (string) preg_replace( '/[\x00-\x1F\x7F]/', '', sanitize_text_field( wp_check_invalid_utf8( (string) $key ) ) );
-                if ( ! is_int( $key ) && '' === $clean_key ) {
-                    continue;
-                }
-
-                $sanitized[ $clean_key ] = self::sanitize_decoded_json_payload( $item );
-            }
-
-            return $sanitized;
-        }
-
-        if ( is_string( $value ) ) {
-            return str_replace( "\0", '', wp_check_invalid_utf8( $value ) );
-        }
-
-        return is_scalar( $value ) || null === $value ? $value : null;
     }
 
     private function normalize_scan_action( string $action ): string {
@@ -1837,7 +1790,7 @@ class Scanner extends Module {
         }
 
         $raw_settings = $this->read_post_json_payload( 'settings', '{}' );
-        $input        = $this->decode_json_array_payload( $raw_settings );
+        $input        = RequestInput::json_array( $raw_settings );
 
         if ( null === $input ) {
             wp_send_json_error( [ 'message' => __( 'Invalid settings payload.', 'sitefort' ) ] );
@@ -1904,7 +1857,6 @@ class Scanner extends Module {
 
         wp_send_json_success( ScanTypes::get_available_types() );
     }
-
 
     /**
      * Start an async scan using the Command Queue.

@@ -649,7 +649,7 @@ class PrivilegedAccountInspector {
                 'visible_in_all_users_query'  => ! empty( $candidate['found_in_all'] ),
                 'visible_in_admin_user_query' => ! empty( $candidate['has_admin_role'] ) ? ! empty( $candidate['found_in_admin'] ) : null,
                 'hidden_views'                => $hidden_views,
-                'missing_profile_meta'        => $this->get_missing_profile_meta( $user_id ),
+                'missing_profile_meta'        => self::get_missing_profile_meta( $user_id ),
             ];
             if ( $user_level !== null ) {
                 $evidence['user_level'] = $user_level;
@@ -735,7 +735,7 @@ class PrivilegedAccountInspector {
         $evidence = [
             'wp_roles'              => $visibility['roles'],
             'wp_can_manage_options' => $visibility['can_manage_options'],
-            'missing_profile_meta'  => $this->get_missing_profile_meta( $user_id ),
+            'missing_profile_meta'  => self::get_missing_profile_meta( $user_id ),
         ];
         if ( $user_level !== null ) {
             $evidence['user_level'] = $user_level;
@@ -954,7 +954,7 @@ class PrivilegedAccountInspector {
         return null;
     }
 
-    private function get_missing_profile_meta( int $user_id ): array {
+    public static function get_missing_profile_meta( int $user_id ): array {
         $missing = [];
         foreach ( [ 'nickname', 'rich_editing', 'admin_color', 'show_admin_bar_front' ] as $key ) {
             $value = get_user_meta( $user_id, $key, true );

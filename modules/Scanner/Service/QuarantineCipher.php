@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace SiteFort\Modules\Scanner\Service;
 
 use SiteFort\Includes\GuardedDataFile;
+use SiteFort\Includes\FilesystemMutation;
 use SiteFort\Includes\MasterKey;
 
 if ( ! defined( 'ABSPATH' ) ) { exit; }
@@ -133,7 +134,7 @@ class QuarantineCipher {
 
         [ $stream_state, $header ] = $state;
 
-        if ( ! self::write_all( $dest, self::MAGIC_SODIUM . $header ) ) {
+        if ( ! FilesystemMutation::write_all( $dest, self::MAGIC_SODIUM . $header ) ) {
             return new \WP_Error( 'quarantine_blob_write_failed', __( 'SiteFort could not write the encrypted quarantine header.', 'sitefort' ) );
         }
 
@@ -165,7 +166,7 @@ class QuarantineCipher {
             }
 
             $frame = pack( 'N', strlen( $ciphertext ) ) . $ciphertext;
-            if ( ! self::write_all( $dest, $frame ) ) {
+            if ( ! FilesystemMutation::write_all( $dest, $frame ) ) {
                 return new \WP_Error( 'quarantine_blob_write_failed', __( 'SiteFort could not write the encrypted quarantine payload.', 'sitefort' ) );
             }
         }
@@ -190,7 +191,7 @@ class QuarantineCipher {
         $counter_iv = $base_iv;
 
         $header = self::MAGIC_OPENSSL . $salt . $base_iv;
-        if ( ! self::write_all( $dest, $header ) ) {
+        if ( ! FilesystemMutation::write_all( $dest, $header ) ) {
             self::memzero( $enc_key );
             self::memzero( $mac_key );
             return new \WP_Error( 'quarantine_blob_write_failed', __( 'SiteFort could not write the encrypted quarantine header.', 'sitefort' ) );
@@ -232,7 +233,7 @@ class QuarantineCipher {
             $size += strlen( $chunk );
             $counter_iv = self::increment_ctr_iv( $counter_iv, (int) ceil( strlen( $chunk ) / 16 ) );
 
-            if ( ! self::write_all( $dest, $ciphertext ) ) {
+            if ( ! FilesystemMutation::write_all( $dest, $ciphertext ) ) {
                 self::memzero( $enc_key );
                 self::memzero( $mac_key );
                 return new \WP_Error( 'quarantine_blob_write_failed', __( 'SiteFort could not write the encrypted quarantine payload.', 'sitefort' ) );
@@ -243,7 +244,7 @@ class QuarantineCipher {
         self::memzero( $enc_key );
         self::memzero( $mac_key );
 
-        if ( ! self::write_all( $dest, $mac ) ) {
+        if ( ! FilesystemMutation::write_all( $dest, $mac ) ) {
             return new \WP_Error( 'quarantine_blob_write_failed', __( 'SiteFort could not finalize the encrypted quarantine payload.', 'sitefort' ) );
         }
 
@@ -315,7 +316,7 @@ class QuarantineCipher {
             $size += strlen( $plaintext );
             hash_update( $sha, $plaintext );
 
-            if ( ! self::write_all( $dest, $plaintext ) ) {
+            if ( ! FilesystemMutation::write_all( $dest, $plaintext ) ) {
                 return new \WP_Error( 'quarantine_restore_write_failed', __( 'SiteFort could not write the decrypted quarantine payload.', 'sitefort' ) );
             }
 
@@ -404,7 +405,7 @@ class QuarantineCipher {
             $size += strlen( $plaintext );
             hash_update( $sha, $plaintext );
 
-            if ( ! self::write_all( $dest, $plaintext ) ) {
+            if ( ! FilesystemMutation::write_all( $dest, $plaintext ) ) {
                 self::memzero( $enc_key );
                 self::memzero( $mac_key );
                 return new \WP_Error( 'quarantine_restore_write_failed', __( 'SiteFort could not write the decrypted quarantine payload.', 'sitefort' ) );
@@ -529,24 +530,6 @@ class QuarantineCipher {
         return strlen( $buffer ) === $length ? $buffer : false;
     }
 
-    /**
-     * @param resource $handle
-     */
-    private static function write_all( $handle, string $data ): bool {
-        $written = 0;
-        $length = strlen( $data );
-
-        while ( $written < $length ) {
-            $result = fwrite( $handle, substr( $data, $written ) ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fwrite
-            if ( false === $result || 0 === $result ) {
-                return false;
-            }
-            $written += $result;
-        }
-
-        return true;
-    }
-
     private static function memzero( string &$value ): void {
         if ( extension_loaded( 'sodium' ) && function_exists( 'sodium_memzero' ) ) {
             sodium_memzero( $value );
@@ -633,7 +616,7 @@ class QuarantineCipher {
             return new \WP_Error( 'quarantine_destination_reset_failed', __( 'SiteFort could not prepare the encrypted quarantine file.', 'sitefort' ) );
         }
 
-        if ( ! self::write_all( $dest, GuardedDataFile::header() ) ) {
+        if ( ! FilesystemMutation::write_all( $dest, GuardedDataFile::header() ) ) {
             return new \WP_Error( 'quarantine_destination_reset_failed', __( 'SiteFort could not prepare the encrypted quarantine file.', 'sitefort' ) );
         }
 

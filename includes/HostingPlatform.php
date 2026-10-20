@@ -11,7 +11,6 @@ if ( ! defined( 'ABSPATH' ) ) {
 /**
  * Hosting platform classification.
  *
- * Single source of truth for "what kind of managed host are we on?".
  * Drives WAF capability decisions: hosts in this list lock down PHP-FPM
  * such that user-managed auto_prepend_file directives (.htaccess /
  * .user.ini) are ignored, so SiteFort must fall back to a must-use plugin

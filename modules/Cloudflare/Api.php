@@ -31,6 +31,7 @@ class Api {
      * Prefix used for managed access-rule notes.
      */
     public const MANAGED_ACCESS_NOTE_PREFIX = 'SiteFort Managed';
+    private const ZONE_ACCESS_RULE_LIMIT = 50000;
 
     private string $api_token;
     private string $zone_id;
@@ -63,9 +64,7 @@ class Api {
         }
     }
 
-    // ---------------------------------------------------------------------
     // Basic state
-    // ---------------------------------------------------------------------
 
     public function is_configured(): bool {
         return $this->zone_id !== '' && $this->api_token !== '';
@@ -75,9 +74,7 @@ class Api {
         return $this->account_id !== '';
     }
 
-    // ---------------------------------------------------------------------
     // Core requests
-    // ---------------------------------------------------------------------
 
     /**
      * @param string               $endpoint Relative endpoint.
@@ -140,6 +137,19 @@ class Api {
         }
 
         $code = (int) wp_remote_retrieve_response_code( $response );
+
+        if ( $code === 429 ) {
+            return new \WP_Error(
+                'cloudflare_rate_limited',
+                __( 'Cloudflare API rate limit reached. Sync resumes automatically.', 'sitefort' ),
+                [
+                    'code'        => $code,
+                    'endpoint'    => $endpoint,
+                    'retry_after' => (int) wp_remote_retrieve_header( $response, 'retry-after' ),
+                ]
+            );
+        }
+
         $raw  = (string) wp_remote_retrieve_body( $response );
         $data = json_decode( $raw, true );
 
@@ -301,9 +311,7 @@ class Api {
         return sanitize_text_field( preg_replace( '/[^A-Za-z0-9_-]/', '', $value ) ?? '' );
     }
 
-    // ---------------------------------------------------------------------
     // Account and zone
-    // ---------------------------------------------------------------------
 
     /**
      * Verify API token validity and status.
@@ -495,9 +503,7 @@ class Api {
         return null;
     }
 
-    // ---------------------------------------------------------------------
     // Lists API
-    // ---------------------------------------------------------------------
 
     /**
      * @return array<string,mixed>|\WP_Error
@@ -516,6 +522,22 @@ class Api {
                 'per_page' => max( 5, min( 100, $per_page ) ),
             ]
         );
+    }
+
+    /** @return array<int,array<string,mixed>>|\WP_Error */
+    public function list_all_lists() {
+        $inventory = [];
+        $page = 1;
+        do {
+            $response = $this->list_lists( $page, 100 );
+            if ( is_wp_error( $response ) ) {
+                return $response;
+            }
+            $inventory = array_merge( $inventory, is_array( $response['result'] ?? null ) ? $response['result'] : [] );
+            $total_pages = max( 1, (int) ( $response['result_info']['total_pages'] ?? 1 ) );
+            $page++;
+        } while ( $page <= $total_pages );
+        return $inventory;
     }
 
     /**
@@ -685,9 +707,7 @@ class Api {
         );
     }
 
-    // ---------------------------------------------------------------------
     // Rulesets API
-    // ---------------------------------------------------------------------
 
     /**
      * @return array<string,mixed>|\WP_Error
@@ -885,9 +905,7 @@ class Api {
         ];
     }
 
-    // ---------------------------------------------------------------------
     // IP Access Rules fallback
-    // ---------------------------------------------------------------------
 
     /**
      * Zone scope only; account-level rules would hit every zone in the account.
@@ -989,12 +1007,14 @@ class Api {
 
     /**
      * Sync a managed set of access rules, used when list API is unavailable.
+     * Entries are in priority order. A positive $max_writes or $deadline caps
+     * the writes of one run; 'remaining' reports what is left for the next.
      *
      * @param string[] $block_entries
      * @param string[] $allow_entries
      * @return array<string,mixed>|\WP_Error
      */
-    public function sync_managed_access_rules( array $block_entries, array $allow_entries, string $owner_tag = '' ) {
+    public function sync_managed_access_rules( array $block_entries, array $allow_entries, string $owner_tag = '', int $max_writes = 0, float $deadline = 0.0 ) {
         $existing_owned = [];
         $existing_external = [];
         $conflicting_targets = [];
@@ -1027,9 +1047,6 @@ class Api {
 
                 $key = $mode . ':' . $value;
                 if ( $this->is_owned_managed_access_rule( $notes, $owner_tag ) ) {
-                    if ( ! isset( $existing_owned[ $key ] ) ) {
-                        $existing_owned[ $key ] = [];
-                    }
                     $existing_owned[ $key ][] = $id;
                     continue;
                 }
@@ -1041,128 +1058,128 @@ class Api {
             $page++;
         } while ( $page <= max( 1, $total_pages ) );
 
+        $slots = max( 0, self::ZONE_ACCESS_RULE_LIMIT - count( $existing_external ) );
+        $requested = count( $allow_entries ) + count( $block_entries );
+        $allow_entries = $this->fit_access_rule_slots( $allow_entries, 'whitelist', $existing_external, $slots );
+        $block_entries = $this->fit_access_rule_slots( $block_entries, 'block', $existing_external, $slots );
+
         $desired = [];
         $keep_existing = [];
+        $deferred = 0;
+        foreach ( [ 'whitelist' => $allow_entries, 'block' => $block_entries ] as $mode => $entries ) {
+            $opposite = $mode === 'block' ? 'whitelist' : 'block';
+            foreach ( $entries as $entry ) {
+                $key = $mode . ':' . $entry;
+                $desired[ $key ] = [
+                    'value' => $entry,
+                    'mode'  => $mode,
+                    'note'  => $this->build_managed_access_note( $owner_tag, $mode === 'block' ? 'block' : 'allow' ),
+                ];
 
-        foreach ( array_unique( $allow_entries ) as $entry ) {
-            $entry = trim( $entry );
-            if ( $entry === '' ) {
-                continue;
-            }
-            $key = 'whitelist:' . $entry;
-            $desired[ $key ] = [
-                'value' => $entry,
-                'mode'  => 'whitelist',
-                'note'  => $this->build_managed_access_note( $owner_tag, 'allow' ),
-            ];
-
-            if ( ! empty( $existing_owned[ $key ] ) ) {
-                $keep_existing[ $key ] = array_shift( $existing_owned[ $key ] );
-                continue;
-            }
-
-            if ( ! empty( $existing_external[ $key ] ) ) {
-                $keep_existing[ $key ] = 'external';
-                continue;
-            }
-
-            if ( ! empty( $existing_external[ 'block:' . $entry ] ) || ! empty( $existing_owned[ 'block:' . $entry ] ) ) {
-                $conflicting_targets[] = $entry;
-                $keep_existing[ $key ] = 'conflict';
-            }
-        }
-
-        foreach ( array_unique( $block_entries ) as $entry ) {
-            $entry = trim( $entry );
-            if ( $entry === '' ) {
-                continue;
-            }
-            $key = 'block:' . $entry;
-            $desired[ $key ] = [
-                'value' => $entry,
-                'mode'  => 'block',
-                'note'  => $this->build_managed_access_note( $owner_tag, 'block' ),
-            ];
-
-            if ( ! empty( $existing_owned[ $key ] ) ) {
-                $keep_existing[ $key ] = array_shift( $existing_owned[ $key ] );
-                continue;
-            }
-
-            if ( ! empty( $existing_external[ $key ] ) ) {
-                $keep_existing[ $key ] = 'external';
-                continue;
-            }
-
-            if ( ! empty( $existing_external[ 'whitelist:' . $entry ] ) || ! empty( $existing_owned[ 'whitelist:' . $entry ] ) ) {
-                $conflicting_targets[] = $entry;
-                $keep_existing[ $key ] = 'conflict';
-            }
-        }
-
-        foreach ( $existing_owned as $rule_ids ) {
-            foreach ( $rule_ids as $rule_id ) {
-                $delete = $this->delete_access_rule( $rule_id );
-                if ( is_wp_error( $delete ) ) {
-                    return $delete;
+                if ( ! empty( $existing_owned[ $key ] ) ) {
+                    $keep_existing[ $key ] = array_shift( $existing_owned[ $key ] );
+                } elseif ( ! empty( $existing_external[ $key ] ) ) {
+                    $keep_existing[ $key ] = 'external';
+                } elseif ( ! empty( $existing_external[ $opposite . ':' . $entry ] ) ) {
+                    $conflicting_targets[] = $entry;
+                    $keep_existing[ $key ] = 'conflict';
+                } elseif ( ! empty( $existing_owned[ $opposite . ':' . $entry ] ) ) {
+                    // Our opposite rule is deleted this run; create on the next one.
+                    $keep_existing[ $key ] = 'deferred';
+                    $deferred++;
                 }
             }
         }
 
-        foreach ( $desired as $key => $rule ) {
-            if ( isset( $keep_existing[ $key ] ) ) {
-                continue;
+        $deletes = $existing_owned === [] ? [] : array_merge( ...array_values( $existing_owned ) );
+        $creates = array_keys( array_diff_key( $desired, $keep_existing ) );
+        // Half the budget deletes first so removals never starve.
+        $early_deletes = $max_writes > 0 ? min( count( $deletes ), intdiv( $max_writes, 2 ) ) : count( $deletes );
+        $queue = array_merge(
+            array_map( static fn( string $id ): array => [ 'delete', $id ], array_slice( $deletes, 0, $early_deletes ) ),
+            array_map( static fn( string $key ): array => [ 'create', $key ], $creates ),
+            array_map( static fn( string $id ): array => [ 'delete', $id ], array_slice( $deletes, $early_deletes ) )
+        );
+
+        $done = 0;
+        foreach ( $queue as [ $operation, $target ] ) {
+            if ( ( $max_writes > 0 && $done >= $max_writes ) || ( $deadline > 0 && microtime( true ) >= $deadline ) ) {
+                break;
             }
 
-            $create = $this->create_access_rule(
-                (string) $rule['value'],
-                (string) $rule['mode'],
-                (string) $rule['note']
-            );
-            if ( is_wp_error( $create ) ) {
-                $error_data = $create->get_error_data();
-                $error_code = (string) $create->get_error_code();
-                $error_texts = [ strtolower( $create->get_error_message() ) ];
-
-                if ( is_array( $error_data ) ) {
-                    $error_texts[] = strtolower( (string) ( $error_data['error'] ?? '' ) );
-
-                    if ( ! empty( $error_data['errors'] ) && is_array( $error_data['errors'] ) ) {
-                        foreach ( $error_data['errors'] as $api_error ) {
-                            if ( ! is_array( $api_error ) ) {
-                                continue;
-                            }
-
-                            $error_texts[] = strtolower( (string) ( $api_error['message'] ?? '' ) );
-                            $error_texts[] = strtolower( (string) ( $api_error['code'] ?? '' ) );
-                        }
-                    }
-                }
-
-                if ( in_array( $error_code, [ 'cloudflare_request_failed', 'cloudflare_api_error' ], true ) ) {
-                    foreach ( $error_texts as $error_text ) {
-                        if ( $error_text !== '' && str_contains( $error_text, 'duplicate_of_existing' ) ) {
-                            $keep_existing[ $key ] = 'external';
-                            continue 2;
-                        }
-                    }
-                }
-
-                return $create;
+            if ( $operation === 'delete' ) {
+                $result = $this->delete_access_rule( $target );
+                $applied = ! is_wp_error( $result ) || (int) ( $result->get_error_data()['code'] ?? 0 ) === 404;
+            } else {
+                $rule = $desired[ $target ];
+                $result = $this->create_access_rule( (string) $rule['value'], (string) $rule['mode'], (string) $rule['note'] );
+                $applied = ! is_wp_error( $result ) || $this->is_duplicate_access_rule_error( $result );
             }
+
+            if ( ! $applied ) {
+                if ( $result->get_error_code() === 'cloudflare_rate_limited' ) {
+                    break;
+                }
+                return $result;
+            }
+            $done++;
         }
-
-        $conflicting_targets = array_values( array_unique( array_map( 'sanitize_text_field', $conflicting_targets ) ) );
-        $skipped_targets = array_values( array_unique( array_map( 'sanitize_text_field', $skipped_targets ) ) );
 
         return [
-            'success'           => true,
-            'mode'              => 'access_rules_fallback',
-            'managed'           => max( 0, count( $desired ) - count( $conflicting_targets ) ),
-            'warning_message'   => $this->build_conflicting_access_rule_message( $conflicting_targets ),
-            'warning_targets'   => $conflicting_targets,
-            'skipped_targets'   => $skipped_targets,
+            'success'         => true,
+            'block_entries'   => $block_entries,
+            'allow_entries'   => $allow_entries,
+            'dropped'         => $requested - count( $allow_entries ) - count( $block_entries ),
+            'remaining'       => count( $queue ) - $done + $deferred,
+            'warning_message' => $this->build_conflicting_access_rule_message( $conflicting_targets ),
+            'warning_targets' => array_values( array_unique( $conflicting_targets ) ),
+            'skipped_targets' => array_values( array_unique( $skipped_targets ) ),
         ];
+    }
+
+    /**
+     * @param string[]           $entries
+     * @param array<string,bool> $external
+     * @return string[]
+     */
+    private function fit_access_rule_slots( array $entries, string $mode, array $external, int &$slots ): array {
+        $kept = [];
+        foreach ( array_unique( $entries ) as $entry ) {
+            if ( isset( $external[ $mode . ':' . $entry ] ) ) {
+                $kept[] = $entry;
+            } elseif ( $slots > 0 ) {
+                $kept[] = $entry;
+                $slots--;
+            }
+        }
+
+        return $kept;
+    }
+
+    private function is_duplicate_access_rule_error( \WP_Error $error ): bool {
+        if ( ! in_array( $error->get_error_code(), [ 'cloudflare_request_failed', 'cloudflare_api_error' ], true ) ) {
+            return false;
+        }
+
+        $texts = [ $error->get_error_message() ];
+        $data = $error->get_error_data();
+        if ( is_array( $data ) ) {
+            $texts[] = (string) ( $data['raw_message'] ?? '' );
+            foreach ( is_array( $data['errors'] ?? null ) ? $data['errors'] : [] as $api_error ) {
+                if ( is_array( $api_error ) ) {
+                    $texts[] = (string) ( $api_error['message'] ?? '' );
+                    $texts[] = (string) ( $api_error['code'] ?? '' );
+                }
+            }
+        }
+
+        foreach ( $texts as $text ) {
+            if ( stripos( $text, 'duplicate_of_existing' ) !== false ) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**
@@ -1188,9 +1205,7 @@ class Api {
         return $compatible;
     }
 
-    // ---------------------------------------------------------------------
     // Helpers
-    // ---------------------------------------------------------------------
 
     public static function sanitize_list_name( string $name ): string {
         $name = strtolower( $name );

@@ -50,8 +50,6 @@ class Hardening implements Module {
     private const PASSWORD_POLICY_STATE_META = 'sitefort_password_policy_state';
     private const BREACHED_PASSWORD_LOGIN_CACHE_TTL = 86400;
 
-    private $plugin_name;
-    private $version;
     private $settings;
 
     private $system_tweaks;
@@ -60,8 +58,6 @@ class Hardening implements Module {
     private ?CaptchaProvider $captcha_provider = null;
 
     public function __construct( string $plugin_name, string $version ) {
-        $this->plugin_name = $plugin_name;
-        $this->version = $version;
         $this->load_settings();
     }
 
@@ -3490,29 +3486,6 @@ class Hardening implements Module {
         }
 
         return strtolower( $normalized );
-    }
-
-    /**
-     * Return the canonical identifier first, then the legacy raw form for
-     * backward-compatible lockout reads during upgrade.
-     *
-     * @param mixed $value
-     * @return string[]
-     */
-    public static function get_login_identifier_candidates( $value ): array {
-        $raw = self::sanitize_login_identifier_input( $value );
-        if ( $raw === '' ) {
-            return [];
-        }
-
-        $candidates = [ self::normalize_login_identifier( $raw ) ];
-        if ( $raw !== $candidates[0] ) {
-            $candidates[] = $raw;
-        }
-
-        return array_values( array_unique( array_filter( $candidates, static function ( $candidate ): bool {
-            return is_string( $candidate ) && $candidate !== '';
-        } ) ) );
     }
 
     /**

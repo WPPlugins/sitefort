@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace SiteFort\Modules\Scanner\FileIntegrity;
 
-// If this file is called directly, abort.
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
@@ -141,8 +140,6 @@ class FSMEngine {
 
 		return true;
 	}
-
-
 
 	/**
 	 * Bulk transition a batch of files directly from 'discovered' to 'hash_complete'.

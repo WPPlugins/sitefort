@@ -729,23 +729,7 @@ class LoginInterstitial {
 	}
 
 	private static function read_input_scalar( int $type, string $key ): string {
-		return self::sanitize_login_request_scalar( RequestInput::scalar( $type, $key ) );
-	}
-
-	/**
-	 * Preserve URL/token characters while removing invalid scalar request bytes.
-	 *
-	 * @param mixed $value
-	 */
-	public static function sanitize_login_request_scalar( $value ): string {
-		if ( ! is_scalar( $value ) ) {
-			return '';
-		}
-
-		$value = str_replace( "\0", '', (string) $value );
-		$value = preg_replace( '/[\x00-\x1F\x7F]/', '', $value );
-
-		return is_string( $value ) ? trim( $value ) : '';
+		return trim( RequestInput::without_controls( RequestInput::scalar( $type, $key ) ) );
 	}
 
 	/** Runs before a WordPress session exists, so the subject user is passed to the audit log explicitly. */

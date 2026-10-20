@@ -336,24 +336,6 @@ class UserScanner  {
     }
 
     /**
-     * Expected WordPress profile metadata often missing from injected accounts.
-     *
-     * @param int $user_id
-     * @return array<int,string>
-     */
-    private function get_missing_profile_meta( int $user_id ): array {
-        $missing = [];
-        foreach ( [ 'nickname', 'rich_editing', 'admin_color', 'show_admin_bar_front' ] as $key ) {
-            $value = get_user_meta( $user_id, $key, true );
-            if ( $value === '' || $value === null ) {
-                $missing[] = $key;
-            }
-        }
-
-        return $missing;
-    }
-
-    /**
      * Add canonical account context to user findings so the card can expand consistently.
      *
      * @param \WP_User $user
@@ -787,7 +769,7 @@ class UserScanner  {
 
                 $user_roles = ( $user_obj && is_array( $user_obj->roles ) ) ? array_values( $user_obj->roles ) : [];
                 $user_issue_blog_id = $this->get_user_issue_blog_id();
-                $missing_profile_meta = $this->get_missing_profile_meta( $user_id );
+                $missing_profile_meta = PrivilegedAccountInspector::get_missing_profile_meta( $user_id );
                 $user_meta = $this->build_user_issue_context(
                     $user_obj,
                     $user_roles,

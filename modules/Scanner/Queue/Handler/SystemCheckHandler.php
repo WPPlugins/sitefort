@@ -96,7 +96,7 @@ class SystemCheckHandler {
 				];
 			}
 
-			$orchestrator = new ScanOrchestrator( $scan_id, $controller );
+			$orchestrator = new ScanOrchestrator( $scan_id );
 			if ( $orchestrator->is_ready_for_finalize() ) {
 				$follow_ups[] = [
 					'task_type'    => 'finalize',

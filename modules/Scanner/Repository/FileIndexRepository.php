@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace SiteFort\Modules\Scanner\Repository;
 
-// If this file is called directly, abort.
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }

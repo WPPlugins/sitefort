@@ -3,12 +3,7 @@
 declare(strict_types=1);
 
 /**
- * IssueDisplayContractBuilder - Enrichment and UI Contract Building
- *
- * Extracted from IssueRepository to isolate enrichment logic from persistence.
- * Builds the display DTO and action policy that the frontend consumes as the
- * authoritative source of truth for card copy and available actions.
- *
+ * Builds scanner finding display data and permitted actions.
  */
 
 namespace SiteFort\Modules\Scanner\Repository;

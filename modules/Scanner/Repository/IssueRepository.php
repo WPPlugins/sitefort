@@ -538,6 +538,16 @@ class IssueRepository {
         $where = "{$issue_alias}.resolved_at = 0 AND ({$issue_alias}.scan_id != %s OR {$issue_alias}.scan_id IS NULL)";
         $params = [ $scan_id ];
 
+        // Content safety without an exact match cannot indirectly resolve an integrity issue.
+        $where .= " AND NOT EXISTS (
+            SELECT 1 FROM {$file_states_identifier} unassessed
+            WHERE unassessed.scan_id = %s AND unassessed.file_path = {$issue_alias}.file_path
+            AND (({$issue_alias}.type IN ('integrity','modified','core','malware','fake_image') AND unassessed.state IN ('error','scan_skipped')) OR
+                ({$issue_alias}.type IN ('integrity','modified','core') AND
+                JSON_UNQUOTE(JSON_EXTRACT(IF(JSON_VALID(unassessed.scan_result),unassessed.scan_result,'{}'),'$.integrity')) = 'unassessed'))
+        )";
+        $params[] = $scan_id;
+
 		if ( ! is_array( $domain_state ) ) {
 			// Only the reputation check verifies blocklist findings.
 			$where .= " AND {$issue_alias}.type <> 'blocklist'";
@@ -1199,27 +1209,6 @@ class IssueRepository {
         return self::getPrioritizedIssues( false, $limit, $offset, $type );
     }
 
-    /**
-     * Get all ignored issues with pagination.
-     *
-     * @param int|null $limit
-     * @param int|null $offset
-     * @return array Array of issues
-     */
-    public static function getIgnored( $limit = null, $offset = 0 ) {
-        global $wpdb;
-        $table = $wpdb->prefix . 'sitefort_issues';
-
-        $query = "SELECT * FROM " . self::table_identifier( $table ) . " WHERE is_ignored = 1 AND resolved_at = 0 ORDER BY updated_at DESC";
-
-        $effective_limit = $limit ?: 5000;
-        $query .= ' LIMIT %d OFFSET %d';
-
-        $rows = self::get_results_prepared( $query, $effective_limit, $offset );
-
-        return array_map( [ self::class, 'enrichIssue' ], $rows );
-    }
-
     public static function getIgnoredPrioritized( $limit = 50, $offset = 0, $type = null ) {
         return self::getPrioritizedIssues( true, $limit, $offset, $type );
     }
@@ -1316,37 +1305,6 @@ class IssueRepository {
     }
 
     /**
-     * Clear issues by scan ID.
-     * Used to prevent ghost items when starting a new scan.
-     *
-     * @param string $scan_id Scan session ID
-     * @return int Number of rows deleted
-     */
-    public static function clearByScanId( $scan_id ) {
-        global $wpdb;
-        $table = $wpdb->prefix . 'sitefort_issues';
-
-        // Only delete non-ignored issues (preserve user's ignore decisions)
-        return self::query_prepared(
-            "DELETE FROM " . self::table_identifier( $table ) . " WHERE scan_id = %s AND is_ignored = 0",
-            $scan_id
-        );
-    }
-
-    /**
-     * Clear all non-ignored issues.
-     * Used when starting a completely fresh scan.
-     *
-     * @return int Number of rows deleted
-     */
-    public static function clearActive() {
-        global $wpdb;
-        $table = $wpdb->prefix . 'sitefort_issues';
-
-        return self::query_literal( "DELETE FROM " . self::table_identifier( $table ) . " WHERE is_ignored = 0" );
-    }
-
-    /**
      * Fetch a single issue row by hash.
      *
      * @param string $hash Issue hash.
@@ -1360,75 +1318,6 @@ class IssueRepository {
             $hash
         );
         return is_array( $row ) ? $row : null;
-    }
-
-    /**
-     * Subset of the given paths that have an active (unresolved, non-ignored)
-     * integrity finding.
-     *
-     * @param array<int,string> $file_paths Relative file paths.
-     * @return array<int,string>
-     */
-    public static function getActiveIntegrityPaths( array $file_paths ): array {
-        global $wpdb;
-
-        $file_paths = array_values( array_unique( array_filter( array_map( 'strval', $file_paths ), static function ( $path ) {
-            return $path !== '';
-        } ) ) );
-        if ( empty( $file_paths ) ) {
-            return [];
-        }
-
-        $table        = self::table_identifier( $wpdb->prefix . 'sitefort_issues' );
-        $placeholders = implode( ',', array_fill( 0, count( $file_paths ), '%s' ) );
-        $sql          = "SELECT DISTINCT file_path FROM {$table}
-                WHERE resolved_at = 0
-                  AND is_ignored = 0
-                  AND type = %s
-                  AND file_path IN ({$placeholders})";
-
-        $rows  = self::get_results_prepared( $sql, IssueType::INTEGRITY, ...$file_paths );
-        $paths = [];
-        foreach ( $rows as $row ) {
-            if ( isset( $row['file_path'] ) ) {
-                $paths[] = (string) $row['file_path'];
-            }
-        }
-
-        return $paths;
-    }
-
-    /**
-     * Whether the file has an integrity finding, staged this scan or active from
-     * a previous one.
-     *
-     * @param string $scan_id   Current scan UUID.
-     * @param string $file_path Relative file path.
-     * @return bool
-     */
-    public static function hasIntegrityIssueForPath( string $scan_id, string $file_path ): bool {
-        if ( $file_path === '' ) {
-            return false;
-        }
-
-        if ( ! empty( self::getActiveIntegrityPaths( [ $file_path ] ) ) ) {
-            return true;
-        }
-
-        if ( $scan_id === '' ) {
-            return false;
-        }
-
-        global $wpdb;
-        $instances = self::table_identifier( $wpdb->prefix . 'sitefort_issue_instances' );
-        $staged    = self::get_var_prepared(
-            "SELECT 1 FROM {$instances} WHERE scan_run_id = %s AND type = %s AND file_path = %s LIMIT 1",
-            $scan_id,
-            IssueType::INTEGRITY,
-            $file_path
-        );
-
-        return null !== $staged;
     }
 
     /**
@@ -1655,24 +1544,6 @@ class IssueRepository {
     }
 
     /**
-     * Get count of issues for a specific scan session.
-     *
-     * @param string $scan_id
-     * @return int
-     */
-    public static function countByScanId( $scan_id ) {
-        global $wpdb;
-        $table = $wpdb->prefix . 'sitefort_issues';
-
-        $count = self::get_var_prepared(
-            "SELECT COUNT(*) FROM " . self::table_identifier( $table ) . " WHERE scan_id = %s AND resolved_at = 0",
-            $scan_id
-        );
-
-        return (int) $count;
-    }
-
-    /**
      * Get issue counts for dashboard.
      *
      * @return array ['active' => int, 'ignored' => int, 'by_type' => [...]]
@@ -1825,23 +1696,6 @@ class IssueRepository {
         return IssueDisplayContractBuilder::enrich( $row );
     }
 
-    public static function countActive( $type = null ) {
-        global $wpdb;
-        $table = $wpdb->prefix . 'sitefort_issues';
-
-        $where = "is_ignored = 0 AND resolved_at = 0";
-        $params = [];
-
-        if ( $type ) {
-            $where .= " AND type = %s";
-            $params[] = $type;
-        }
-
-        $sql = "SELECT COUNT(*) FROM " . self::table_identifier( $table ) . " WHERE {$where}";
-
-        return (int) self::get_var_prepared( $sql, ...$params );
-    }
-
     /**
      * Count staged issues for a running scan.
      *
@@ -1947,16 +1801,4 @@ class IssueRepository {
         return $wpdb->query( $prepared );
     }
 
-    /**
-     * Run a literal write query after caller-side validation.
-     *
-     * @param string $sql Fully assembled SQL.
-     * @return int|false
-     */
-    private static function query_literal( string $sql ) {
-        global $wpdb;
-
-        // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared,WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,PluginCheck.Security.DirectDB.UnescapedDBParameter -- Executes validated DDL/DML against plugin-owned issue tables.
-        return $wpdb->query( $sql );
-    }
 }

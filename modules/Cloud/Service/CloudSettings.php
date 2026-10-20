@@ -9,7 +9,6 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 use SiteFort\Includes\SecretManager;
-use SiteFort\Modules\Cloud\SecureApi;
 
 /**
  * CloudSettings
@@ -156,18 +155,6 @@ class CloudSettings {
         self::$all_settings_cache  = $settings;
         self::$all_settings_loaded = true;
 
-        return $settings;
-    }
-
-    /**
-     * Load cloud settings without secrets for UI or logging use.
-     *
-     * @return array<string, mixed>
-     */
-    public static function get_public(): array {
-        $settings = self::get_all();
-        unset( $settings['site_token'], $settings['site_secret'] );
-        $settings['license_key'] = self::mask_license_key_for_display( (string) ( $settings['license_key'] ?? '' ) );
         return $settings;
     }
 

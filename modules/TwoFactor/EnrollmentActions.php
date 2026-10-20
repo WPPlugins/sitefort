@@ -242,7 +242,7 @@ final class EnrollmentActions {
 	public static function reminder_summary( array $counts ): string {
 		$parts = [
 			$counts['sent'] > 0
-				? sprintf( /* translators: %s: number of reminders sent, used in the plural message. */ _n( 'Reminder sent.', '%s reminders sent.', $counts['sent'], 'sitefort' ), number_format_i18n( $counts['sent'] ) )
+				? sprintf( /* translators: %s: number of reminders sent. */ _n( '%s reminder sent.', '%s reminders sent.', $counts['sent'], 'sitefort' ), number_format_i18n( $counts['sent'] ) )
 				: __( 'No reminders sent.', 'sitefort' ),
 		];
 		if ( $counts['cooldown'] > 0 ) {

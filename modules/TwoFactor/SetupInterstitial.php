@@ -303,7 +303,7 @@ final class SetupInterstitial {
 	}
 
 	private static function input( int $type, string $key ): string {
-		return LoginInterstitial::sanitize_login_request_scalar( RequestInput::scalar( $type, $key ) );
+		return trim( RequestInput::without_controls( RequestInput::scalar( $type, $key ) ) );
 	}
 
 	/** @return never */

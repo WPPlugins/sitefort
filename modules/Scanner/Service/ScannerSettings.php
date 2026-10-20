@@ -6,13 +6,13 @@ namespace SiteFort\Modules\Scanner\Service;
 
 if ( ! defined( 'ABSPATH' ) ) { exit; }
 
-
 /**
  * Scanner settings defaults, validation, and storage helpers.
  */
 class ScannerSettings {
 
     private const REMOVED_SETTINGS_KEYS = [
+        'hash_cache_keys',
         'scope_core',
         'scope_vuln',
         'scope_plugins',
@@ -85,9 +85,6 @@ class ScannerSettings {
         $settings['hash_cache_epoch'] = sanitize_text_field(
             $existing['hash_cache_epoch'] ?? ( $defaults['hash_cache_epoch'] ?? '0' )
         );
-        $settings['hash_cache_keys'] = self::sanitize_hash_cache_keys(
-            $existing['hash_cache_keys'] ?? ( $defaults['hash_cache_keys'] ?? [] )
-        );
 
         $saved = self::save_settings( $settings );
         if ( $saved ) {
@@ -114,7 +111,6 @@ class ScannerSettings {
             'quarantine_retention_days' => 30,
             'malware_sig_version'=> '0.0.0', // Updated by Preflight
             'hash_cache_epoch'   => '0', // Updated by Preflight for global cache invalidation
-            'hash_cache_keys'    => [], // Internal: proof verification keys
         ];
     }
 
@@ -215,7 +211,7 @@ class ScannerSettings {
      * @return bool Success.
      */
     public static function set_internal_setting( string $key, $value ): bool {
-        $allowed = [ 'malware_sig_version', 'hash_cache_epoch', 'hash_cache_keys' ];
+        $allowed = [ 'malware_sig_version', 'hash_cache_epoch' ];
         if ( ! in_array( $key, $allowed, true ) ) {
             return false;
         }
@@ -225,34 +221,10 @@ class ScannerSettings {
             $settings[$key] = sanitize_text_field( (string) $value );
         } elseif ( $key === 'hash_cache_epoch' ) {
             $settings[$key] = sanitize_text_field( (string) $value );
-        } elseif ( $key === 'hash_cache_keys' ) {
-            $settings[$key] = self::sanitize_hash_cache_keys( is_array( $value ) ? $value : [] );
+
         }
 
         return self::save_settings( $settings );
-    }
-
-    public static function has_removed_settings(): bool {
-        $stored = self::get_stored_settings();
-
-        foreach ( self::REMOVED_SETTINGS_KEYS as $key ) {
-            if ( array_key_exists( $key, $stored ) ) {
-                return true;
-            }
-        }
-
-        return false;
-    }
-
-    public static function cleanup_removed_settings(): bool {
-        $stored = self::get_stored_settings();
-        $clean = self::strip_removed_settings( $stored );
-
-        if ( $clean === $stored ) {
-            return true;
-        }
-
-        return self::save_settings( $clean );
     }
 
     /**
@@ -314,35 +286,6 @@ class ScannerSettings {
         if ( \SiteFort\Includes\SettingsStore::ensure_table_exists() ) {
             self::$table_ready = true;
         }
-    }
-
-    /**
-     * Sanitize hash cache public keys before persistence.
-     *
-     * @param array $keys Raw key map.
-     * @return array<int, string>
-     */
-    private static function sanitize_hash_cache_keys( array $keys ): array {
-        $clean = [];
-        foreach ( $keys as $key_id => $public_key_b64 ) {
-            $kid = (int) $key_id;
-            if ( $kid < 0 || $kid > 255 ) {
-                continue;
-            }
-            if ( ! is_string( $public_key_b64 ) ) {
-                continue;
-            }
-            $public_key_b64 = trim( $public_key_b64 );
-            if ( $public_key_b64 === '' ) {
-                continue;
-            }
-            $raw = base64_decode( $public_key_b64, true );
-            if ( false === $raw || strlen( $raw ) !== 32 ) {
-                continue;
-            }
-            $clean[ $kid ] = $public_key_b64;
-        }
-        return $clean;
     }
 
     private static function strip_removed_settings( array $settings ): array {

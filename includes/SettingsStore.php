@@ -88,7 +88,6 @@ class SettingsStore {
     /** Cache TTL in seconds. Writes invalidate affected entries. */
     private const CACHE_TTL = 300;
 
-
     /**
      * Get all settings for a column, merged with defaults.
      *
@@ -196,7 +195,6 @@ class SettingsStore {
         self::invalidate_cache( $column );
     }
 
-
     /**
      * Migrate settings from wp_options to the custom table.
      *
@@ -282,7 +280,6 @@ class SettingsStore {
         $version = defined( 'SITEFORT_VERSION' ) ? SITEFORT_VERSION : '0';
         update_option( 'sitefort_settings_migrated', $version, false );
     }
-
 
     /**
      * Validate a column name against the whitelist.
@@ -607,8 +604,7 @@ class SettingsStore {
     }
 
     /**
-     * Single source of truth for the shared settings table schema, used by both
-     * this class and the activation Installer so the column list cannot drift.
+     * Settings table schema used by activation and runtime provisioning.
      *
      * @param string $table           Validated table name (unquoted, for dbDelta).
      * @param string $charset_collate Charset/collation clause from SchemaInspector.

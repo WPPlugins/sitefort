@@ -79,9 +79,7 @@ class FileCollector {
 		$this->file_index_repository = new FileIndexRepository();
 	}
 
-	// =========================================================================
 	// Public API
-	// =========================================================================
 
 	/**
 	 * Run a discovery batch.
@@ -274,9 +272,7 @@ class FileCollector {
 		return $content;
 	}
 
-	// =========================================================================
 	// Private helpers
-	// =========================================================================
 
 	/**
 	 * Returns the single DFS scan root: the WordPress installation directory.
@@ -414,9 +410,7 @@ class FileCollector {
 		] );
 	}
 
-	// =========================================================================
 	// Metadata helpers used by scanner hash and cloud checks.
-	// =========================================================================
 
 	private static function ensure_plugin_versions_loaded(): void {
 		if ( is_array( self::$plugin_versions_by_slug ) ) {

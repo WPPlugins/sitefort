@@ -45,6 +45,19 @@ class FinalizeHandler {
 			);
 		}
 
+		// Local hits are confirmed against the newest policy; requeued files hold finalize back.
+		if ( ! \SiteFort\Modules\Scanner\Service\ScanCachePolicy::revalidate_before_finalize( $scan_id ) ) {
+			return TaskResult::failed( 'Cached result revalidation is temporarily unavailable.' );
+		}
+		if ( ! $orchestrator->is_ready_for_finalize() ) {
+			return TaskResult::completed(
+				[
+					'status'  => 'deferred',
+					'message' => 'Rechecking cached results against current intelligence',
+				]
+			);
+		}
+
 		$this->stage_dead_task_issues( $scan_id, $dead_tasks );
 		if ( ! class_exists( '\SiteFort\Modules\Scanner\Service\ScanLogger' ) ) {
 			require_once dirname( dirname( __DIR__ ) ) . '/Service/ScanLogger.php';

@@ -1336,11 +1336,9 @@ class CommandExecutor {
 	 *
 	 * params: {
 	 *   "enabled": true|false,
-	 *   "auto_block_firewall_events": true|false,
 	 *   "event_threshold": 3,
 	 *   "event_window_minutes": 10,
-	 *   "event_ban_minutes": 120,
-	 *   "max_block_entries": 500
+	 *   "event_ban_minutes": 360
 	 * }
 	 */
 	private function cloudflare_policy_update( array $params ): array {
@@ -1351,11 +1349,9 @@ class CommandExecutor {
 		$manager = new \SiteFort\Modules\Cloudflare\Manager();
 		$policy = [];
 		$allowed_keys = [
-			'auto_block_firewall_events',
 			'event_threshold',
 			'event_window_minutes',
 			'event_ban_minutes',
-			'max_block_entries',
 		];
 
 		if ( array_key_exists( 'enabled', $params ) ) {

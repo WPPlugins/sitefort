@@ -700,29 +700,6 @@ class TaskQueueRepository {
 	}
 
 	/**
-	 * Count tasks by status for a scan.
-	 *
-	 * @param string $scan_id
-	 * @return array<string,int>
-	 */
-	public function count_by_status( string $scan_id ): array {
-		$results = $this->get_results_prepared(
-			"SELECT status, COUNT(*) AS count
-			FROM {$this->table_identifier()}
-			WHERE scan_id = %s
-			GROUP BY status",
-			$scan_id
-		);
-
-		$counts = [];
-		foreach ( $results as $row ) {
-			$counts[ (string) $row['status'] ] = (int) $row['count'];
-		}
-
-		return $counts;
-	}
-
-	/**
 	 * Determine whether any work still exists for this scan.
 	 *
 	 * @param string $scan_id

@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace SiteFort\Includes;
 
-if ( ! defined( 'ABSPATH' ) && ! defined( 'SITEFORT_STANDALONE_BOOTSTRAP' ) ) { exit; }
+defined( 'SITEFORT_STANDALONE_BOOTSTRAP' ) || defined( 'ABSPATH' ) || exit;
 
 /**
  * CDN and reverse-proxy providers as data. Resolution code looks these up

@@ -499,20 +499,6 @@ class AIMDController {
 	public function get_failure_count(): int {
 		return $this->upload_failures;
 	}
-	/**
-	 * Get current Upload Window size.
-	 * Respects Hard Limit on Cloud Queue.
-	 * 
-	 * @return int
-	 */
-	public function get_upload_window(): int {
-		$queue = $this->job_repo->count_by_scan_and_statuses(
-			$this->scan_id,
-			[ 'submitted', 'processing' ]
-		);
-
-		return $this->get_upload_window_for_queue( $queue );
-	}
 
 	private function get_upload_window_for_queue( int $queue ): int {
 		// Rate-limit or exponential backoff active - pause uploads.

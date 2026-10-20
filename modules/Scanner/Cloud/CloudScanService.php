@@ -15,11 +15,9 @@ use SiteFort\Modules\Scanner\Repository\CloudJobRepository;
 use SiteFort\Modules\Scanner\Repository\IssueRepository;
 use SiteFort\Modules\Scanner\Service\IssueType;
 use SiteFort\Modules\Scanner\Repository\HashCacheRepository;
-use SiteFort\Modules\Scanner\Security\HashCacheProof;
 use SiteFort\Modules\Scanner\Service\MalwareFindingFormatter;
 use SiteFort\Modules\Scanner\Service\ScanLogger;
 
-// If this file is called directly, abort.
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
@@ -133,7 +131,6 @@ class CloudScanService {
 		$this->hash_cache_repo = new HashCacheRepository();
 		$this->file_collector  = new FileCollector();
 
-		// Initialize API client
 		$settings = CloudSettings::get_all();
 		$license  = $settings['license_key'] ?? '';
 		$token    = $settings['site_token'] ?? '';
@@ -216,6 +213,7 @@ class CloudScanService {
 					'files'          => $payload_files,
 					'locale'         => ( WordPressCorePackage::read() )['locale'] ?? '',
 					'client_scan_id' => $this->scan_id,
+                    'cache_capabilities' => \SiteFort\Modules\Scanner\Security\VerdictReceipt::capabilities(),
 				],
 				SecureApi::SCANNER_WORKER_TIMEOUT_SECONDS,
 				SecureApi::SCANNER_WORKER_MAX_ATTEMPTS
@@ -226,7 +224,27 @@ class CloudScanService {
 				return $response;
 			}
 
+            \SiteFort\Modules\Scanner\Service\ScanCachePolicy::check_versions( $this->scan_id, $response );
 			$hash_results            = $response['hash_results'] ?? [];
+            $policy = \SiteFort\Modules\Scanner\Service\ScanCachePolicy::get( $this->scan_id );
+            $repository = new \SiteFort\Modules\Scanner\Repository\VerdictCacheRepository();
+            if ( $policy && $policy['mode'] === 'shadow' ) {
+                $candidates = $repository->get_bulk( $files, $policy );
+                $conflicts = 0;
+                foreach ( $candidates as $path => $cached ) {
+                    $live = $hash_results[ $path ] ?? [];
+                    if ( ( $live['status'] ?? '' ) !== $cached['verdict'] ||
+                        ( $live['integrity'] ?? 'unassessed' ) !== $cached['integrity'] || ! empty( $live['needs_upload'] ) ) {
+                        ++$conflicts;
+                    }
+                }
+                \SiteFort\Modules\Scanner\Service\ScanCachePolicy::record( $this->scan_id, 'shadow_compared', count( $candidates ) );
+                \SiteFort\Modules\Scanner\Service\ScanCachePolicy::record( $this->scan_id, 'shadow_conflicts', $conflicts );
+            }
+            $stored = $repository->store_bulk( $files, $hash_results, $policy );
+            \SiteFort\Modules\Scanner\Service\ScanCachePolicy::record( $this->scan_id, 'stored_receipts', $stored );
+            \SiteFort\Modules\Scanner\Service\ScanCachePolicy::record( $this->scan_id, 'live_hash_checks', count( $files ) );
+
 			$needs_upload            = $response['needs_upload'] ?? 0;
 			$skipped                 = $response['skipped'] ?? 0;
 			$signature_version       = $response['signature_version'] ?? 'unknown';
@@ -1016,7 +1034,7 @@ class CloudScanService {
 	// No confirmation endpoint needed - cloud detects uploads from S3 events
 
 	/**
-	 * Step 4: Poll for results (PRIMARY method - Retrieval via Bulk Polling).
+	 * Poll Intel jobs for results in bulk.
 	 *
 	 * Retrieves scan results from Intel Engine via vectorized polling.
 	 *
@@ -1032,6 +1050,7 @@ class CloudScanService {
 			'jobs/results',
 			[
 				'job_ids' => $job_ids,
+                'cache_capabilities' => \SiteFort\Modules\Scanner\Security\VerdictReceipt::capabilities(),
 			],
 			SecureApi::SCANNER_WORKER_TIMEOUT_SECONDS,
 			SecureApi::SCANNER_WORKER_MAX_ATTEMPTS
@@ -1056,6 +1075,7 @@ class CloudScanService {
 			return $response;
 		}
 
+        \SiteFort\Modules\Scanner\Service\ScanCachePolicy::check_versions( $this->scan_id, $response );
 		$raw_results = $response['results'] ?? [];
 		$mapped_results = [];
 
@@ -1085,7 +1105,6 @@ class CloudScanService {
 		return $mapped_results;
 	}
 
-
 	/**
 	 * Handle verified file (repository-verified, signature-immune).
 	 *
@@ -1108,9 +1127,10 @@ class CloudScanService {
 			[
 				'error_code'    => null,
 				'error_message' => null,
+				'scan_result'   => wp_json_encode( [ 'integrity' => $result['integrity'] ?? 'unassessed' ] ),
 			]
 		);
-		$this->clear_integrity_findings_for_file( $file_path );
+        if ( ( $result['integrity'] ?? '' ) === 'matched' ) { $this->clear_integrity_findings_for_file( $file_path ); }
 
 		do_action( 'sitefort_verified_file_cached', $file['file_path'], $file['id'] );
 	}
@@ -1138,9 +1158,10 @@ class CloudScanService {
 			[
 				'error_code'    => null,
 				'error_message' => null,
+				'scan_result'   => wp_json_encode( [ 'integrity' => $result['integrity'] ?? 'unassessed' ] ),
 			]
 		);
-		$this->clear_integrity_findings_for_file( $file_path );
+        if ( ( $result['integrity'] ?? '' ) === 'matched' ) { $this->clear_integrity_findings_for_file( $file_path ); }
 	}
 
 	/**
@@ -1331,7 +1352,7 @@ class CloudScanService {
 				return;
 			}
 			if ( $this->is_core_version_unindexed( $file_info ) ) {
-				$this->clear_integrity_findings_for_file( $file_path );
+				// An unavailable baseline cannot resolve an earlier integrity finding.
 				return;
 			}
 			$this->create_unknown_core_file_finding( $file, $result );
@@ -2042,34 +2063,10 @@ class CloudScanService {
 	 * @param string $current_signature Pinned signature version for safe verdicts.
 	 * @return bool
 	 */
-	public function cache_clean_verdict( array $file, array $verdict, string $status, string $current_signature ): bool {
-		if ( ! in_array( $status, [ 'verified', 'safe' ], true ) ) {
-			return false;
-		}
-
-		$proof_b64 = $verdict['proof'] ?? '';
-		$proof     = is_string( $proof_b64 ) ? base64_decode( $proof_b64, true ) : false;
-		if ( ! $proof ) {
-			return false;
-		}
-
-		$file_hash = (string) ( $file['file_hash'] ?? '' );
-		$signature = 'safe' === $status ? $current_signature : null;
-		if ( HashCacheRepository::has_manifest_context( $file ) ) {
-			$verified = HashCacheProof::verify( $file_hash, $proof );
-			if ( ! $verified || $verified['verdict'] !== $status ) {
-				return false;
-			}
-			return 'verified' === $status || ( ! empty( $signature ) && $verified['sig_version'] === $signature );
-		}
-
-		return $this->hash_cache_repo->upsert(
-			$file_hash,
-			$status,
-			$proof,
-			$signature
-		);
-	}
+    public function cache_clean_verdict( array $file, array $verdict, string $status, string $current_signature ): bool {
+        return in_array( $status, [ 'verified', 'safe' ], true ) && ( $verdict['status'] ?? '' ) === $status
+            && preg_match( '/\A[a-f0-9]{64}\z/', (string) ( $file['file_hash'] ?? '' ) ) === 1;
+    }
 
 	/**
 	 * Clear fake-image findings when a stronger malware finding supersedes them.

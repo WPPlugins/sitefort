@@ -78,8 +78,6 @@ class Manager {
         'mod_php.c',
     ];
 
-    /** @var resource|null */
-    private static $mutation_lock_handle = null;
     private static int $mutation_lock_depth = 0;
 
     private static function server_value( string $key ): string {
@@ -248,9 +246,7 @@ class Manager {
         return function_exists( 'apache_get_modules' );
     }
 
-    // ---------------------------------------------------------------
     // Public API
-    // ---------------------------------------------------------------
 
     /**
      * Detect the web server type for WAF bootstrap purposes.
@@ -360,14 +356,12 @@ class Manager {
             return null;
         }
 
-        self::$mutation_lock_handle = $handle;
         self::$mutation_lock_depth  = 1;
 
         try {
             return $callback();
         } finally {
             self::$mutation_lock_depth  = 0;
-            self::$mutation_lock_handle = null;
             flock( $handle, LOCK_UN );
             // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fclose -- Closing lock handle.
             fclose( $handle );
@@ -2360,9 +2354,7 @@ class Manager {
         ];
     }
 
-    // ---------------------------------------------------------------
     // Path helpers
-    // ---------------------------------------------------------------
 
     /**
      * @return string Absolute path to the data directory.
@@ -2578,9 +2570,7 @@ class Manager {
         }
     }
 
-    // ---------------------------------------------------------------
     // .htaccess management
-    // ---------------------------------------------------------------
 
     /**
      * Add the auto_prepend_file directive to .htaccess between SiteFort markers.
@@ -2737,9 +2727,7 @@ class Manager {
         return 'removed';
     }
 
-    // ---------------------------------------------------------------
     // Per-directory PHP config management
-    // ---------------------------------------------------------------
 
     /**
      * Write the auto_prepend_file directive into the active per-directory PHP config file.
@@ -2880,9 +2868,7 @@ class Manager {
         return trim( (string) $matches[1] );
     }
 
-    // ---------------------------------------------------------------
     // Data directory protection
-    // ---------------------------------------------------------------
 
     /**
      * Write protective files (index.php and .htaccess) into the data directory.

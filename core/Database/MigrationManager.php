@@ -205,14 +205,6 @@ final class MigrationManager {
 		return (int) ( $stored_map[ $module_key ] ?? 0 ) >= $target;
 	}
 
-	public static function clear_runtime_state(): void {
-		delete_option( self::SCHEMA_MAP_OPTION );
-		delete_option( self::LAST_ERROR_OPTION );
-		delete_option( self::LAST_RUN_OPTION );
-		delete_option( 'sitefort_db_migration_lock' );
-		wp_clear_scheduled_hook( self::CRON_HOOK );
-	}
-
 	/**
 	 * Last recorded migration failure, or null when the last run succeeded.
 	 *

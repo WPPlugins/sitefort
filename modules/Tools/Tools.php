@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace SiteFort\Modules\Tools;
 
-// If this file is called directly, abort.
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
@@ -18,28 +17,12 @@ use SiteFort\Includes\Module_Loader;
 class Tools implements Module {
 
 	/**
-	 * The plugin identifier.
-	 *
-	 * @var string
-	 */
-	private string $plugin_name;
-
-	/**
-	 * The plugin version.
-	 *
-	 * @var string
-	 */
-	private string $version;
-
-	/**
 	 * Constructor.
 	 *
 	 * @param string $plugin_name The name of the plugin.
 	 * @param string $version     The version of this plugin.
 	 */
 	public function __construct( string $plugin_name, string $version ) {
-		$this->plugin_name = $plugin_name;
-		$this->version     = $version;
 	}
 
 	/**

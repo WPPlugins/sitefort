@@ -206,9 +206,7 @@ class GeoIPService {
         return is_file( $this->mmdb_path ) && is_readable( $this->mmdb_path );
     }
 
-    // -------------------------------------------------------------------------
     // Cloudflare CF-IPCountry header
-    // -------------------------------------------------------------------------
 
     /**
      * Read country from the Cloudflare CF-IPCountry header.
@@ -247,9 +245,7 @@ class GeoIPService {
         return strlen( $code ) === 2 ? $code : null;
     }
 
-    // -------------------------------------------------------------------------
     // MMDB Reader (self-contained, minimal MaxMind MMDB binary parser)
-    // -------------------------------------------------------------------------
 
     /**
      * Check if the MMDB file is usable (exists, readable, metadata parseable).

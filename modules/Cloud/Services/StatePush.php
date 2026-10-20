@@ -16,9 +16,13 @@ use SiteFort\Modules\Firewall\FirewallConfigService;
 use SiteFort\Modules\Firewall\LockoutManager;
 use SiteFort\Modules\Hardening\LockoutRegistry;
 
+require_once __DIR__ . '/PeriodicSync.php';
+
 class StatePush {
 
 	private const DIRTY_KEY = 'sitefort_state_dirty';
+	// Keep pending changes through a full-day Retry-After window.
+	private const DIRTY_TTL = 2 * DAY_IN_SECONDS;
 
 	public const DISPATCH_HOOK = 'sitefort_state_dispatch';
 
@@ -63,7 +67,6 @@ class StatePush {
 		'site_health', 'scanner_settings',
 	];
 
-
 	/**
 	 * Register WordPress hooks for event-driven state pushing.
 	 * Called during module initialization.
@@ -73,10 +76,10 @@ class StatePush {
 
 		// Deferred dispatch handler.
 		add_action( self::DISPATCH_HOOK, [ __CLASS__, 'process_deferred' ] );
-		add_action( self::LOW_PRIORITY_DISPATCH_HOOK, [ __CLASS__, 'process_deferred' ] );
+		add_action( self::LOW_PRIORITY_DISPATCH_HOOK, [ __CLASS__, 'process_low_priority' ] );
 		add_action( self::NOTIFICATION_DISPATCH_HOOK, [ __CLASS__, 'process_notification_event_batch' ], 10, 2 );
 		add_action( self::AUDIT_DISPATCH_HOOK, [ __CLASS__, 'process_audit_event_batch' ], 10, 2 );
-		add_action( 'sitefort_daily_event', [ OutboundEventDispatcher::class, 'maintain' ], 50, 0 );
+		add_action( PeriodicSync::MAINTENANCE_HOOK, [ OutboundEventDispatcher::class, 'maintain' ], 50, 0 );
 		add_action( 'admin_init', [ __CLASS__, 'retire_legacy_payload_schedules' ], 18, 0 );
 		add_action( 'admin_init', [ __CLASS__, 'import_legacy_audit_buffer' ], 19, 0 );
 		add_action( 'admin_init', [ OutboundEventDispatcher::class, 'ensure_scheduled' ], 20, 0 );
@@ -155,7 +158,6 @@ class StatePush {
 		$this->ensure_snapshot_schema_alignment();
 	}
 
-
 	/**
 	 * Mark a state domain dirty and schedule a deferred push.
 	 */
@@ -178,7 +180,7 @@ class StatePush {
 		);
 
 		if ( $next !== $dirty ) {
-			set_transient( self::DIRTY_KEY, wp_json_encode( $next ), HOUR_IN_SECONDS );
+			set_transient( self::DIRTY_KEY, wp_json_encode( $next ), self::DIRTY_TTL );
 		}
 
 		if ( $schedule_dispatch ) {
@@ -213,7 +215,7 @@ class StatePush {
 			if ( empty( $valid ) ) {
 				delete_transient( self::DIRTY_KEY );
 			} else {
-				set_transient( self::DIRTY_KEY, wp_json_encode( $valid ), HOUR_IN_SECONDS );
+				set_transient( self::DIRTY_KEY, wp_json_encode( $valid ), self::DIRTY_TTL );
 			}
 		}
 
@@ -221,13 +223,12 @@ class StatePush {
 	}
 
 	/**
-	 * Clear dirty flags for the given domains (or all).
+	 * Clear dirty flags for the given domains.
 	 *
-	 * @param string[] $domains Domains to clear.  Empty = clear all.
+	 * @param string[] $domains Domains to clear.
 	 */
-	private static function clear_dirty( array $domains = [] ): void {
+	private static function clear_dirty( array $domains ): void {
 		if ( empty( $domains ) ) {
-			delete_transient( self::DIRTY_KEY );
 			return;
 		}
 
@@ -235,8 +236,20 @@ class StatePush {
 		if ( empty( $remaining ) ) {
 			delete_transient( self::DIRTY_KEY );
 		} else {
-			set_transient( self::DIRTY_KEY, wp_json_encode( $remaining ), HOUR_IN_SECONDS );
+			set_transient( self::DIRTY_KEY, wp_json_encode( $remaining ), self::DIRTY_TTL );
 		}
+	}
+
+	private static function finish_background_push( array $result, array $domains ): array {
+		if ( ! empty( $result['success'] ) ) {
+			self::clear_dirty( $domains );
+		} else {
+			$dirty = self::get_dirty_domains();
+			if ( $dirty ) {
+				set_transient( self::DIRTY_KEY, wp_json_encode( $dirty ), self::DIRTY_TTL );
+			}
+		}
+		return $result;
 	}
 
 	/**
@@ -245,20 +258,8 @@ class StatePush {
 	private static function ensure_dispatch_scheduled( bool $low_priority = false ): void {
 		$hook  = $low_priority ? self::LOW_PRIORITY_DISPATCH_HOOK : self::DISPATCH_HOOK;
 		$delay = $low_priority ? self::LOW_PRIORITY_DISPATCH_DELAY : self::DISPATCH_DELAY;
-
-		if ( function_exists( '\\as_has_scheduled_action' ) && function_exists( '\\as_schedule_single_action' ) ) {
-			if ( ! \as_has_scheduled_action( $hook, [], 'sitefort_cloud' ) ) {
-				\as_schedule_single_action( time() + $delay, $hook, [], 'sitefort_cloud' );
-			}
-			return;
-		}
-
-		// WP-Cron fallback.
-		if ( ! wp_next_scheduled( $hook ) ) {
-			wp_schedule_single_event( time() + $delay, $hook );
-		}
+		PeriodicSync::schedule_dispatch( $hook, $delay );
 	}
-
 
 	public static function mark_environment_dirty(): void {
 		self::mark_dirty( 'environment' );
@@ -294,10 +295,6 @@ class StatePush {
 
 	public static function mark_cloudflare_dirty(): void {
 		self::mark_dirty( 'cloudflare_status' );
-	}
-
-	public static function mark_security_metrics_dirty(): void {
-		self::mark_dirty( 'security_metrics' );
 	}
 
 	public static function mark_runtime_lockout_dirty( string $identifier = '', string $type = '' ): void {
@@ -342,29 +339,48 @@ class StatePush {
 		self::mark_domains_dirty( self::ALL_DOMAINS, true );
 	}
 
-
 	/**
 	 * Process deferred state push.  Runs in an Action Scheduler async action.
 	 * Pushes only dirty domains, then clears their flags on success.
 	 */
 	public static function process_deferred(): void {
+		PeriodicSync::run( self::DISPATCH_HOOK, static function (): array { return self::push_dirty(); } );
+	}
+
+	public static function process_low_priority(): void {
+		PeriodicSync::run( self::LOW_PRIORITY_DISPATCH_HOOK, static function (): array { return self::push_dirty(); } );
+	}
+
+	private static function push_dirty(): array {
 		$dirty = self::get_dirty_domains();
 		if ( empty( $dirty ) ) {
-			return;
+			return [ 'success' => true ];
 		}
 
 		$instance = new self();
 		$api = $instance->get_api();
 		if ( ! $api ) {
-			return; // Not connected - flags stay dirty for daily catch-all.
+			return [ 'success' => true ];
 		}
 
-		// Atomic batch: any failure leaves all flags dirty for the daily catch-all.
-		if ( $instance->push_domains_batch( $api, $dirty ) ) {
-			self::clear_dirty( $dirty );
+		if ( in_array( 'security_metrics', $dirty, true ) ) {
+			$attempted = false;
+			$result = [ 'success' => false, 'retryable' => true ];
+			PeriodicSync::run( 'sitefort_metrics_push', static function () use ( $instance, $api, $dirty, &$attempted, &$result ): array {
+				$attempted = true;
+				$result = self::finish_background_push( $instance->push_domains_result( $api, $dirty ), $dirty );
+				return $result;
+			} );
+			if ( $attempted ) {
+				return $result;
+			}
+			$dirty = array_values( array_diff( $dirty, [ 'security_metrics' ] ) );
 		}
+		if ( ! $dirty ) {
+			return [ 'success' => true ];
+		}
+		return self::finish_background_push( $instance->push_domains_result( $api, $dirty ), $dirty );
 	}
-
 
 	/**
 	 * Buffer a notification event for asynchronous batched delivery.
@@ -599,58 +615,15 @@ class StatePush {
 		}
 	}
 
-
-	/**
-	 * Run a full state push across all domains.
-	 * Called from the daily sync.  Acts as the catch-all safety net -
-	 * only clears dirty flags for domains that succeeded.
-	 */
-	public function run(): void {
-		$api = $this->get_api();
-		if ( ! $api ) {
-			return;
-		}
-
-		if ( $this->push_domains_batch( $api, self::ALL_DOMAINS ) ) {
-			self::clear_dirty( self::ALL_DOMAINS );
-		}
-	}
-
-
-	/**
-	 * Push a single state domain.
-	 *
-	 * @return bool True if the push was accepted (2xx).
-	 */
-	private function push_domain( SecureApi $api, string $domain ): bool {
-		switch ( $domain ) {
-			case 'environment':
-				return $this->push_environment( $api );
-			case 'hardening':
-				return $this->push_hardening( $api );
-			case 'firewall':
-				return $this->push_firewall( $api );
-			case 'scan_results':
-				return $this->push_scan_results( $api );
-			case 'two_factor':
-				return $this->push_two_factor( $api );
-			case 'notification':
-				return $this->push_notification( $api );
-			case 'cloudflare_status':
-				return $this->push_cloudflare_status( $api );
-			case 'security_metrics':
-				return $this->push_security_metrics( $api );
-			case 'site_health':
-				return $this->push_site_health( $api );
-			case 'scanner_settings':
-				return $this->push_scanner_settings( $api );
-			default:
-				return false;
-		}
-	}
-
-	private function push_environment( SecureApi $api ): bool {
-		return $this->send_event( $api, 'state.environment', $this->build_environment_payload() );
+	public static function push_daily_state(): void {
+		PeriodicSync::run( 'sitefort_daily_state_push', static function (): array {
+			$instance = new self();
+			$api = $instance->get_api();
+			if ( ! $api ) {
+				return [ 'success' => true ];
+			}
+			return self::finish_background_push( $instance->push_domains_result( $api, self::ALL_DOMAINS ), self::ALL_DOMAINS );
+		} );
 	}
 
 	private function build_environment_payload(): array {
@@ -720,14 +693,6 @@ class StatePush {
 		];
 	}
 
-	private function push_hardening( SecureApi $api ): bool {
-		$payload = $this->build_hardening_payload();
-		if ( $payload === null ) {
-			return true;
-		}
-		return $this->send_event( $api, 'state.hardening', $payload );
-	}
-
 	private function build_hardening_payload(): ?array {
 		if ( ! class_exists( '\\SiteFort\\Modules\\Hardening\\Hardening' ) ) {
 			return null;
@@ -775,10 +740,6 @@ class StatePush {
 		return $safe;
 	}
 
-	private function push_firewall( SecureApi $api ): bool {
-		return $this->send_event( $api, 'state.firewall', $this->build_firewall_payload() );
-	}
-
 	private function build_firewall_payload(): array {
 		$defaults = \SiteFort\Modules\Firewall\FirewallSettings::defaults();
 		$current = \SiteFort\Modules\Firewall\FirewallSettings::redact_sensitive_keys(
@@ -816,10 +777,6 @@ class StatePush {
 		return $safe;
 	}
 
-	private function push_scanner_settings( SecureApi $api ): bool {
-		return $this->send_event( $api, 'state.scanner_settings', $this->build_scanner_settings_payload() );
-	}
-
 	private function build_scanner_settings_payload(): array {
 		$settings = \SiteFort\Modules\Scanner\Service\ScannerSettings::get_all();
 
@@ -829,10 +786,6 @@ class StatePush {
 			'scanExclusions'            => (string) ( $settings['scanExclusions'] ?? '' ),
 			'quarantine_retention_days' => (int) ( $settings['quarantine_retention_days'] ?? 30 ),
 		];
-	}
-
-	private function push_scan_results( SecureApi $api, bool $critical = false ): bool {
-		return $this->send_event( $api, 'state.scan_results', $this->build_scan_results_payload(), $critical );
 	}
 
 	private function build_scan_results_payload(): array {
@@ -1274,11 +1227,6 @@ class StatePush {
 		return '';
 	}
 
-
-	private function push_two_factor( SecureApi $api ): bool {
-		return $this->send_event( $api, 'state.two_factor', $this->build_two_factor_payload() );
-	}
-
 	private function build_two_factor_payload(): array {
 		$defaults = class_exists( '\\SiteFort\\Modules\\TwoFactor\\TwoFactor' )
 			? \SiteFort\Modules\TwoFactor\TwoFactor::get_default_settings()
@@ -1407,7 +1355,7 @@ class StatePush {
 		}
 
 		$notification_settings = new \SiteFort\Modules\Notifications\NotificationSettings();
-		$settings              = $notification_settings->get_redacted( true );
+		$settings              = $notification_settings->get_redacted();
 		if ( ! is_array( $settings ) || empty( $settings ) ) {
 			return null;
 		}
@@ -1415,10 +1363,6 @@ class StatePush {
 		$settings['available_admin_contacts'] = $notification_settings->get_available_admin_contacts();
 
 		return $settings;
-	}
-
-	private function push_cloudflare_status( SecureApi $api ): bool {
-		return $this->send_event( $api, 'state.cloudflare_status', $this->build_cloudflare_status_payload() );
 	}
 
 	private function build_cloudflare_status_payload(): array {
@@ -1451,15 +1395,15 @@ class StatePush {
 					'last_checked_at' => (int) ( $plan_source['last_checked_at'] ?? 0 ),
 				];
 				$limits = [
-					'max_block_entries' => (int) ( $limits_source['max_block_entries'] ?? 0 ),
-					'max_allow_entries' => (int) ( $limits_source['max_allow_entries'] ?? 0 ),
+					'max_list_items'   => (int) ( $limits_source['max_list_items'] ?? 10000 ),
+					'max_custom_lists' => (int) ( $limits_source['max_custom_lists'] ?? 1 ),
 				];
 				$policy = [
-					'auto_block_firewall_events' => ! empty( $policy_source['auto_block_firewall_events'] ),
+					// Always on with sync; Console still reads this flag.
+					'auto_block_firewall_events' => true,
 					'event_threshold'            => (int) ( $policy_source['event_threshold'] ?? 0 ),
 					'event_window_minutes'       => (int) ( $policy_source['event_window_minutes'] ?? 0 ),
 					'event_ban_minutes'          => (int) ( $policy_source['event_ban_minutes'] ?? 0 ),
-					'max_block_entries'          => (int) ( $policy_source['max_block_entries'] ?? 0 ),
 				];
 				$sync = [
 					'pending'       => ! empty( $sync_source['pending'] ),
@@ -1483,10 +1427,6 @@ class StatePush {
 			'policy'     => $policy,
 			'sync'       => $sync,
 		];
-	}
-
-	private function push_security_metrics( SecureApi $api ): bool {
-		return $this->send_event( $api, 'state.security_metrics', $this->build_security_metrics_payload() );
 	}
 
 	private function build_security_metrics_payload(): array {
@@ -1557,14 +1497,6 @@ class StatePush {
 		$data['active_lockouts_user'] = (int) ( $active_lockouts['user'] ?? 0 );
 
 		return $data;
-	}
-
-	private function push_site_health( SecureApi $api, bool $critical = false ): bool {
-		$payload = $this->build_site_health_payload();
-		if ( $payload === null ) {
-			return false;
-		}
-		return $this->send_event( $api, 'state.site_health', $payload, $critical );
 	}
 
 	private function build_site_health_payload(): ?array {
@@ -1653,7 +1585,6 @@ class StatePush {
 
 		return false;
 	}
-
 
 	/**
 	 * Buffer a critical audit event for asynchronous batched delivery.
@@ -2131,7 +2062,7 @@ class StatePush {
 	}
 
 	/**
-	 * Push security metrics hourly via WP-Cron.
+	 * Push the hourly security metrics snapshot.
 	 */
 	public static function push_hourly_metrics(): void {
 		$instance = new self();
@@ -2140,7 +2071,9 @@ class StatePush {
 			return;
 		}
 
-		$instance->push_domain( $api, 'security_metrics' );
+		PeriodicSync::run( 'sitefort_metrics_push', static function () use ( $instance, $api ): array {
+			return self::finish_background_push( $instance->push_domains_result( $api, [ 'security_metrics' ] ), [ 'security_metrics' ] );
+		} );
 	}
 
 	/**
@@ -2169,7 +2102,7 @@ class StatePush {
 	 * state transitions without waiting for the deferred dirty-flag flush.
 	 */
 	public static function push_scan_state_now(): void {
-		self::do_scan_state_push( true );
+		self::do_scan_state_push();
 	}
 
 	/**
@@ -2184,13 +2117,13 @@ class StatePush {
 		if ( ! in_array( 'scan_results', $dirty, true ) && ! in_array( 'site_health', $dirty, true ) ) {
 			return; // Already pushed successfully.
 		}
-		self::do_scan_state_push( true );
+		self::do_scan_state_push();
 	}
 
 	/**
 	 * Push scan_results + site_health synchronously.
 	 */
-	private static function do_scan_state_push( bool $critical = false ): void {
+	private static function do_scan_state_push(): void {
 		$instance = new self();
 		$api = $instance->get_api();
 		if ( ! $api ) {
@@ -2198,7 +2131,11 @@ class StatePush {
 		}
 
 		$domains = [ 'scan_results', 'site_health' ];
-		if ( $instance->push_domains_batch( $api, $domains, $critical ) ) {
+		$events = $instance->build_domain_events( $domains );
+		if ( ! $events || $api->post_control_plane( 'services/state/push', [
+			'events' => $events,
+			'plugin_version' => defined( 'SITEFORT_VERSION' ) ? SITEFORT_VERSION : '1.0.0',
+		] ) ) {
 			self::clear_dirty( $domains );
 		} else {
 			sitefort_log( '[SiteFort] scan state push: batch failed' );
@@ -2222,7 +2159,6 @@ class StatePush {
 
 		sitefort_log( '[SiteFort] notification state push: state.notification failed' );
 	}
-
 
 	/**
 	 * Build a SecureApi instance from stored credentials, or null if not connected.
@@ -2319,8 +2255,7 @@ class StatePush {
 	/**
 	 * Send a state event to Console.
 	 *
-	 * Uses post_background() (5 s timeout, 1 retry) - designed to run
-	 * inside Action Scheduler or WP-Cron workers, never on a user request.
+	 * Background retries are scheduled by the worker.
 	 *
 	 * @return bool True if Console accepted the event (2xx).
 	 */
@@ -2331,26 +2266,6 @@ class StatePush {
 			'event_id'       => $event_id,
 			'event_type'     => $event_type,
 			'data'           => $data,
-			'plugin_version' => defined( 'SITEFORT_VERSION' ) ? SITEFORT_VERSION : '1.0.0',
-		];
-
-		if ( $critical ) {
-			return $api->post_control_plane( 'services/state/push', $payload );
-		}
-
-		return $api->post_background( 'services/state/push', $payload );
-	}
-
-	/**
-	 * @param array<int,array{event_id:string,event_type:string,data:array<string,mixed>}> $events
-	 */
-	private function send_event_batch( SecureApi $api, array $events, bool $critical = false ): bool {
-		if ( empty( $events ) ) {
-			return true;
-		}
-
-		$payload = [
-			'events'         => $events,
 			'plugin_version' => defined( 'SITEFORT_VERSION' ) ? SITEFORT_VERSION : '1.0.0',
 		];
 
@@ -2412,12 +2327,18 @@ class StatePush {
 		];
 	}
 
-	/**
-	 * Push the named state domains in one batched POST. All-or-nothing.
-	 *
-	 * @param array<int,string> $domains
-	 */
-	private function push_domains_batch( SecureApi $api, array $domains, bool $critical = false ): bool {
+	private function push_domains_result( SecureApi $api, array $domains ): array {
+		$events = $this->build_domain_events( $domains );
+		if ( ! $events ) {
+			return [ 'success' => true ];
+		}
+		return $api->post_background_detailed( 'services/state/push', [
+			'events' => $events,
+			'plugin_version' => defined( 'SITEFORT_VERSION' ) ? SITEFORT_VERSION : 'dev',
+		] );
+	}
+
+	private function build_domain_events( array $domains ): array {
 		$events = [];
 		foreach ( $domains as $domain ) {
 			$event = $this->build_domain_event( $domain );
@@ -2426,11 +2347,7 @@ class StatePush {
 			}
 		}
 
-		if ( empty( $events ) ) {
-			return true;
-		}
-
-		return $this->send_event_batch( $api, $events, $critical );
+		return $events;
 	}
 
 	/**

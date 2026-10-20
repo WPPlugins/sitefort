@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace SiteFort\Modules\Multisite;
 
-// If this file is called directly, abort.
 if ( ! defined( 'ABSPATH' ) ) {
     exit;
 }
@@ -13,12 +12,8 @@ use SiteFort\Includes\Interfaces\Module;
 use SiteFort\Includes\Module_Loader;
 
 class Multisite implements Module {
-    private string $plugin_name;
-    private string $version;
 
     public function __construct( string $plugin_name, string $version ) {
-        $this->plugin_name = $plugin_name;
-        $this->version     = $version;
     }
 
     public function initialize( Module_Loader $loader ): void {

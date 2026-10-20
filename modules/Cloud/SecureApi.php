@@ -281,67 +281,14 @@ class SecureApi {
     }
 
     /**
-     * Lightweight POST for background workers (Action Scheduler).
-     *
-     * Uses a short timeout (5 s) and a single retry.  Designed to run
-     * inside an Action Scheduler async action so it never blocks a
-     * user-facing request.  Returns true on 2xx, false on failure.
+     * Send once; the caller handles retries.
      *
      * @param string $endpoint API endpoint.
      * @param array  $body     Request body.
      * @return bool Whether the request succeeded (2xx).
      */
     public function post_background( string $endpoint, array $body = [] ): bool {
-        $url = $this->resolve_endpoint( $endpoint );
-        if ( is_wp_error( $url ) ) {
-            return false;
-        }
-        $url = $this->with_console_site_url( $url );
-
-        $backoff_key = $this->get_backoff_transient_key( 'POST', $url );
-        $backoff_until = (int) get_transient( $backoff_key );
-        if ( $backoff_until > 0 && time() < $backoff_until ) {
-            return false;
-        }
-
-        $flags = 0;
-        if ( defined( 'JSON_INVALID_UTF8_SUBSTITUTE' ) ) {
-            $flags |= JSON_INVALID_UTF8_SUBSTITUTE;
-        }
-        $json_body = json_encode( $body, $flags );
-        if ( $json_body === false ) {
-            return false;
-        }
-
-        $max_attempts = 2; // 1 try + 1 retry.
-        for ( $attempt = 1; $attempt <= $max_attempts; $attempt++ ) {
-            $headers  = $this->get_signed_headers( 'POST', $url, $json_body );
-            $response = wp_remote_post( $url, [
-                'body'      => $json_body,
-                'headers'   => $headers,
-                'timeout'   => 5,
-                'sslverify' => true,
-                'redirection' => 0,
-            ] );
-
-            if ( ! is_wp_error( $response ) ) {
-                $code = wp_remote_retrieve_response_code( $response );
-                if ( $code >= 200 && $code < 300 ) {
-                    return true;
-                }
-                $this->capture_migration_pending_response( $response );
-                if ( $code < 500 ) {
-                    return false; // Client error - no point retrying.
-                }
-            }
-
-            if ( $attempt < $max_attempts ) {
-                // Non-blocking backoff: store expiry in a transient instead of sleeping.
-                set_transient( $backoff_key, time() + 1, 1 );
-            }
-        }
-
-        return false;
+        return $this->post_background_detailed( $endpoint, $body )['success'];
     }
 
     /**
@@ -394,16 +341,20 @@ class SecureApi {
         }
 
         $headers  = $this->get_signed_headers( 'POST', $url, $json_body );
-        $response = wp_remote_post(
-            $url,
-            [
-                'body'      => $json_body,
-                'headers'   => $headers,
-                'timeout'   => max( 1, min( 15, $timeout_seconds ) ),
-                'sslverify' => true,
-                'redirection' => 0,
-            ]
-        );
+        try {
+            $response = wp_remote_post(
+                $url,
+                [
+                    'body'        => $json_body,
+                    'headers'     => $headers,
+                    'timeout'     => max( 1, min( 15, $timeout_seconds ) ),
+                    'sslverify'   => true,
+                    'redirection' => 0,
+                ]
+            );
+        } catch ( \Throwable $error ) {
+            $response = new \WP_Error( 'http_exception', $error->getMessage() );
+        }
 
         $failure['request_made'] = true;
         if ( is_wp_error( $response ) ) {
@@ -443,22 +394,13 @@ class SecureApi {
             $message = __( 'Console rejected the outbound event.', 'sitefort' );
         }
 
-        $retry_after = 0;
-        $retry_header = trim( (string) wp_remote_retrieve_header( $response, 'retry-after' ) );
-        if ( ctype_digit( $retry_header ) ) {
-            $retry_after = (int) $retry_header;
-        } elseif ( $retry_header !== '' ) {
-            $retry_at = strtotime( $retry_header );
-            if ( false !== $retry_at ) {
-                $retry_after = max( 0, $retry_at - time() );
-            }
-        }
+        $retry_after = $this->response_retry_after( $response, is_array( $response_body ) ? $response_body : [] );
 
         $retryable = $code === 0
             || in_array( $code, [ 401, 403, 408, 409, 425, 429 ], true )
             || $code >= 500;
         if ( $retryable ) {
-            $route_backoff = max( 1, min( 300, $retry_after > 0 ? $retry_after : 1 ) );
+            $route_backoff = max( 1, $retry_after );
             set_transient( $backoff_key, time() + $route_backoff, $route_backoff );
         }
 

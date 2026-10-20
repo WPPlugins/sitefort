@@ -22,15 +22,11 @@ use SiteFort\Modules\Hardening\LockoutUnlockLink;
  */
 class Notifications implements Module {
 
-	private string $plugin_name;
-	private string $version;
 	private NotificationSettings $settings;
 	private NotificationService $service;
 	private WebhookDelivery $webhook;
 
 	public function __construct( string $plugin_name, string $version ) {
-		$this->plugin_name = $plugin_name;
-		$this->version     = $version;
 		$this->settings    = new NotificationSettings();
 		$this->service     = new NotificationService( $this->settings );
 		$this->webhook     = new WebhookDelivery( $this->settings );
@@ -685,7 +681,7 @@ class Notifications implements Module {
 		}
 
 		$raw   = $this->get_ajax_json_payload( 'settings', '{}' );
-		$input = $this->decode_ajax_json_array( $raw );
+		$input = RequestInput::json_array( $raw );
 
 		if ( null === $input ) {
 			wp_send_json_error( [ 'message' => __( 'Invalid settings', 'sitefort' ) ] );
@@ -717,7 +713,7 @@ class Notifications implements Module {
 	 * @return array<string,mixed>
 	 */
 	private function build_settings_response( bool $include_admin_contacts = true ): array {
-		$response = $this->settings->get_redacted( true );
+		$response = $this->settings->get_redacted();
 		$response['fallback_recipient_email'] = $this->settings->get_fallback_recipient_email();
 
 		if ( $include_admin_contacts ) {
@@ -774,49 +770,6 @@ class Notifications implements Module {
 	 */
 	public static function sanitize_ajax_json_payload( $value ): string {
 		return is_scalar( $value ) ? str_replace( "\0", '', (string) $value ) : '';
-	}
-
-	/**
-	 * Decode and structurally sanitize an AJAX JSON settings payload before the
-	 * notification settings service applies field-specific validation.
-	 *
-	 * @return array<mixed>|null
-	 */
-	private function decode_ajax_json_array( string $raw ): ?array {
-		$decoded = json_decode( $raw, true );
-		if ( ! is_array( $decoded ) ) {
-			return null;
-		}
-
-		return self::sanitize_decoded_json_payload( $decoded );
-	}
-
-	/**
-	 * @param mixed $value
-	 * @return mixed
-	 */
-	private static function sanitize_decoded_json_payload( $value ) {
-		if ( is_array( $value ) ) {
-			$sanitized = [];
-			foreach ( $value as $key => $item ) {
-				$clean_key = is_int( $key )
-					? $key
-					: (string) preg_replace( '/[\x00-\x1F\x7F]/', '', sanitize_text_field( wp_check_invalid_utf8( (string) $key ) ) );
-				if ( ! is_int( $key ) && '' === $clean_key ) {
-					continue;
-				}
-
-				$sanitized[ $clean_key ] = self::sanitize_decoded_json_payload( $item );
-			}
-
-			return $sanitized;
-		}
-
-		if ( is_string( $value ) ) {
-			return str_replace( "\0", '', wp_check_invalid_utf8( $value ) );
-		}
-
-		return is_scalar( $value ) || null === $value ? $value : null;
 	}
 
 	private static function two_factor_method_label( string $method ): string {

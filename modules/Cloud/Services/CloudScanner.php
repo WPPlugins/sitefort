@@ -54,12 +54,16 @@ class CloudScanner {
             $body['due_at'] = $due_at;
         }
 
-        return $api->post(
-            'services/intelligence/scan/start-session',
-            $body,
-            SecureApi::SCANNER_WORKER_TIMEOUT_SECONDS,
-            SecureApi::SCANNER_WORKER_MAX_ATTEMPTS
+        $nonce = '';
+        try { $nonce = bin2hex( random_bytes( 32 ) ); } catch ( \Throwable $error ) { /* Live scanning remains available without a cache nonce. */ }
+        $body['cache_capabilities'] = \SiteFort\Modules\Scanner\Security\VerdictReceipt::capabilities();
+        $body['cache_nonce'] = $nonce;
+        $response = $api->post(
+            'services/intelligence/scan/start-session', $body,
+            SecureApi::SCANNER_WORKER_TIMEOUT_SECONDS, SecureApi::SCANNER_WORKER_MAX_ATTEMPTS
         );
+        if ( is_array( $response ) ) { $response['_cache_nonce'] = $nonce; }
+        return $response;
     }
 
     /** @return array|\WP_Error */
@@ -71,12 +75,15 @@ class CloudScanner {
             $settings['site_secret'] ?? ''
         );
 
-        return $api->post(
+        $nonce = '';
+        try { $nonce = bin2hex( random_bytes( 32 ) ); } catch ( \Throwable $error ) { /* Live scanning remains available without a cache nonce. */ }
+        $response = $api->post(
             'services/intelligence/scan/heartbeat-session',
-            [ 'scan_id' => $scan_id ],
-            SecureApi::SCANNER_WORKER_TIMEOUT_SECONDS,
-            SecureApi::SCANNER_WORKER_MAX_ATTEMPTS
+            [ 'scan_id' => $scan_id, 'cache_nonce' => $nonce, 'cache_capabilities' => \SiteFort\Modules\Scanner\Security\VerdictReceipt::capabilities() ],
+            SecureApi::SCANNER_WORKER_TIMEOUT_SECONDS, SecureApi::SCANNER_WORKER_MAX_ATTEMPTS
         );
+        if ( is_array( $response ) ) { $response['_cache_nonce'] = $nonce; }
+        return $response;
     }
 
     /** @return array|\WP_Error */

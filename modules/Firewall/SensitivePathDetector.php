@@ -10,6 +10,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 
 use SiteFort\Includes\IpDetector;
 use SiteFort\Includes\SitePathResolver;
+use SiteFort\Includes\RequestInput;
 use SiteFort\Modules\Firewall\RateLimiter\SlidingWindowStore;
 
 /**
@@ -293,22 +294,6 @@ class SensitivePathDetector {
     }
 
     /**
-     * Preserve request path bytes for matching while removing invalid controls.
-     *
-     * @param mixed $value
-     */
-    public static function sanitize_server_request_scalar( $value ): string {
-        if ( ! is_scalar( $value ) ) {
-            return '';
-        }
-
-        $value = str_replace( "\0", '', (string) $value );
-        $value = preg_replace( '/[\x00-\x1F\x7F]/', '', $value );
-
-        return is_string( $value ) ? $value : '';
-    }
-
-    /**
      * The threshold check is >= because concurrent probes can leapfrog the
      * exact value; the escalation row is only logged when the ban landed,
      * so duplicate attempts stay silent.
@@ -387,7 +372,7 @@ class SensitivePathDetector {
      */
     public static function current_request_path(): string {
         // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized, WordPress.Security.ValidatedSanitizedInput.MissingUnslash
-        $uri = self::sanitize_server_request_scalar( $_SERVER['REQUEST_URI'] ?? '' );
+        $uri = RequestInput::without_controls( $_SERVER['REQUEST_URI'] ?? '' );
         if ( $uri === '' ) {
             return '';
         }
@@ -400,7 +385,7 @@ class SensitivePathDetector {
 
         // Decode once so %2E-style encoding cannot slip past the patterns,
         // then re-strip controls the decode may have reintroduced.
-        $path = self::sanitize_server_request_scalar( rawurldecode( $path ) );
+        $path = RequestInput::without_controls( rawurldecode( $path ) );
         if ( $path === '' ) {
             return '';
         }

@@ -40,10 +40,6 @@ class ServerConfigWriter {
     private const END_MARKER = '# END SiteFort - Do not modify or remove this line';
     private static string $last_write_error_reason = '';
 
-    private static function server_key_exists( string $key ): bool {
-        return isset( $_SERVER[ $key ] ) && ! is_array( $_SERVER[ $key ] );
-    }
-
     /**
      * Map the centrally-detected hosting platform onto the subset of
      * managed NGINX platforms this writer cares about.
@@ -2505,7 +2501,7 @@ class ServerConfigWriter {
      * @return true|string
      */
     private static function direct_write_file( string $file, string $contents ) {
-        return self::with_temporary_file_permissions(
+        return FilesystemMutation::with_temporary_file_permissions(
             $file,
             static function () use ( $file, $contents ) {
                 $write_result = self::write_bytes_to_file( $file, $contents );
@@ -3548,31 +3544,6 @@ class ServerConfigWriter {
         return FilesystemMutation::write_bytes_to_file( $file, $contents, (int) $mode )
             ? true
             : 'write_failed';
-    }
-
-    /**
-     * Temporarily add owner-write permission to an existing file when needed.
-     *
-     * @return true|string
-     */
-    private static function with_temporary_file_permissions( string $file, callable $writer ) {
-        $original_perms = is_file( $file ) ? @fileperms( $file ) : false;
-        $changed        = false;
-
-        if ( is_int( $original_perms ) && ! wp_is_writable( $file ) ) {
-            $mode = $original_perms & 0777;
-            if ( self::set_file_permissions( $file, $mode | 0200 ) ) {
-                $changed = true;
-            }
-        }
-
-        try {
-            return $writer();
-        } finally {
-            if ( $changed && is_int( $original_perms ) ) {
-                self::set_file_permissions( $file, $original_perms & 0777 );
-            }
-        }
     }
 
     /**

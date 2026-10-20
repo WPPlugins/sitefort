@@ -97,9 +97,7 @@ class IpDetector {
     /** @var array<string,string[]> */
     private static array $effective_trusted_cache = [];
 
-    // ------------------------------------------------------------------
     // Public API
-    // ------------------------------------------------------------------
 
     /**
      * @param bool       $refresh           Bypass the per-request cache.
@@ -950,9 +948,7 @@ class IpDetector {
         return hash_equals( self::get_readiness_signature( $settings_override ), $signature );
     }
 
-    // ------------------------------------------------------------------
     // Header parsing
-    // ------------------------------------------------------------------
 
     /**
      * Chains resolve to the rightmost public address; the leftmost is
@@ -1119,9 +1115,7 @@ class IpDetector {
         return self::parse_chain( implode( ',', $matches[1] ), $settings, $metadata );
     }
 
-    // ------------------------------------------------------------------
     // IP validation and normalization
-    // ------------------------------------------------------------------
 
     /**
      * Sanitize a raw IP string: strip port, trim whitespace.
@@ -1229,9 +1223,7 @@ class IpDetector {
             && IpUtils::ip_in_range( $ip, '240.0.0.0/4' );
     }
 
-    // ------------------------------------------------------------------
     // Trusted proxy management
-    // ------------------------------------------------------------------
 
     /**
      * Preset ranges, custom entries, and the wp-config constant.
@@ -1620,9 +1612,7 @@ class IpDetector {
         return false;
     }
 
-    // ------------------------------------------------------------------
     // Settings and REMOTE_ADDR helpers
-    // ------------------------------------------------------------------
 
     /**
      * Load firewall settings (cached per-request).

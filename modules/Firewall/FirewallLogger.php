@@ -7,8 +7,8 @@ namespace SiteFort\Modules\Firewall;
 use SiteFort\Core\Database\MigrationManager;
 use SiteFort\Core\Database\SchemaInspector;
 use SiteFort\Includes\GuardedDataFile;
+use SiteFort\Includes\RequestInput;
 
-// If this file is called directly, abort.
 if ( ! defined( 'ABSPATH' ) ) {
     exit;
 }
@@ -107,23 +107,9 @@ class FirewallLogger {
      */
     private static function server_value( string $key, string $default = '' ): string {
         // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized, WordPress.Security.ValidatedSanitizedInput.MissingUnslash
-        $value = self::sanitize_server_scalar( $_SERVER[ $key ] ?? '' );
+        $value = RequestInput::without_controls( $_SERVER[ $key ] ?? '' );
 
         return $value === '' ? $default : $value;
-    }
-
-    /**
-     * @param mixed $value
-     */
-    public static function sanitize_server_scalar( $value ): string {
-        if ( ! is_scalar( $value ) ) {
-            return '';
-        }
-
-        $value = str_replace( "\0", '', (string) $value );
-        $value = preg_replace( '/[\x00-\x1F\x7F]/', '', $value );
-
-        return is_string( $value ) ? $value : '';
     }
 
     /**
@@ -505,10 +491,6 @@ class FirewallLogger {
         }
 
         return $total;
-    }
-
-    public static function count_purged_since( int $since, ?int $blog_id = null ): int {
-        return self::count_purged_between( $since, PHP_INT_MAX, $blog_id );
     }
 
     /**

@@ -21,10 +21,7 @@ use SiteFort\Modules\Scanner\Queue\ScanCron;
 use SiteFort\Modules\Settings\SettingsService;
 
 /**
- * Settings module - aggregates global plugin settings from all providers.
- *
- * Exposes REST + backward-compatible AJAX endpoints.
- * REST endpoints will become the sole API in a future release.
+ * Registers REST and AJAX handlers for plugin settings.
  */
 class Settings extends Module {
 
@@ -49,14 +46,6 @@ class Settings extends Module {
 	public function get_name(): string {
 		return __('Settings', 'sitefort');
 	}
-
-	/**
-	 * Get the SettingsService instance (used by other modules to register providers).
-	 */
-	public function get_service(): SettingsService {
-		return $this->service;
-	}
-
 
 	public function register_rest_routes(): void {
 		$ns = 'sitefort/v1';
@@ -112,7 +101,6 @@ class Settings extends Module {
 		], 200 );
 	}
 
-
 	public function handle_get_settings(): void {
 		check_ajax_referer( 'sitefort_nonce', '_ajax_nonce' );
 		if ( ! \SiteFort\Includes\Capabilities::can_manage_plugin() ) {
@@ -136,7 +124,7 @@ class Settings extends Module {
 			return;
 		}
 
-		$data = $this->decode_ajax_json_array( $raw );
+		$data = RequestInput::json_array( $raw );
 		if ( null === $data || empty( $data ) ) {
 			wp_send_json_error( [ 'message' => __( 'Invalid settings payload.', 'sitefort' ) ] );
 			return;
@@ -213,6 +201,7 @@ class Settings extends Module {
 			'sitefort_cloud_jobs',
 			'sitefort_file_index',
 			'sitefort_hash_cache',
+            'sitefort_verdict_cache_v2',
 			'sitefort_discovery_state',
 			'sitefort_discovery_stack',
 			'sitefort_issues',
@@ -359,12 +348,10 @@ class Settings extends Module {
 		return $deleted !== false;
 	}
 
-
 	public function rest_setup_dismiss( \WP_REST_Request $request ): \WP_REST_Response {
 		SettingsStore::set_field( SettingsStore::COL_STATE, 'setup_dismissed', '1' );
 		return new \WP_REST_Response( [ 'success' => true ] );
 	}
-
 
 	private function register_builtin_providers(): void {
 		$this->service->register_provider( 'cloud', new CloudSettingsProvider() );
@@ -412,49 +399,6 @@ class Settings extends Module {
 	 */
 	public static function sanitize_ajax_json_payload( $value ): string {
 		return is_scalar( $value ) ? str_replace( "\0", '', (string) $value ) : '';
-	}
-
-	/**
-	 * Decode and structurally sanitize an AJAX JSON settings payload before
-	 * schema/provider-specific sanitizers receive it.
-	 *
-	 * @return array<mixed>|null
-	 */
-	private function decode_ajax_json_array( string $raw ): ?array {
-		$decoded = json_decode( $raw, true );
-		if ( ! is_array( $decoded ) ) {
-			return null;
-		}
-
-		return self::sanitize_decoded_json_payload( $decoded );
-	}
-
-	/**
-	 * @param mixed $value
-	 * @return mixed
-	 */
-	private static function sanitize_decoded_json_payload( $value ) {
-		if ( is_array( $value ) ) {
-			$sanitized = [];
-			foreach ( $value as $key => $item ) {
-				$clean_key = is_int( $key )
-					? $key
-					: (string) preg_replace( '/[\x00-\x1F\x7F]/', '', sanitize_text_field( wp_check_invalid_utf8( (string) $key ) ) );
-				if ( ! is_int( $key ) && '' === $clean_key ) {
-					continue;
-				}
-
-				$sanitized[ $clean_key ] = self::sanitize_decoded_json_payload( $item );
-			}
-
-			return $sanitized;
-		}
-
-		if ( is_string( $value ) ) {
-			return str_replace( "\0", '', wp_check_invalid_utf8( $value ) );
-		}
-
-		return is_scalar( $value ) || null === $value ? $value : null;
 	}
 
 	private function table_identifier( string $table_name ): string {

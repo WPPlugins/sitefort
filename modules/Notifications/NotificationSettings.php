@@ -370,16 +370,12 @@ class NotificationSettings {
 		return $settings;
 	}
 
-	public function get_redacted( bool $include_webhook_configured = false ): array {
+	public function get_redacted(): array {
 		return $this->get_all();
 	}
 
 	public function get_provider_webhook_url( string $provider ): string {
 		return $this->read_provider_webhook_url( $provider );
-	}
-
-	public function has_provider_webhook_url( string $provider ): bool {
-		return '' !== $this->get_provider_webhook_url( $provider );
 	}
 
 	public function resolve_active_webhook(): array {
@@ -493,7 +489,7 @@ class NotificationSettings {
 		}
 
 		SettingsStore::save( self::SETTINGS_COLUMN, $this->build_storage_payload( $current, $defaults ) );
-		do_action( 'sitefort_settings_saved_notifications', $this->get_redacted( true ) );
+		do_action( 'sitefort_settings_saved_notifications', $this->get_redacted() );
 	}
 
 	/**
@@ -554,13 +550,6 @@ class NotificationSettings {
 	public function get_fallback_recipient_email(): string {
 		$admin_email = self::normalize_email_address( (string) get_option( 'admin_email' ) );
 		return '' !== $admin_email && is_email( $admin_email ) ? $admin_email : '';
-	}
-
-	/**
-	 * Legacy string accessor retained for backward compatibility.
-	 */
-	public function get_recipient(): string {
-		return implode( ', ', $this->get_recipients() );
 	}
 
 	/**

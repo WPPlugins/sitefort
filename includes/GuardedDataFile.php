@@ -112,7 +112,7 @@ class GuardedDataFile {
 				return false;
 			}
 
-			$ok = self::write_all( $handle, $payload );
+			$ok = FilesystemMutation::write_all( $handle, $payload );
 			fflush( $handle );
 		} finally {
 			flock( $handle, LOCK_UN );
@@ -161,7 +161,7 @@ class GuardedDataFile {
 				return false;
 			}
 
-			if ( ! ftruncate( $handle, 0 ) || 0 !== fseek( $handle, 0 ) || ! self::write_all( $handle, self::HEADER ) ) {
+			if ( ! ftruncate( $handle, 0 ) || 0 !== fseek( $handle, 0 ) || ! FilesystemMutation::write_all( $handle, self::HEADER ) ) {
 				return false;
 			}
 
@@ -237,25 +237,7 @@ class GuardedDataFile {
 			return false;
 		}
 
-		return self::write_all( $handle, self::HEADER . $existing );
+		return FilesystemMutation::write_all( $handle, self::HEADER . $existing );
 	}
 
-	/**
-	 * @param resource $handle
-	 */
-	private static function write_all( $handle, string $data ): bool {
-		$written = 0;
-		$length  = strlen( $data );
-
-		while ( $written < $length ) {
-			$result = fwrite( $handle, substr( $data, $written ) ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fwrite
-			if ( false === $result || 0 === $result ) {
-				return false;
-			}
-
-			$written += $result;
-		}
-
-		return true;
-	}
 }

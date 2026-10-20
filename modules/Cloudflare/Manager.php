@@ -9,6 +9,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 use SiteFort\Includes\SecretManager;
+use SiteFort\Includes\RequestInput;
 use SiteFort\Includes\SettingsStore;
 use SiteFort\Modules\Firewall\ProtectedNetworkGuard;
 
@@ -39,7 +40,7 @@ class Manager {
         [ 'key' => 'firewall_services', 'type' => 'edit' ],
     ];
 
-    private const SETTINGS_VERSION = 4;
+    private const SETTINGS_VERSION = 5;
     private const LOCK_OPTION = 'sitefort_cf_sync_lock_option';
     private const LOCK_TTL = 120;
     private const DATA_LOCK_OPTION = 'sitefort_cf_data_lock_option';
@@ -49,12 +50,15 @@ class Manager {
     private const LOCKOUT_RECONCILE_DELAY = 60;
     private const TEMP_BLOCKS_OPTION = 'sitefort_cf_temp_blocks';
     private const EVENT_HITS_OPTION = 'sitefort_cf_event_hits';
-    private const MAX_TEMP_BLOCKS = 5000;
     private const MAX_EVENT_HITS = 2000;
+    private const MAX_LIST_IPS = 10000;
+    private const MAX_ACCESS_RULE_IPS = 1000;
+    private const ACCESS_RULE_WRITES_PER_RUN = 100;
+    private const ACCESS_RULE_RUN_SECONDS = 20;
+    private const CONTINUE_SYNC_DELAY = 60;
     private const MAX_TEXT_ITEMS = 400;
     private const MAX_USER_AGENTS = 200;
     private const MAX_COUNTRIES = 250;
-    private const MIN_MANAGED_EDGE_BLOCKS = 10;
     // Cloudflare caps custom-rule expressions at 4096 characters.
     private const MAX_EXPRESSION_LENGTH = 4096;
     private const EXPRESSION_POLICY_BUDGET = 2600;
@@ -72,14 +76,8 @@ class Manager {
         'Verified-bot bypass does not override Cloudflare IP access rules in fallback mode.',
     ];
 
-    private Api $api;
-
     /** @var string|null Exact option value written by acquire_lock(), so release only deletes our own lock. */
     private ?string $sync_lock_value = null;
-
-    public function __construct( ?Api $api = null ) {
-        $this->api = $api ?? new Api();
-    }
 
     /**
      * Return settings for admin UI without exposing secrets.
@@ -597,12 +595,6 @@ class Manager {
         $policy_settings = $policy_input;
         unset( $policy_settings['enabled'], $policy_settings['lists'] );
         $settings['policy'] = $this->sanitize_policy( $policy_settings, $settings['policy'] );
-        $policy_limit_warnings = $this->apply_policy_limits( $settings['policy'], $settings['limits'] );
-        $settings['sync_status']['limit_warnings'] = $this->refresh_policy_limit_warnings(
-            is_array( $settings['sync_status']['limit_warnings'] ?? null ) ? $settings['sync_status']['limit_warnings'] : [],
-            $policy_limit_warnings
-        );
-
         $this->apply_scoped_list_names( $settings );
 
         $this->save_settings( $settings );
@@ -648,7 +640,7 @@ class Manager {
         $settings = $this->get_settings();
         $policy = $settings['policy'];
 
-        if ( empty( $settings['enabled'] ) || empty( $policy['auto_block_firewall_events'] ) ) {
+        if ( empty( $settings['enabled'] ) ) {
             return;
         }
 
@@ -661,7 +653,7 @@ class Manager {
             return;
         }
 
-        if ( $this->record_event_hit( $ip, $policy ) ) {
+        if ( $this->record_event_hit( $ip, $policy, $this->temp_block_capacity( $settings ) ) ) {
             $this->schedule_reconcile( self::LOCKOUT_RECONCILE_DELAY );
         }
     }
@@ -719,16 +711,14 @@ class Manager {
         try {
             $settings = $this->get_settings();
 
-            $this->prune_temp_blocks();
+            $this->prune_temp_blocks( $this->temp_block_capacity( $settings ) );
             $desired = $this->build_desired_entry_sets( $settings );
-            $limited = $this->apply_plan_limits( $settings, $desired['block'], $desired['allow'] );
-            $block_entries = $limited['block'];
-            $allow_entries = $limited['allow'];
-            $limit_warnings = array_merge( $limited['warnings'], $desired['warnings'] );
-            $settings['sync_status']['limit_warnings'] = array_values( array_unique( $limit_warnings ) );
-
-            $settings['sync_status']['block_entries'] = count( $block_entries );
-            $settings['sync_status']['allow_entries'] = count( $allow_entries );
+            $block_entries = $desired['block'];
+            $allow_entries = $desired['allow'];
+            $limit_warnings = $desired['warnings'];
+            $settings['sync_status']['limit_warnings'] = $limit_warnings;
+            $settings['sync_status']['block_entries'] = 0;
+            $settings['sync_status']['allow_entries'] = 0;
 
             $zone_id = (string) $settings['zone_id'];
             $account_id = (string) $settings['account_id'];
@@ -824,12 +814,10 @@ class Manager {
                     return $clear_rule;
                 }
 
-                if ( (string) $settings['sync_status']['sync_mode'] === 'access_rules_fallback' ) {
-                    $clear_access = $api->sync_managed_access_rules( [], [], $this->build_access_rule_owner_tag( $settings ) );
-                    if ( is_wp_error( $clear_access ) ) {
-                        $this->mark_sync_failure( $settings, $clear_access );
-                        return $clear_access;
-                    }
+                $clear_access = $this->clear_access_rules( $settings, $api );
+                if ( is_wp_error( $clear_access ) ) {
+                    $this->mark_sync_failure( $settings, $clear_access );
+                    return $clear_access;
                 }
 
                 $settings['sync_status']['managed_rule_id'] = '';
@@ -899,9 +887,11 @@ class Manager {
                 $settings['sync_status']['managed_ruleset_id'] = '';
             }
 
+            $incomplete = ! empty( $enforcement['incomplete'] )
+                || ( $sync_mode !== 'access_rules_fallback' && ! empty( $settings['sync_status']['access_rules_active'] ) );
             $settings['sync_status']['connected'] = true;
             $settings['sync_status']['configured'] = true;
-            $settings['sync_status']['pending'] = false;
+            $settings['sync_status']['pending'] = $incomplete;
             $settings['sync_status']['sync_mode'] = $sync_mode;
             $settings['sync_status']['last_error'] = '';
             $settings['sync_status']['last_warning'] = sanitize_text_field( (string) ( $enforcement['warning_message'] ?? '' ) );
@@ -915,14 +905,20 @@ class Manager {
             $settings['sync_status']['last_sync_at'] = time();
 
             $this->save_settings( $settings );
+            if ( $incomplete ) {
+                $this->schedule_reconcile( self::CONTINUE_SYNC_DELAY );
+            }
             $this->schedule_temp_block_expiry_reconcile();
 
             return [
                 'success'  => true,
+                'pending'  => $incomplete,
                 'warning'  => $settings['sync_status']['last_warning'] !== '',
                 'message'  => $settings['sync_status']['last_warning'] !== ''
                     ? $settings['sync_status']['last_warning']
-                    : __('Rules pushed to Cloudflare.', 'sitefort'),
+                    : ( $incomplete
+                        ? __( 'Cloudflare sync is in progress. Remaining changes apply automatically.', 'sitefort' )
+                        : __( 'Rules synced to Cloudflare.', 'sitefort' ) ),
                 'settings' => $this->get_admin_settings(),
             ];
         } finally {
@@ -964,10 +960,8 @@ class Manager {
             $allow = array_merge( $allow, $this->get_local_lockout_entries( 'allowlist' ) );
         }
 
-        if ( ! empty( $policy['auto_block_firewall_events'] ) ) {
-            $temp_blocks = $this->get_temp_blocks();
-            $block = array_merge( $block, array_keys( $temp_blocks ) );
-        }
+        $temp_blocks = $this->get_temp_blocks();
+        $block = array_merge( $block, array_keys( $temp_blocks ) );
 
         $allow = array_values( array_unique( $allow ) );
         $block = array_values( array_unique( $block ) );
@@ -991,14 +985,7 @@ class Manager {
             $warnings[] = sprintf( /* translators: 1: skipped entry count, 2: list of skipped IP addresses or ranges. */ _n( '%1$d Cloudflare proxy IP or range entry were skipped during edge sync: %2$s', '%1$d Cloudflare proxy IP or range entries were skipped during edge sync: %2$s', count($skipped_entries), 'sitefort' ), count($skipped_entries), implode(', ', array_slice($skipped_entries, 0, 5)) );
         }
 
-        $max_entries = max( self::MIN_MANAGED_EDGE_BLOCKS, min( 50000, (int) ( $policy['max_block_entries'] ?? 5000 ) ) );
-        if ( count( $block ) > $max_entries ) {
-            $block = array_slice( $block, 0, $max_entries );
-        }
-
-        if ( count( $allow ) > $max_entries ) {
-            $allow = array_slice( $allow, 0, $max_entries );
-        }
+        $block = $this->prioritize_block_entries( $settings, $block, $temp_blocks );
 
         return [
             'block'    => $block,
@@ -1015,7 +1002,7 @@ class Manager {
      * @param string[]            $allow_entries
      * @return array<string,mixed>|\WP_Error
      */
-    private function sync_ip_enforcement( array &$settings, Api $api, array $block_entries, array $allow_entries, bool $force = false ) {
+    private function sync_ip_enforcement( array &$settings, Api $api, array &$block_entries, array &$allow_entries, bool $force = false ) {
         $fallback = ! empty( $settings['policy']['fallback_to_access_rules'] );
         $this->apply_scoped_list_names( $settings );
 
@@ -1034,9 +1021,35 @@ class Manager {
         $settings['lists']['block_name'] = $block_name;
         $settings['lists']['allow_name'] = $allow_name;
 
+        $inventory = $api->list_all_lists();
+        if ( is_wp_error( $inventory ) ) {
+            if ( $this->can_fall_back( $fallback, $inventory ) ) {
+                return $this->sync_access_rules_fallback( $settings, $api, $block_entries, $allow_entries );
+            }
+            return $inventory;
+        }
+        $owned_lists = [];
+        foreach ( $inventory as $list ) {
+            $name = (string) ( $list['name'] ?? '' );
+            if ( in_array( $name, [ $block_name, $allow_name ], true ) ) {
+                $owned_lists[ $name ] = $list;
+            }
+        }
+
+        $capacity = $this->list_ip_capacity( $settings, $inventory );
+        $reserved = count( $allow_entries ) + count( array_intersect( $block_entries, $this->pinned_block_entries( $settings ) ) );
+        // Access rules take over when lists have no slot, or hold fewer of the manual entries.
+        if ( $capacity === null || ( $fallback && $reserved > $capacity && $capacity < self::MAX_ACCESS_RULE_IPS ) ) {
+            if ( $fallback ) {
+                return $this->sync_access_rules_fallback( $settings, $api, $block_entries, $allow_entries );
+            }
+            return new \WP_Error( 'cloudflare_list_capacity', __( 'Cloudflare has no room for the SiteFort IP lists. Free up custom-list capacity before syncing.', 'sitefort' ) );
+        }
+        $fit_warnings = $this->fit_ip_entries( $settings, $block_entries, $allow_entries, $capacity );
+
         $block_list = $api->ensure_list( $block_name, 'ip', 'SiteFort block list' );
         if ( is_wp_error( $block_list ) ) {
-            if ( $fallback ) {
+            if ( $this->can_fall_back( $fallback, $block_list ) ) {
                 $this->remember_list_api_failure( $settings, $block_list );
                 return $this->sync_access_rules_fallback( $settings, $api, $block_entries, $allow_entries );
             }
@@ -1045,7 +1058,7 @@ class Manager {
 
         $allow_list = $api->ensure_list( $allow_name, 'ip', 'SiteFort allow list' );
         if ( is_wp_error( $allow_list ) ) {
-            if ( $fallback ) {
+            if ( $this->can_fall_back( $fallback, $allow_list ) ) {
                 $this->remember_list_api_failure( $settings, $allow_list );
                 return $this->sync_access_rules_fallback( $settings, $api, $block_entries, $allow_entries );
             }
@@ -1060,56 +1073,47 @@ class Manager {
             return new \WP_Error( 'cloudflare_list_id_missing', __( 'Cloudflare list provisioning returned an empty list ID.', 'sitefort' ) );
         }
 
-        $block_replace = $api->replace_ip_list_items( $settings['lists']['block_id'], $block_entries );
-        if ( is_wp_error( $block_replace ) ) {
-            if ( $fallback ) {
-                return $this->sync_access_rules_fallback( $settings, $api, $block_entries, $allow_entries );
+        $skip_warnings = $fit_warnings;
+        $updates = [ 'block' => $block_entries, 'allow' => $allow_entries ];
+        // Release capacity before increasing another list, and serialize async writes.
+        $deltas = [
+            'block' => count( $block_entries ) - (int) ( $owned_lists[ $block_name ]['num_items'] ?? 0 ),
+            'allow' => count( $allow_entries ) - (int) ( $owned_lists[ $allow_name ]['num_items'] ?? 0 ),
+        ];
+        uksort( $updates, static fn( string $a, string $b ): int => $deltas[ $a ] <=> $deltas[ $b ] );
+        foreach ( $updates as $kind => $entries ) {
+            $hash_entries = $entries;
+            sort( $hash_entries, SORT_STRING );
+            $list_id = $settings['lists'][ $kind . '_id' ];
+            $hash = hash( 'sha256', $list_id . ':' . implode( "\n", $hash_entries ) );
+            $name = $settings['lists'][ $kind . '_name' ];
+            if ( ( $settings['lists'][ $kind . '_hash' ] ?? '' ) === $hash
+                && (int) ( $owned_lists[ $name ]['num_items'] ?? -1 ) === count( $entries ) ) {
+                continue;
             }
-            return $block_replace;
-        }
-
-        $allow_replace = $api->replace_ip_list_items( $settings['lists']['allow_id'], $allow_entries );
-        if ( is_wp_error( $allow_replace ) ) {
-            if ( $fallback ) {
-                return $this->sync_access_rules_fallback( $settings, $api, $block_entries, $allow_entries );
+            $replaced = $api->replace_ip_list_items( $list_id, $entries );
+            if ( is_wp_error( $replaced ) ) {
+                if ( $this->can_fall_back( $fallback, $replaced ) ) {
+                    return $this->sync_access_rules_fallback( $settings, $api, $block_entries, $allow_entries );
+                }
+                return $replaced;
             }
-            return $allow_replace;
-        }
-
-        $skip_warnings = [];
-        foreach ( [ 'block' => $block_replace, 'allow' => $allow_replace ] as $kind => $replace_result ) {
-            $skipped = is_array( $replace_result['skipped'] ?? null ) ? $replace_result['skipped'] : [];
-            if ( ! empty( $skipped ) ) {
+            $skipped = is_array( $replaced['skipped'] ?? null ) ? $replaced['skipped'] : [];
+            if ( $skipped !== [] ) {
                 $skip_warnings[] = sprintf( /* translators: 1: skipped entry count, 2: literal block or allow list identifier, 3: list of skipped entries. */ _n( '%1$d %2$s entry not supported by Cloudflare Lists were skipped: %3$s', '%1$d %2$s entries not supported by Cloudflare Lists were skipped: %3$s', count($skipped), 'sitefort' ), count($skipped), $kind, implode(', ', array_slice(array_map('sanitize_text_field', $skipped), 0, 5)) );
             }
-        }
-
-        $pending_operations = [];
-        if ( ! empty( $block_replace['operation_id'] ) ) {
-            $pending_operations[] = sanitize_text_field( (string) $block_replace['operation_id'] );
-        }
-        if ( ! empty( $allow_replace['operation_id'] ) ) {
-            $pending_operations[] = sanitize_text_field( (string) $allow_replace['operation_id'] );
-        }
-
-        $settings['lists']['pending_operations'] = array_values( array_unique( $pending_operations ) );
-        $settings['lists']['pending_since'] = empty( $pending_operations ) ? 0 : time();
-
-        if ( ! empty( $pending_operations ) ) {
-            return [
-                'mode'    => 'pending',
-                'pending' => true,
-                'ip_clause' => '',
-                'warnings' => $skip_warnings,
-            ];
-        }
-
-        // Clear managed fallback rules only after fallback mode was actually used.
-        if ( (string) $settings['sync_status']['sync_mode'] === 'access_rules_fallback' ) {
-            $clear_fallback = $api->sync_managed_access_rules( [], [], $this->build_access_rule_owner_tag( $settings ) );
-            if ( is_wp_error( $clear_fallback ) ) {
-                return $clear_fallback;
+            if ( ! empty( $replaced['operation_id'] ) ) {
+                $settings['lists']['pending_operations'] = [ sanitize_text_field( $replaced['operation_id'] ) ];
+                $settings['lists']['pending_since'] = time();
+                $settings['lists']['pending_hashes'] = [ $kind => $hash ];
+                return [ 'mode' => 'pending', 'pending' => true, 'ip_clause' => '', 'warnings' => $skip_warnings ];
             }
+            $settings['lists'][ $kind . '_hash' ] = $hash;
+        }
+
+        $clear_fallback = $this->clear_access_rules( $settings, $api );
+        if ( is_wp_error( $clear_fallback ) ) {
+            return $clear_fallback;
         }
 
         $ip_clause = '';
@@ -1131,50 +1135,101 @@ class Manager {
      * @param string[]            $allow_entries
      * @return array<string,mixed>|\WP_Error
      */
-    private function sync_access_rules_fallback( array &$settings, Api $api, array $block_entries, array $allow_entries ) {
+    private function sync_access_rules_fallback( array &$settings, Api $api, array &$block_entries, array &$allow_entries ) {
+        $desired = $this->build_desired_entry_sets( $settings );
+        $block_entries = $desired['block'];
+        $allow_entries = $desired['allow'];
+        $warnings = $this->fit_ip_entries( $settings, $block_entries, $allow_entries, self::MAX_ACCESS_RULE_IPS );
+
         // Nothing to push and nothing managed there: skip the round-trip so
         // tokens without the fallback scope can still run policy-only syncs.
-        if ( empty( $block_entries ) && empty( $allow_entries )
-            && (string) $settings['sync_status']['sync_mode'] !== 'access_rules_fallback'
-        ) {
+        if ( $block_entries === [] && $allow_entries === [] && empty( $settings['sync_status']['access_rules_active'] ) ) {
             $this->clear_pending_operations( $settings );
 
             return [
                 'mode'            => 'none',
                 'pending'         => false,
                 'ip_clause'       => '',
-                'warnings'        => [],
+                'warnings'        => $warnings,
                 'warning_message' => '',
                 'warning_targets' => [],
             ];
         }
 
-        $fallback = $api->sync_managed_access_rules( $block_entries, $allow_entries, $this->build_access_rule_owner_tag( $settings ) );
+        $fallback = $api->sync_managed_access_rules(
+            $block_entries,
+            $allow_entries,
+            $this->build_access_rule_owner_tag( $settings ),
+            self::ACCESS_RULE_WRITES_PER_RUN,
+            microtime( true ) + self::ACCESS_RULE_RUN_SECONDS
+        );
         if ( is_wp_error( $fallback ) ) {
             return $fallback;
         }
 
+        $block_entries = $fallback['block_entries'];
+        $allow_entries = $fallback['allow_entries'];
+        $remaining = (int) $fallback['remaining'];
+        $settings['sync_status']['access_rules_active'] = $block_entries !== [] || $allow_entries !== [] || $remaining > 0;
+        $settings['sync_status']['block_entries'] = count( $block_entries );
+        $settings['sync_status']['allow_entries'] = count( $allow_entries );
         $this->clear_pending_operations( $settings );
 
-        $warnings = [];
-        $skipped_targets = is_array( $fallback['skipped_targets'] ?? null ) ? $fallback['skipped_targets'] : [];
+        $dropped = (int) $fallback['dropped'];
+        if ( $dropped > 0 ) {
+            $warnings[] = sprintf(
+                /* translators: %s: number of IP entries left out. */
+                _n( '%s IP entry could not be synced because the Cloudflare limit was reached.', '%s IP entries could not be synced because the Cloudflare limit was reached.', $dropped, 'sitefort' ),
+                number_format_i18n( $dropped )
+            );
+        }
+
+        $skipped_targets = $fallback['skipped_targets'];
         if ( ! empty( $skipped_targets ) ) {
             $warnings[] = sprintf( /* translators: 1: skipped entry count, 2: list of unsupported IP addresses or ranges. */ _n( '%1$d entry not supported by Cloudflare IP Access Rules (ranges must be IPv4 /16 or /24, IPv6 /32, /48 or /64) were skipped in fallback mode: %2$s', '%1$d entries not supported by Cloudflare IP Access Rules (ranges must be IPv4 /16 or /24, IPv6 /32, /48 or /64) were skipped in fallback mode: %2$s', count($skipped_targets), 'sitefort' ), count($skipped_targets), implode(', ', array_slice(array_map('sanitize_text_field', $skipped_targets), 0, 5)) );
         }
 
         return [
-            // A run with no entries is a cleanup; nothing stays managed here.
-            'mode'            => ( empty( $block_entries ) && empty( $allow_entries ) ) ? 'none' : 'access_rules_fallback',
+            'mode'            => $settings['sync_status']['access_rules_active'] ? 'access_rules_fallback' : 'none',
             'pending'         => false,
+            'incomplete'      => $remaining > 0,
             'ip_clause'       => '',
             'warnings'        => $warnings,
-            'warning_message' => sanitize_text_field( (string) ( $fallback['warning_message'] ?? '' ) ),
-            'warning_targets' => $this->sanitize_text_list(
-                is_array( $fallback['warning_targets'] ?? null ) ? $fallback['warning_targets'] : [],
-                20,
-                120
-            ),
+            'warning_message' => sanitize_text_field( (string) $fallback['warning_message'] ),
+            'warning_targets' => $this->sanitize_text_list( $fallback['warning_targets'], 20, 120 ),
         ];
+    }
+
+    /**
+     * Removes SiteFort access rules over budgeted runs; access_rules_active
+     * stays set until none remain.
+     *
+     * @param array<string,mixed> $settings
+     * @return true|\WP_Error
+     */
+    private function clear_access_rules( array &$settings, Api $api ) {
+        if ( empty( $settings['sync_status']['access_rules_active'] ) ) {
+            return true;
+        }
+
+        $result = $api->sync_managed_access_rules(
+            [],
+            [],
+            $this->build_access_rule_owner_tag( $settings ),
+            self::ACCESS_RULE_WRITES_PER_RUN,
+            microtime( true ) + self::ACCESS_RULE_RUN_SECONDS
+        );
+        if ( is_wp_error( $result ) ) {
+            return $result;
+        }
+
+        $settings['sync_status']['access_rules_active'] = $result['remaining'] > 0;
+        return true;
+    }
+
+    // Rate limits are transient; access rules would only spend more requests.
+    private function can_fall_back( bool $fallback, \WP_Error $error ): bool {
+        return $fallback && $error->get_error_code() !== 'cloudflare_rate_limited';
     }
 
     /**
@@ -1193,14 +1248,14 @@ class Manager {
     }
 
     /**
-     * Cloudflare free plans should stay on access-rule fallback instead of
-     * probing list provisioning that the product does not support there.
+     * Free and unknown accounts use access rules: their one custom-list slot
+     * cannot hold both SiteFort lists.
      *
      * @param array<string,mixed> $settings
      */
     private function should_prefer_access_rules_fallback( array $settings ): bool {
         $plan_key = sanitize_key( (string) ( $settings['plan']['key'] ?? 'unknown' ) );
-        return $plan_key === 'free';
+        return ! in_array( $plan_key, [ 'pro', 'business', 'enterprise' ], true );
     }
 
     /**
@@ -1287,6 +1342,11 @@ class Manager {
         }
 
         if ( empty( $still_pending ) ) {
+            foreach ( (array) ( $settings['lists']['pending_hashes'] ?? [] ) as $kind => $hash ) {
+                if ( in_array( $kind, [ 'block', 'allow' ], true ) && is_string( $hash ) ) {
+                    $settings['lists'][ $kind . '_hash' ] = $hash;
+                }
+            }
             $this->clear_pending_operations( $settings );
 
             return [ 'pending' => false ];
@@ -1313,6 +1373,7 @@ class Manager {
     private function clear_pending_operations( array &$settings ): void {
         $settings['lists']['pending_operations'] = [];
         $settings['lists']['pending_since'] = 0;
+        $settings['lists']['pending_hashes'] = [];
     }
 
     /**
@@ -1472,6 +1533,14 @@ class Manager {
      * failures fold back into permission_check so the UI names the scope.
      */
     private function mark_sync_failure( array &$settings, \WP_Error $error ): void {
+        if ( $error->get_error_code() === 'cloudflare_rate_limited' ) {
+            $data = $error->get_error_data();
+            $settings['sync_status']['pending'] = true;
+            $this->save_settings( $settings );
+            $this->schedule_reconcile( min( 600, max( self::CONTINUE_SYNC_DELAY, (int) ( $data['retry_after'] ?? 0 ) ) ) );
+            return;
+        }
+
         $retry_count = (int) ( $settings['sync_status']['retry_count'] ?? 0 ) + 1;
         $settings['sync_status']['retry_count'] = $retry_count;
         $settings['sync_status']['last_retry_at'] = time();
@@ -1572,7 +1641,7 @@ class Manager {
             return;
         }
 
-        $delay = min( $temp_blocks ) - time() + 5;
+        $delay = min( array_column( $temp_blocks, 'expires_at' ) ) - time() + 5;
         $this->schedule_reconcile( (int) min( max( 60, $delay ), HOUR_IN_SECONDS ) );
     }
 
@@ -1732,6 +1801,7 @@ class Manager {
             true
         ) ? (string) $settings['sync_status']['sync_mode'] : 'none';
 
+        $settings['sync_status']['access_rules_active'] = ! empty( $settings['sync_status']['access_rules_active'] ) || $settings['sync_status']['sync_mode'] === 'access_rules_fallback';
         $settings['sync_status']['last_error'] = sanitize_text_field( (string) $settings['sync_status']['last_error'] );
         $settings['sync_status']['last_warning'] = $this->normalize_sync_warning( (string) ( $settings['sync_status']['last_warning'] ?? '' ) );
         $settings['sync_status']['list_api_retry_after'] = (int) ( $settings['sync_status']['list_api_retry_after'] ?? 0 );
@@ -1768,12 +1838,11 @@ class Manager {
         // Canonical provider sentinel: UI consumers test this value, not a localized label.
         $settings['plan']['name'] = sanitize_text_field( (string) ( $settings['plan']['name'] ?? 'Unknown' ) );
         $settings['plan']['last_checked_at'] = (int) ( $settings['plan']['last_checked_at'] ?? 0 );
-        $settings['limits'] = $this->sanitize_limits( is_array( $settings['limits'] ?? null ) ? $settings['limits'] : [] );
-        $policy_limit_warnings = $this->apply_policy_limits( $settings['policy'], $settings['limits'] );
-        $settings['sync_status']['limit_warnings'] = $this->refresh_policy_limit_warnings(
-            is_array( $settings['sync_status']['limit_warnings'] ?? null ) ? $settings['sync_status']['limit_warnings'] : [],
-            $policy_limit_warnings
-        );
+        $settings['limits'] = self::default_limits_for_plan( $settings['plan']['key'] );
+        // Plan-cap warnings from v4 and earlier no longer apply.
+        if ( (int) ( is_array( $raw ) ? ( $raw['settings_version'] ?? 0 ) : 0 ) < 5 ) {
+            $settings['sync_status']['limit_warnings'] = [];
+        }
         $settings['enabled'] = ! empty( $settings['enabled'] );
         $this->apply_local_firewall_gate( $settings );
         $settings['settings_version'] = self::SETTINGS_VERSION;
@@ -1836,7 +1905,6 @@ class Manager {
         $policy['fallback_to_access_rules'] = ! empty( $policy['fallback_to_access_rules'] );
         $policy['sync_local_banlist'] = ! empty( $policy['sync_local_banlist'] );
         $policy['sync_local_allowlist'] = ! empty( $policy['sync_local_allowlist'] );
-        $policy['auto_block_firewall_events'] = ! empty( $policy['auto_block_firewall_events'] );
         $policy['bypass_verified_bots'] = ! empty( $policy['bypass_verified_bots'] );
         $policy['block_verified_bots'] = ! empty( $policy['block_verified_bots'] );
         $policy['block_heuristic_bots'] = ! empty( $policy['block_heuristic_bots'] );
@@ -1844,7 +1912,6 @@ class Manager {
         $policy['event_threshold'] = max( 2, min( 50, (int) $policy['event_threshold'] ) );
         $policy['event_window_minutes'] = max( 1, min( 1440, (int) $policy['event_window_minutes'] ) );
         $policy['event_ban_minutes'] = max( 5, min( 10080, (int) $policy['event_ban_minutes'] ) );
-        $policy['max_block_entries'] = max( self::MIN_MANAGED_EDGE_BLOCKS, min( 50000, (int) $policy['max_block_entries'] ) );
         $country_mode = sanitize_key( (string) $policy['country_mode'] );
         $policy['country_mode'] = in_array( $country_mode, [ 'off', 'block', 'allow' ], true ) ? $country_mode : 'off';
         $policy['countries'] = $this->sanitize_country_codes( $policy['countries'] ?? [] );
@@ -1862,7 +1929,9 @@ class Manager {
         );
         unset(
             $policy['asns'],
-            $policy['max_asns']
+            $policy['max_asns'],
+            $policy['max_block_entries'],
+            $policy['auto_block_firewall_events']
         );
 
         return $policy;
@@ -1883,11 +1952,9 @@ class Manager {
                 'fallback_to_access_rules'  => true,
                 'sync_local_banlist'        => true,
                 'sync_local_allowlist'      => true,
-                'auto_block_firewall_events'=> true,
                 'event_threshold'           => 3,
                 'event_window_minutes'      => 10,
-                'event_ban_minutes'         => 120,
-                'max_block_entries'         => 5000,
+                'event_ban_minutes'         => 360,
                 'country_mode'              => 'off',
                 'countries'                 => [],
                 'networks'                  => [],
@@ -1905,12 +1972,16 @@ class Manager {
                 'allow_id'           => '',
                 'pending_operations' => [],
                 'pending_since'      => 0,
+                'pending_hashes'     => [],
+                'block_hash'         => '',
+                'allow_hash'         => '',
             ],
             'sync_status' => [
                 'connected'          => false,
                 'configured'         => false,
                 'pending'            => false,
                 'sync_mode'          => 'none',
+                'access_rules_active'=> false,
                 'last_sync_at'       => 0,
                 'last_error'         => '',
                 'last_warning'       => '',
@@ -1940,7 +2011,7 @@ class Manager {
      * @return string[]
      */
     private function sanitize_ip_entries( $input ): array {
-        $items = $this->normalize_list_input( $input );
+        $items = RequestInput::delimited_list( $input );
         $clean = [];
 
         foreach ( $items as $value ) {
@@ -2151,7 +2222,7 @@ class Manager {
      * @return string[]
      */
     private function sanitize_country_codes( $input ): array {
-        $items = $this->normalize_list_input( $input );
+        $items = RequestInput::delimited_list( $input );
         $clean = [];
 
         foreach ( $items as $value ) {
@@ -2170,7 +2241,7 @@ class Manager {
      * @return string[]
      */
     private function sanitize_user_agents( $input ): array {
-        $items = $this->normalize_list_input( $input );
+        $items = RequestInput::delimited_list( $input );
         $clean = [];
 
         foreach ( $items as $value ) {
@@ -2202,7 +2273,7 @@ class Manager {
      * @return string[]
      */
     private function sanitize_text_list( $input, int $max_items, int $max_len ): array {
-        $items = $this->normalize_list_input( $input );
+        $items = RequestInput::delimited_list( $input );
         $clean = [];
         foreach ( $items as $item ) {
             $item = sanitize_text_field( trim( $item ) );
@@ -2331,64 +2402,6 @@ class Manager {
     }
 
     /**
-     * @param mixed $input
-     * @return string[]
-     */
-    private function normalize_list_input( $input ): array {
-        if ( is_string( $input ) ) {
-            $decoded = json_decode( $input, true );
-            if ( is_array( $decoded ) ) {
-                $input = $decoded;
-            }
-        }
-
-        if ( is_array( $input ) ) {
-            $flat = [];
-            foreach ( $input as $item ) {
-                if ( is_array( $item ) ) {
-                    foreach ( $item as $nested ) {
-                        if ( is_scalar( $nested ) ) {
-                            $flat[] = (string) $nested;
-                        }
-                    }
-                    continue;
-                }
-                if ( is_scalar( $item ) ) {
-                    $flat[] = (string) $item;
-                }
-            }
-            return $this->split_lines_and_commas( $flat );
-        }
-
-        if ( is_scalar( $input ) ) {
-            return $this->split_lines_and_commas( [ (string) $input ] );
-        }
-
-        return [];
-    }
-
-    /**
-     * @param string[] $values
-     * @return string[]
-     */
-    private function split_lines_and_commas( array $values ): array {
-        $items = [];
-        foreach ( $values as $value ) {
-            $parts = preg_split( '/[\r\n,]+/', $value, -1, PREG_SPLIT_NO_EMPTY );
-            if ( ! is_array( $parts ) ) {
-                continue;
-            }
-            foreach ( $parts as $part ) {
-                $part = trim( $part );
-                if ( $part !== '' ) {
-                    $items[] = $part;
-                }
-            }
-        }
-        return $items;
-    }
-
-    /**
      * @param array<string,mixed> $defaults
      * @param array<string,mixed> $value
      * @return array<string,mixed>
@@ -2417,6 +2430,7 @@ class Manager {
         $settings['sync_status']['managed_rule_id'] = '';
         $settings['sync_status']['managed_ruleset_id'] = '';
         $settings['sync_status']['sync_mode'] = 'none';
+        $settings['sync_status']['access_rules_active'] = false;
         $settings['sync_status']['pending'] = false;
         $settings['sync_status']['limit_warnings'] = [];
     }
@@ -2444,9 +2458,7 @@ class Manager {
         return array_values( array_unique( $entries ) );
     }
 
-    /**
-     * @return array<string,int>
-     */
+    /** @return array<string,array{expires_at:int,blocked_at:int}> */
     private function get_temp_blocks(): array {
         $stored = get_option( self::TEMP_BLOCKS_OPTION, [] );
         if ( ! is_array( $stored ) ) {
@@ -2454,36 +2466,51 @@ class Manager {
         }
 
         $clean = [];
-        foreach ( $stored as $entry => $expires_at ) {
+        $now = time();
+        foreach ( $stored as $entry => $record ) {
             $entry = $this->sanitize_ip_or_cidr( (string) $entry );
-            $expires_at = (int) $expires_at;
-            if ( $entry === '' || $expires_at <= time() ) {
-                continue;
+            $expires_at = (int) ( is_array( $record ) ? ( $record['expires_at'] ?? 0 ) : $record );
+            if ( $entry !== '' && $expires_at > $now ) {
+                $clean[ $entry ] = [
+                    'expires_at' => $expires_at,
+                    'blocked_at' => is_array( $record ) ? min( $now, (int) ( $record['blocked_at'] ?? 0 ) ) : 0,
+                ];
             }
-            $clean[ $entry ] = $expires_at;
         }
 
         return $clean;
     }
 
-    private function prune_temp_blocks(): void {
+    /**
+     * @param array<string,array{expires_at:int,blocked_at:int}> $blocks
+     * @return array<string,array{expires_at:int,blocked_at:int}>
+     */
+    private function newest_temp_blocks( array $blocks, int $capacity ): array {
+        if ( $capacity <= 0 ) {
+            return [];
+        }
+
+        uasort( $blocks, static fn( array $a, array $b ): int => $a['blocked_at'] <=> $b['blocked_at'] );
+        return array_slice( $blocks, -$capacity, null, true );
+    }
+
+    private function prune_temp_blocks( int $capacity ): void {
         $this->run_with_data_lock(
-            function(): void {
-                $temp = $this->get_temp_blocks();
-                update_option( self::TEMP_BLOCKS_OPTION, $temp, false );
+            function() use ( $capacity ): void {
+                update_option( self::TEMP_BLOCKS_OPTION, $this->newest_temp_blocks( $this->get_temp_blocks(), $capacity ), false );
             }
         );
     }
 
-    private function add_temp_block_unlocked( string $entry, int $expires_at ): void {
+    private function add_temp_block_unlocked( string $entry, int $expires_at, int $capacity ): void {
         $temp = $this->get_temp_blocks();
-        $temp[ $entry ] = max( time() + 60, $expires_at );
-        if ( count( $temp ) > self::MAX_TEMP_BLOCKS ) {
-            asort( $temp );
-            $temp = array_slice( $temp, -self::MAX_TEMP_BLOCKS, null, true );
-        }
+        unset( $temp[ $entry ] );
+        $temp[ $entry ] = [
+            'expires_at' => max( time() + 60, $expires_at ),
+            'blocked_at' => time(),
+        ];
 
-        update_option( self::TEMP_BLOCKS_OPTION, $temp, false );
+        update_option( self::TEMP_BLOCKS_OPTION, $this->newest_temp_blocks( $temp, $capacity ), false );
     }
 
     private function remove_temp_block_unlocked( string $entry ): void {
@@ -2527,9 +2554,9 @@ class Manager {
     /**
      * @param array<string,mixed> $policy
      */
-    private function record_event_hit( string $ip, array $policy ): bool {
+    private function record_event_hit( string $ip, array $policy, int $capacity ): bool {
         return (bool) $this->run_with_data_lock(
-            function() use ( $ip, $policy ): bool {
+            function() use ( $ip, $policy, $capacity ): bool {
                 $hits = get_option( self::EVENT_HITS_OPTION, [] );
                 if ( ! is_array( $hits ) ) {
                     $hits = [];
@@ -2570,7 +2597,7 @@ class Manager {
 
                 $promoted = false;
                 if ( $entry['count'] >= $threshold ) {
-                    $this->add_temp_block_unlocked( $ip, $now + $ban_seconds );
+                    $this->add_temp_block_unlocked( $ip, $now + $ban_seconds, $capacity );
                     unset( $hits[ $ip ] );
                     $promoted = true;
                 }
@@ -2704,172 +2731,143 @@ class Manager {
     }
 
     /**
+     * Cloudflare plan allocations; list items are shared by every list in the account.
+     *
      * @return array<string,int>
      */
     private static function default_limits_for_plan( string $plan_key ): array {
         $plan_key = sanitize_key( $plan_key );
-        $limits = [
-            'max_block_entries'  => 5000,
-            'max_allow_entries'  => 5000,
-            'max_countries'      => self::MAX_COUNTRIES,
-            'max_user_agents'    => self::MAX_USER_AGENTS,
-            'max_manual_entries' => 5000,
+        return [
+            'max_list_items'   => $plan_key === 'enterprise' ? 500000 : 10000,
+            'max_custom_lists' => $plan_key === 'enterprise' ? 1000 : ( in_array( $plan_key, [ 'pro', 'business' ], true ) ? 10 : 1 ),
+            'max_countries'    => self::MAX_COUNTRIES,
+            'max_user_agents'  => self::MAX_USER_AGENTS,
         ];
+    }
 
-        if ( $plan_key === 'free' ) {
-            $limits['max_block_entries']  = 1000;
-            $limits['max_allow_entries']  = 1000;
-            $limits['max_user_agents']    = 80;
-            $limits['max_manual_entries'] = 1000;
-            return $limits;
-        }
-
-        if ( $plan_key === 'pro' ) {
-            $limits['max_block_entries']  = 3000;
-            $limits['max_allow_entries']  = 3000;
-            $limits['max_user_agents']    = 120;
-            $limits['max_manual_entries'] = 3000;
-            return $limits;
-        }
-
-        if ( $plan_key === 'business' ) {
-            $limits['max_block_entries']  = 20000;
-            $limits['max_allow_entries']  = 20000;
-            $limits['max_user_agents']    = 200;
-            $limits['max_manual_entries'] = 10000;
-            return $limits;
-        }
-
-        if ( $plan_key === 'enterprise' ) {
-            $limits['max_block_entries']  = 50000;
-            $limits['max_allow_entries']  = 50000;
-            $limits['max_user_agents']    = 500;
-            $limits['max_manual_entries'] = 50000;
-            return $limits;
-        }
-
-        return $limits;
+    /** @param array<string,mixed> $settings */
+    private function temp_block_capacity( array $settings ): int {
+        return $this->should_prefer_access_rules_fallback( $settings ) ? self::MAX_ACCESS_RULE_IPS : self::MAX_LIST_IPS;
     }
 
     /**
-     * @param array<string,mixed> $limits
-     * @return array<string,int>
+     * Account list items are split evenly between SiteFort sites, never past
+     * what the other lists leave free.
+     *
+     * @param array<string,mixed>            $settings
+     * @param array<int,array<string,mixed>> $inventory
+     * @return int|null Null when the account has no slots for both SiteFort lists.
      */
-    private function sanitize_limits( array $limits ): array {
-        $defaults = self::default_limits_for_plan( 'unknown' );
-        foreach ( $defaults as $key => $value ) {
-            $defaults[ $key ] = max( 10, min( 100000, (int) ( $limits[ $key ] ?? $value ) ) );
+    private function list_ip_capacity( array $settings, array $inventory ): ?int {
+        $own = [ $settings['lists']['block_name'], $settings['lists']['allow_name'] ];
+        $list_count = 0;
+        $other_items = 0;
+        $peer_items = 0;
+        $peers = [];
+        foreach ( $inventory as $list ) {
+            $name = (string) ( $list['name'] ?? '' );
+            if ( ( $list['kind'] ?? '' ) === 'redirect' || in_array( $name, $own, true ) ) {
+                continue;
+            }
+
+            $list_count++;
+            $items = max( 0, (int) ( $list['num_items'] ?? 0 ) );
+            if ( preg_match( '/^sitefort_(?:block|allow)_(.+)$/', $name, $match ) ) {
+                $peers[ $match[1] ] = true;
+                $peer_items += $items;
+            } else {
+                $other_items += $items;
+            }
         }
-        return $defaults;
+
+        $limits = $settings['limits'];
+        if ( $list_count + 2 > $limits['max_custom_lists'] ) {
+            return null;
+        }
+
+        $pool = max( 0, $limits['max_list_items'] - $other_items );
+        return max( 0, min( self::MAX_LIST_IPS, intdiv( $pool, count( $peers ) + 1 ), $pool - $peer_items ) );
     }
 
     /**
      * @param array<string,mixed> $settings
-     * @param string[]            $block_entries
-     * @param string[]            $allow_entries
-     * @return array{block:string[],allow:string[],warnings:string[]}
+     * @return string[]
      */
-    private function apply_plan_limits( array $settings, array $block_entries, array $allow_entries ): array {
-        $limits = $settings['limits'];
-        $warnings = [];
+    private function pinned_block_entries( array $settings ): array {
+        $policy = $settings['policy'];
+        $entries = array_merge( $policy['manual_block_entries'] ?? [], $policy['networks'] ?? [] );
+        if ( ! empty( $policy['sync_local_banlist'] ) ) {
+            $metadata = get_option( 'sitefort_ip_lockout_meta', [] );
+            $metadata = is_array( $metadata ) ? $metadata : [];
+            foreach ( $this->get_local_lockout_entries( 'banned_ips' ) as $entry ) {
+                if ( ( $metadata[ $entry ]['source'] ?? 'manual' ) === 'manual' ) {
+                    $entries[] = $entry;
+                }
+            }
+        }
+        return array_values( array_unique( $entries ) );
+    }
 
-        $policy_max = max( self::MIN_MANAGED_EDGE_BLOCKS, min( 50000, (int) ( $settings['policy']['max_block_entries'] ?? 5000 ) ) );
-        $block_cap = min( $policy_max, (int) ( $limits['max_block_entries'] ?? $policy_max ) );
-        $allow_cap = min( $policy_max, (int) ( $limits['max_allow_entries'] ?? $policy_max ) );
-
-        if ( count( $block_entries ) > $block_cap ) {
-            $warnings[] = sprintf(
-                /* translators: %d: maximum blocklist entry count. */ __('Block entries truncated to %d (current plan cap).', 'sitefort'),
-                $block_cap
-            );
-            $block_entries = array_slice( $block_entries, 0, $block_cap );
+    /**
+     * Manual entries first, then automatic blocks newest first.
+     *
+     * @param array<string,mixed>                                $settings
+     * @param string[]                                           $entries
+     * @param array<string,array{expires_at:int,blocked_at:int}> $temp_blocks
+     * @return string[]
+     */
+    private function prioritize_block_entries( array $settings, array $entries, array $temp_blocks ): array {
+        $pinned = array_fill_keys( $this->pinned_block_entries( $settings ), true );
+        $metadata = get_option( 'sitefort_ip_lockout_meta', [] );
+        $activity = [];
+        foreach ( is_array( $metadata ) ? $metadata : [] as $ip => $entry ) {
+            $activity[ $ip ] = (int) ( $entry['created_at'] ?? 0 );
+        }
+        foreach ( $temp_blocks as $ip => $entry ) {
+            $activity[ $ip ] = max( $activity[ $ip ] ?? 0, $entry['blocked_at'] );
         }
 
-        if ( count( $allow_entries ) > $allow_cap ) {
-            $warnings[] = sprintf(
-                'Allow entries truncated to %d (current plan cap).',
-                $allow_cap
-            );
-            $allow_entries = array_slice( $allow_entries, 0, $allow_cap );
+        $order = array_flip( $entries );
+        usort( $entries, static function( string $a, string $b ) use ( $pinned, $activity, $order ): int {
+            return (int) isset( $pinned[ $b ] ) <=> (int) isset( $pinned[ $a ] )
+                ?: ( $activity[ $b ] ?? 0 ) <=> ( $activity[ $a ] ?? 0 )
+                ?: $order[ $b ] <=> $order[ $a ];
+        } );
+        return $entries;
+    }
+
+    /**
+     * Keeps allowlist and manual entries first, then the newest automatic
+     * blocks, and warns when manual entries do not fit.
+     *
+     * @param array<string,mixed> $settings
+     * @param string[]            $block_entries Prioritized.
+     * @param string[]            $allow_entries
+     * @return string[]
+     */
+    private function fit_ip_entries( array &$settings, array &$block_entries, array &$allow_entries, int $capacity ): array {
+        $capacity = max( 0, $capacity );
+        $pinned = count( array_intersect( $block_entries, $this->pinned_block_entries( $settings ) ) );
+        $allow_kept = min( count( $allow_entries ), $capacity );
+        $block_slots = $capacity - $allow_kept;
+        $manual_dropped = count( $allow_entries ) - $allow_kept + max( 0, $pinned - $block_slots );
+
+        $allow_entries = array_slice( $allow_entries, 0, $allow_kept );
+        $block_entries = array_slice( $block_entries, 0, $block_slots );
+        $settings['sync_status']['block_entries'] = count( $block_entries );
+        $settings['sync_status']['allow_entries'] = count( $allow_entries );
+
+        if ( $manual_dropped === 0 ) {
+            return [];
         }
 
         return [
-            'block'    => $block_entries,
-            'allow'    => $allow_entries,
-            'warnings' => $warnings,
+            sprintf(
+                /* translators: %s: number of manual IP entries left out. */
+                _n( '%s manual IP entry could not be synced because the Cloudflare limit was reached.', '%s manual IP entries could not be synced because the Cloudflare limit was reached.', $manual_dropped, 'sitefort' ),
+                number_format_i18n( $manual_dropped )
+            ),
         ];
-    }
-
-    /**
-     * @param array<string,mixed> $policy
-     * @param array<string,int>   $limits
-     * @return string[] warnings
-     */
-    private function apply_policy_limits( array &$policy, array $limits ): array {
-        $warnings = [];
-
-        $block_cap = max( self::MIN_MANAGED_EDGE_BLOCKS, (int) ( $limits['max_block_entries'] ?? 5000 ) );
-        $requested_block_cap = max( self::MIN_MANAGED_EDGE_BLOCKS, min( 50000, (int) ( $policy['max_block_entries'] ?? 5000 ) ) );
-        if ( $requested_block_cap > $block_cap ) {
-            $policy['max_block_entries'] = $block_cap;
-            $warnings[] = sprintf( 'Max edge blocks reduced to %d (current plan cap).', $block_cap );
-        } else {
-            $policy['max_block_entries'] = $requested_block_cap;
-        }
-
-        $manual_cap = max( 10, (int) ( $limits['max_manual_entries'] ?? 5000 ) );
-        if ( count( $policy['manual_block_entries'] ?? [] ) > $manual_cap ) {
-            $policy['manual_block_entries'] = array_slice( $policy['manual_block_entries'], 0, $manual_cap );
-            $warnings[] = sprintf( 'Manual block entries trimmed to %d (plan cap).', $manual_cap );
-        }
-
-        if ( count( $policy['manual_allow_entries'] ?? [] ) > $manual_cap ) {
-            $policy['manual_allow_entries'] = array_slice( $policy['manual_allow_entries'], 0, $manual_cap );
-            $warnings[] = sprintf( 'Manual allow entries trimmed to %d (plan cap).', $manual_cap );
-        }
-
-        return $warnings;
-    }
-
-    /**
-     * Replace policy-derived limit warnings while preserving runtime sync warnings.
-     *
-     * @param string[] $existing_warnings
-     * @param string[] $policy_warnings
-     * @return string[]
-     */
-    private function refresh_policy_limit_warnings( array $existing_warnings, array $policy_warnings ): array {
-        $preserved = array_values(
-            array_filter(
-                $this->sanitize_text_list( $existing_warnings, 20, 240 ),
-                fn( string $warning ): bool => ! $this->is_policy_limit_warning( $warning )
-            )
-        );
-
-        return array_values(
-            array_unique(
-                array_merge(
-                    $preserved,
-                    $this->sanitize_text_list( $policy_warnings, 20, 240 )
-                )
-            )
-        );
-    }
-
-    private function is_policy_limit_warning( string $warning ): bool {
-        $policy_prefixes = [
-            'Max edge blocks reduced to ',
-            'Manual block entries trimmed to ',
-            'Manual allow entries trimmed to ',
-        ];
-
-        foreach ( $policy_prefixes as $prefix ) {
-            if ( strpos( $warning, $prefix ) === 0 ) {
-                return true;
-            }
-        }
-
-        return false;
     }
 
     private function escape_expression_string( string $value ): string {

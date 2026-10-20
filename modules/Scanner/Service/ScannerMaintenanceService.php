@@ -109,45 +109,6 @@ final class ScannerMaintenanceService {
 	}
 
 	/**
-	 * Compatibility entry point for callers of the former watchdog service.
-	 */
-	public static function cleanup_old_scans( int $days_old = 30 ): int {
-		if ( ! self::acquire_lock() ) {
-			return 0;
-		}
-
-		try {
-			$result = self::perform_batch( max( 1, $days_old ), 100 );
-			return $result['scans_cleaned'];
-		} finally {
-			self::release_lock();
-		}
-	}
-
-	/**
-	 * Drain a bounded amount of historical state for administrative tools.
-	 *
-	 * @return array<string,int>
-	 */
-	public static function force_cleanup( int $days_old = 7 ): array {
-		$total_cleaned = 0;
-		$batches       = 0;
-
-		do {
-			$cleaned       = self::cleanup_old_scans( $days_old );
-			$total_cleaned += $cleaned;
-			$batches++;
-		} while ( $cleaned >= 100 && $batches < 50 );
-
-		delete_option( self::LAST_RUN_OPTION );
-
-		return [
-			'scans_cleaned' => $total_cleaned,
-			'batches'       => $batches,
-		];
-	}
-
-	/**
 	 * @return array{scans_cleaned:int,hash_cleaned:int,failures:int,has_more:bool}
 	 */
 	private static function perform_batch( int $days_old, int $limit ): array {
@@ -225,12 +186,9 @@ final class ScannerMaintenanceService {
 	private static function cleanup_hash_cache(): int {
 		global $wpdb;
 		$table = $wpdb->prefix . 'sitefort_hash_cache';
-		if ( ! SchemaInspector::table_exists( $table ) ) {
-			return 0;
-		}
-
 		try {
-			$cleaned = ( new HashCacheRepository() )->cleanup_expired();
+			$cleaned = SchemaInspector::table_exists( $table ) ? ( new HashCacheRepository() )->cleanup_expired() : 0;
+            $cleaned += ( new \SiteFort\Modules\Scanner\Repository\VerdictCacheRepository() )->cleanup();
 			if ( '' !== $wpdb->last_error ) {
 				self::log_error( 'hash cache cleanup', $wpdb->last_error );
 				return -1;

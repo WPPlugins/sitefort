@@ -497,9 +497,9 @@ class FilesystemMutation {
 	/**
 	 * Temporarily add owner-write permission for direct overwrite fallback.
 	 *
-	 * @return true|\WP_Error
+	 * @return mixed Callback result.
 	 */
-	private static function with_temporary_file_permissions( string $file, callable $writer ) {
+	public static function with_temporary_file_permissions( string $file, callable $writer ) {
 		$original_perms = is_file( $file ) ? @fileperms( $file ) : false;
 		$changed        = false;
 
@@ -530,7 +530,7 @@ class FilesystemMutation {
 	/**
 	 * @param resource $handle
 	 */
-	private static function write_all( $handle, string $data ): bool {
+	public static function write_all( $handle, string $data ): bool {
 		$written = 0;
 		$length  = strlen( $data );
 

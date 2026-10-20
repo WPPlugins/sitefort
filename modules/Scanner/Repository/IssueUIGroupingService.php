@@ -3,12 +3,7 @@
 declare(strict_types=1);
 
 /**
- * IssueUIGroupingService - UI Grouping for Scanner Issue Cards
- *
- * Extracted from IssueRepository to isolate the UI grouping logic.
- * Groups enriched vulnerability and content issues into synthetic cards
- * for display in the scanner results panel.
- *
+ * Groups scanner findings into cards for the results panel.
  */
 
 namespace SiteFort\Modules\Scanner\Repository;

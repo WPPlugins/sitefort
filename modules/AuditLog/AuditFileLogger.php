@@ -180,9 +180,7 @@ class AuditFileLogger {
         self::$log_path = null;
     }
 
-    // -----------------------------------------------------------------
     // Internal helpers
-    // -----------------------------------------------------------------
 
     /**
      * CSV-encode a single row with proper escaping.

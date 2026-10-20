@@ -363,17 +363,6 @@ class WhiteLabel implements Module {
     }
 
     /**
-     * Get the branded email sender name, or empty string if not set.
-     *
-     * @return string
-     */
-    public static function get_email_from_name(): string {
-        $branding = self::get_active_branding();
-        $name = $branding['email_from_name'] ?? '';
-        return $name !== '' ? sanitize_text_field( $name ) : '';
-    }
-
-    /**
      * Replace "SiteFort" in the browser admin title.
      *
      * @param string $admin_title

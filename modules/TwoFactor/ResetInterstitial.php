@@ -129,6 +129,7 @@ final class ResetInterstitial {
 				set_transient( 'sitefort_2fa_reset_failures_' . $user_id, $count, 10 * MINUTE_IN_SECONDS );
 				$user = get_userdata( $user_id );
 				if ( $user instanceof \WP_User ) {
+					// phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- Core WordPress hook; reset-code failures share the normal login lockout counters.
 					do_action( 'wp_login_failed', $user->user_login, new WP_Error( 'sitefort_2fa_reset_invalid_code' ) );
 				}
 				return $count >= self::MAX_ATTEMPTS ? self::locked() : new WP_Error( 'invalid_code', __( 'That code isn’t correct. Try again.', 'sitefort' ) );

@@ -291,44 +291,6 @@ class QuarantineRepository {
         );
     }
 
-    public static function list_items_by_modes( array $modes, int $limit = 200 ): array {
-        $limit = max( 1, min( 500, $limit ) );
-        $safe_modes = self::sanitize_modes( $modes );
-
-        if ( empty( $safe_modes ) ) {
-            return [];
-        }
-
-        $placeholders = implode( ',', array_fill( 0, count( $safe_modes ), '%s' ) );
-        $table = self::table_identifier( self::get_table_name() );
-        $rows = self::get_results_prepared(
-            "SELECT * FROM {$table} WHERE quarantine_mode IN ({$placeholders}) ORDER BY id ASC LIMIT %d",
-            ...array_merge( $safe_modes, [ $limit ] )
-        );
-
-        return array_values(
-            array_filter(
-                array_map( [ self::class, 'normalize_row' ], $rows )
-            )
-        );
-    }
-
-    public static function count_items_by_modes( array $modes ): int {
-        $safe_modes = self::sanitize_modes( $modes );
-
-        if ( empty( $safe_modes ) ) {
-            return 0;
-        }
-
-        $placeholders = implode( ',', array_fill( 0, count( $safe_modes ), '%s' ) );
-        $table = self::table_identifier( self::get_table_name() );
-
-        return max( 0, (int) self::get_var_prepared(
-            "SELECT COUNT(*) FROM {$table} WHERE quarantine_mode IN ({$placeholders})",
-            ...$safe_modes
-        ) );
-    }
-
     public static function get_expired_items( int $timestamp, int $limit = 50 ): array {
         $timestamp = max( 0, $timestamp );
         $limit = max( 1, min( 200, $limit ) );

@@ -17,6 +17,7 @@ use SiteFort\Modules\Scanner\Migrations\QuarantineSchemaV1;
 use SiteFort\Modules\Scanner\Migrations\ReputationSchemaV2;
 use SiteFort\Modules\Scanner\Migrations\ScanQueueSchemaV1;
 use SiteFort\Modules\Scanner\Migrations\ScannerRuntimeCleanupSchemaV1;
+use SiteFort\Modules\Scanner\Migrations\VerdictCacheSchemaV2;
 use SiteFort\Modules\Hardening\Migrations\LoginAttemptSchemaV1;
 use SiteFort\Modules\Hardening\Migrations\CaptchaStatsSchemaV2;
 use SiteFort\Modules\TwoFactor\Migrations\TwoFactorSchemaV6;
@@ -48,6 +49,7 @@ final class MigrationRegistry {
 			new ReputationSchemaV2(),
 			new ScanQueueSchemaV1(),
 			new ScannerRuntimeCleanupSchemaV1(),
+			new VerdictCacheSchemaV2(),
 			new TwoFactorSchemaV6(),
 			new TwoFactorSchemaV7(),
 			new TwoFactorSchemaV8(),

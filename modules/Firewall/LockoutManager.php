@@ -462,9 +462,7 @@ class LockoutManager {
         return $protected_purged;
     }
 
-    // ------------------------------------------------------------------
     // Internal helpers
-    // ------------------------------------------------------------------
 
     /**
      * Parse a newline-separated list into a trimmed, non-empty array.

@@ -1,4 +1,10 @@
 == Changelog ==
+= 1.8.9 - 2026-10-21 =
+* Fixed scan caching to reduce repeat checks for unchanged files and reject outdated or mismatched results.
+* Fixed duplicate Console sync requests and improved retry handling during outages and rate limits.
+* Cloudflare Sync now sets IP limits from your Cloudflare plan. When it's full, the oldest automatic blocks make room first.
+* Automatic IP blocking is now part of Cloudflare Sync, so there's one switch instead of two.
+
 = 1.8.8 - 2026-10-19 =
 * Simplified setup with clearer steps and an easier path to the first scan.
 * Refreshed blocked-access and unlock pages with clearer messages and a simpler layout.

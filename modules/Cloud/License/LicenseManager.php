@@ -162,10 +162,6 @@ class LicenseManager {
         return true;
     }
 
-    public function get_plan(): string {
-        return $this->settings['license_plan'];
-    }
-
     private function get_site_payload( string $email = '' ): array {
         $settings = CloudSettings::get_all();
         $site_url = $this->canonical_site_url();

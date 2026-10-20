@@ -5,12 +5,10 @@ declare(strict_types=1);
 namespace SiteFort\Modules\Scanner\FileIntegrity;
 
 use SiteFort\Modules\Scanner\Cloud\CloudScanService;
-use SiteFort\Modules\Scanner\Repository\HashCacheRepository;
 use SiteFort\Modules\Scanner\Repository\IssueRepository;
 use SiteFort\Modules\Scanner\ScanTypes;
 use SiteFort\Modules\Scanner\Service\IssueType;
 
-// If this file is called directly, abort.
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
@@ -23,15 +21,11 @@ class HashService {
 	/** @var FSMEngine */
 	private $fsm;
 
-	/** @var HashCacheRepository */
-	private $hash_cache_repo;
-
 	/** @var FileCollector */
 	private $file_collector;
 
 	public function __construct() {
 		$this->fsm             = new FSMEngine();
-		$this->hash_cache_repo = new HashCacheRepository();
 		$this->file_collector  = new FileCollector();
 	}
 
@@ -57,10 +51,8 @@ class HashService {
 		$bypass_safe_cache  = ! empty( $config['bypass_safe_cache'] );
 		$check_binary_files = ! empty( $config['binary_check_images'] );
 		$max_size_bytes     = CloudScanService::MAX_HASH_CHECK_FILE_SIZE;
-		$pinned_version     = \SiteFort\Modules\Scanner\Queue\ScanQueue::get_pinned_signature_version( $scan_id );
-		$pinned_version     = is_string( $pinned_version ) ? $pinned_version : null;
 
-		// --- Phase 1: Hash all files in memory (no DB) ---
+		// Capture stable hashes and component metadata.
 		$hashes      = []; // id => hash
 		$sizes       = []; // id => size
 		$snapshots   = []; // id => component snapshot
@@ -142,10 +134,10 @@ class HashService {
 			return 0;
 		}
 
-		// --- Phase 2: Bulk UPDATE discovered -> hash_complete (1 query for entire batch) ---
+		// Persist the batch hash snapshots.
 		$this->fsm->bulk_transition_to_hash_complete( $hashes, $sizes, $ok_ids, $snapshots );
 
-		// --- Phase 3: Binary/image content check (deep scan only) ---
+		// Inspect binary and image content during deep scans.
 		$binary_safe_ids = [];
 		$fake_image_ids  = [];
 		if ( $check_binary_files ) {
@@ -185,50 +177,40 @@ class HashService {
 			}
 		}
 
-		// --- Phase 4: Bulk hash cache lookup (1 query for entire batch) ---
-		$binary_safe_set   = array_flip( $binary_safe_ids );
-		$fake_image_set    = array_flip( $fake_image_ids );
-		$hashes_to_check   = [];
-		$cache_ids_by_hash = [];
-		foreach ( $ok_ids as $id ) {
-			if (
-				isset( $binary_safe_set[ $id ] )
-				|| isset( $fake_image_set[ $id ] )
-				|| HashCacheRepository::has_manifest_context( $file_map[ $id ] )
-			) {
-				continue;
-			}
-			$hash = $hashes[ $id ];
-			$hashes_to_check[ $hash ] = $hash;
-			$cache_ids_by_hash[ $hash ][] = $id;
-		}
-		$hashes_to_check = array_values( $hashes_to_check );
+        // Resolve matching receipts under the current scan policy.
+        $cache_files = [];
+        $exclude = array_flip( array_merge( $binary_safe_ids, $fake_image_ids ) );
+        foreach ( $ok_ids as $id ) {
+            if ( ! isset( $exclude[ $id ] ) ) { $cache_files[] = array_merge( $file_map[ $id ], [ 'file_hash' => $hashes[ $id ], 'file_size' => $sizes[ $id ] ] ); }
+        }
+        $policy = \SiteFort\Modules\Scanner\Service\ScanCachePolicy::get( $scan_id );
+        $repository = new \SiteFort\Modules\Scanner\Repository\VerdictCacheRepository();
+        $cached = $policy && $policy['mode'] === 'enforce' ? $repository->get_bulk( $cache_files, $policy ) : [];
+        foreach ( $repository->metrics() as $reason => $count ) {
+            \SiteFort\Modules\Scanner\Service\ScanCachePolicy::record( $scan_id, $reason, $count );
+        }
+        $groups = [];
+        foreach ( $cache_files as $file ) {
+            $receipt = $cached[ $file['file_path'] ] ?? null;
+            if ( ! $receipt || ( $receipt['verdict'] === 'safe' && $bypass_safe_cache ) ) { continue; }
+            if ( ! $this->file_collector->file_state_snapshot_matches_current( $file ) ) { continue; }
+            $groups[ $receipt['verdict'] . ':' . $receipt['integrity'] ][] = (int) $file['id'];
+        }
+        $local_hits = 0;
+        foreach ( $groups as $group => $ids ) {
+            [ $verdict, $integrity ] = explode( ':', $group, 2 );
+            $local_hits += $this->fsm->bulk_transition_with_meta( $ids, 'hash_complete', $verdict, [
+                'hash_status' => $verdict, 'scanned_with_signature' => $policy['signature_version'],
+                'scan_result' => wp_json_encode( [ 'integrity' => $integrity, 'source' => 'signed_local_cache',
+                    'cache_epoch' => $policy['epoch'], 'cache_signature' => $policy['signature_version'] ] ),
+            ] );
+        }
+        \SiteFort\Modules\Scanner\Service\ScanCachePolicy::record( $scan_id, 'local_hits', $local_hits );
+        \SiteFort\Modules\Scanner\Service\ScanCachePolicy::record( $scan_id, 'locally_hashed', count( $ok_ids ) );
 
-		$verdicts    = ! empty( $hashes_to_check )
-			? $this->hash_cache_repo->get_bulk_verdicts( $hashes_to_check, $pinned_version )
-			: [];
-		$verified_ids        = [];
-		$safe_ids            = [];
-		foreach ( $hashes_to_check as $hash ) {
-			$verdict = $verdicts[ $hash ] ?? null;
-			foreach ( $cache_ids_by_hash[ $hash ] ?? [] as $id ) {
-				if ( $verdict === 'verified' ) {
-					$verified_ids[] = $id;
-				} elseif ( $verdict === 'safe' && ! $bypass_safe_cache ) {
-					$safe_ids[] = $id;
-				}
-			}
-		}
-
-		// --- Phase 5: Bulk apply verdicts (1-3 queries total) ---
+		// Apply binary verdicts.
 		if ( ! empty( $binary_safe_ids ) ) {
 			$this->fsm->bulk_transition( $binary_safe_ids, 'hash_complete', 'safe' );
-		}
-		if ( ! empty( $verified_ids ) ) {
-			$this->fsm->bulk_transition( $verified_ids, 'hash_complete', 'verified' );
-		}
-		if ( ! empty( $safe_ids ) ) {
-			$this->fsm->bulk_transition( $safe_ids, 'hash_complete', 'safe' );
 		}
 		// Cloud hash check handled by ScanOrchestrator via CloudScanService.
 		return count( $ok_ids );

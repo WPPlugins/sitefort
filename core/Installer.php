@@ -10,7 +10,6 @@ use SiteFort\Includes\SettingsStore;
 use SiteFort\Modules\Hardening\Hardening;
 use WP_Site;
 
-// If this file is called directly, abort.
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
@@ -24,6 +23,7 @@ class Installer {
 		'sitefort_weekly_report_cron',
 		'sitefort_telemetry_heartbeat',
 		'sitefort_daily_event',
+		'sitefort_periodic_sync_retry',
 		'sitefort_entitlement_refresh',
 		'sitefort_state_push',
 		'sitefort_keepalive',
@@ -265,6 +265,7 @@ class Installer {
 		foreach ( self::scheduled_hooks() as $hook ) {
 			self::clear_scheduled_hook_everywhere( $hook );
 		}
+		\SiteFort\Modules\Cloud\Services\PeriodicSync::clear_schedule_cache();
 
 		// Remove the auto_prepend_file WAF hook before the plugin is deleted.
 		if ( class_exists( '\SiteFort\Modules\Firewall\ExtendedProtection\Manager' ) ) {
@@ -608,8 +609,7 @@ class Installer {
 		$table_name = $wpdb->prefix . 'sitefort_settings';
 		$charset_collate = SchemaInspector::validated_charset_collate( $wpdb );
 
-		// Single source of truth for the column list lives in SettingsStore so the
-		// activation schema can never drift from the runtime provisioning path.
+		// Activation and runtime provisioning use the same settings schema.
 		$sql = \SiteFort\Includes\SettingsStore::settings_table_schema_sql( $table_name, $charset_collate );
 
 		if ( self::apply_table_schema( $table_name, $sql ) ) {
@@ -665,7 +665,6 @@ class Installer {
 		self::apply_table_schema( $table_name, $sql );
 	}
 
-
     /**
      * Create cloud_jobs table for tracking Intel Engine scan jobs (v2.1).
      */
@@ -699,7 +698,6 @@ class Installer {
 
         self::apply_table_schema( $table_name, $sql );
     }
-
 
     /**
      * Create scan_status table for logging scan activity.

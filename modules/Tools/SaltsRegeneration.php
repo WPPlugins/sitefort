@@ -6,7 +6,6 @@ namespace SiteFort\Modules\Tools;
 
 use SiteFort\Includes\FilesystemMutation;
 
-// If this file is called directly, abort.
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
@@ -507,12 +506,4 @@ class SaltsRegeneration {
 		return true;
 	}
 
-	/**
-	 * Get the list of salt constant names.
-	 *
-	 * @return array
-	 */
-	public static function get_salt_constants(): array {
-		return self::SALT_CONSTANTS;
-	}
 }

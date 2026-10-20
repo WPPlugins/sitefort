@@ -248,16 +248,16 @@
   "admin/app/src/components/common/SaveButton.tsx": [
     "assets/admin-app/chunks/shared.js"
   ],
-  "admin/app/src/components/skeletons/HardeningSkeleton.tsx": [
-    "assets/admin-app/chunks/shared.js"
-  ],
-  "admin/app/src/components/common/Badge.tsx": [
+  "admin/app/src/components/common/SettingRow.tsx": [
     "assets/admin-app/chunks/shared.js"
   ],
   "admin/app/src/components/common/SettingDetail.tsx": [
     "assets/admin-app/chunks/shared.js"
   ],
-  "admin/app/src/components/common/SettingRow.tsx": [
+  "admin/app/src/components/skeletons/HardeningSkeleton.tsx": [
+    "assets/admin-app/chunks/shared.js"
+  ],
+  "admin/app/src/components/common/Badge.tsx": [
     "assets/admin-app/chunks/shared.js"
   ],
   "admin/app/src/components/common/RoleScopeSelector.tsx": [

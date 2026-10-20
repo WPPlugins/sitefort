@@ -14,7 +14,6 @@ use SiteFort\Modules\Firewall\IpBlocking;
 use SiteFort\Modules\Firewall\SafeNetwork\SafeNetworkRanges;
 use SiteFort\Modules\Firewall\SearchTrust\SearchTrustScopeBuilder;
 
-// If this file is called directly, abort.
 if ( ! defined( 'ABSPATH' ) ) {
     exit;
 }

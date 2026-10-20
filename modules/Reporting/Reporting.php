@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace SiteFort\Modules\Reporting;
 
-// If this file is called directly, abort.
 if ( ! defined( 'ABSPATH' ) ) {
 	 exit;
 }
@@ -289,7 +288,6 @@ class Reporting implements Module {
         // API
         $loader->add_action( 'rest_api_init', $this, 'register_routes' );
 
-        // Initialize Email Digest.
         $digest_settings = $this->get_digest_settings();
         $this->email_digest = new EmailDigest( $digest_settings );
 
@@ -299,7 +297,6 @@ class Reporting implements Module {
         // Schedule digest on init (only reschedules if settings changed).
         $this->email_digest->schedule_digest();
 	}
-
 
     /**
      * Get digest settings merged with defaults.

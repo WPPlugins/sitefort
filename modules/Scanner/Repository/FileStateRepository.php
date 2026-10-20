@@ -7,7 +7,6 @@ namespace SiteFort\Modules\Scanner\Repository;
 use SiteFort\Core\Database\SchemaInspector;
 use SiteFort\Core\Installer;
 
-// If this file is called directly, abort.
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }

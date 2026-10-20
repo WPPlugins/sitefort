@@ -6,7 +6,6 @@ namespace SiteFort\Modules\Tools;
 
 use SiteFort\Includes\FilesystemMutation;
 
-// If this file is called directly, abort.
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
@@ -313,17 +312,6 @@ class DatabasePrefixChanger {
 	 */
 	private function read_file( string $file ) {
 		return FilesystemMutation::read_file_contents( $file );
-	}
-
-	/**
-	 * Write content to a file with reliable fallbacks.
-	 *
-	 * @param string $file     Full path.
-	 * @param string $contents File contents.
-	 * @return bool
-	 */
-	private function write_file( string $file, string $contents ): bool {
-		return FilesystemMutation::write_bytes_to_file( $file, $contents );
 	}
 
 	/**

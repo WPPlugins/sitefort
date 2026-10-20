@@ -9,6 +9,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 use SiteFort\Includes\SettingsStore;
+use SiteFort\Includes\RequestInput;
 use SiteFort\Modules\Firewall\FirewallConfigService;
 use SiteFort\Modules\Firewall\FirewallSettings;
 use SiteFort\Modules\Hardening\Hardening;
@@ -458,11 +459,9 @@ class ImportExport {
 				'fallback_to_access_rules'   => true,
 				'sync_local_banlist'         => true,
 				'sync_local_allowlist'       => true,
-				'auto_block_firewall_events' => true,
 				'event_threshold'            => 3,
 				'event_window_minutes'       => 10,
-				'event_ban_minutes'          => 120,
-				'max_block_entries'          => 5000,
+				'event_ban_minutes'          => 360,
 				'country_mode'               => 'off',
 				'countries'                  => [],
 				'networks'                   => [],
@@ -498,8 +497,7 @@ class ImportExport {
 		$policy['action'] = in_array( $action, [ 'block', 'managed_challenge', 'challenge', 'js_challenge', 'log' ], true ) ? $action : 'managed_challenge';
 		$policy['event_threshold'] = max( 2, min( 50, (int) ( $policy['event_threshold'] ?? 3 ) ) );
 		$policy['event_window_minutes'] = max( 1, min( 1440, (int) ( $policy['event_window_minutes'] ?? 10 ) ) );
-		$policy['event_ban_minutes'] = max( 5, min( 10080, (int) ( $policy['event_ban_minutes'] ?? 120 ) ) );
-		$policy['max_block_entries'] = max( 10, min( 50000, (int) ( $policy['max_block_entries'] ?? 5000 ) ) );
+		$policy['event_ban_minutes'] = max( 5, min( 10080, (int) ( $policy['event_ban_minutes'] ?? 360 ) ) );
 		$policy['country_mode'] = in_array(
 			sanitize_key( (string) ( $policy['country_mode'] ?? 'off' ) ),
 			[ 'off', 'block', 'allow' ],
@@ -653,7 +651,7 @@ class ImportExport {
 	 * @return string[]
 	 */
 	private function sanitize_ip_entries( $input ): array {
-		$items = $this->normalize_list_input( $input );
+		$items = RequestInput::delimited_list( $input );
 		$clean = [];
 		foreach ( $items as $value ) {
 			$normalized = $this->sanitize_ip_or_cidr( $value );
@@ -669,7 +667,7 @@ class ImportExport {
 	 * @return string[]
 	 */
 	private function sanitize_country_codes( $input ): array {
-		$items = $this->normalize_list_input( $input );
+		$items = RequestInput::delimited_list( $input );
 		$clean = [];
 		foreach ( $items as $value ) {
 			$code = strtoupper( sanitize_text_field( trim( $value ) ) );
@@ -685,7 +683,7 @@ class ImportExport {
 	 * @return string[]
 	 */
 	private function sanitize_user_agents( $input ): array {
-		$items = $this->normalize_list_input( $input );
+		$items = RequestInput::delimited_list( $input );
 		$clean = [];
 		foreach ( $items as $value ) {
 			$value = strtolower( sanitize_text_field( trim( $value ) ) );
@@ -701,7 +699,7 @@ class ImportExport {
 	 * @return string[]
 	 */
 	private function sanitize_text_list( $input, int $max_items, int $max_len ): array {
-		$items = $this->normalize_list_input( $input );
+		$items = RequestInput::delimited_list( $input );
 		$clean = [];
 		foreach ( $items as $item ) {
 			$item = sanitize_text_field( trim( $item ) );
@@ -763,64 +761,6 @@ class ImportExport {
 		}
 
 		return $subnet . '/' . $bits_int;
-	}
-
-	/**
-	 * @param mixed $input
-	 * @return string[]
-	 */
-	private function normalize_list_input( $input ): array {
-		if ( is_string( $input ) ) {
-			$decoded = json_decode( $input, true );
-			if ( is_array( $decoded ) ) {
-				$input = $decoded;
-			}
-		}
-
-		if ( is_array( $input ) ) {
-			$flat = [];
-			foreach ( $input as $item ) {
-				if ( is_array( $item ) ) {
-					foreach ( $item as $nested ) {
-						if ( is_scalar( $nested ) ) {
-							$flat[] = (string) $nested;
-						}
-					}
-					continue;
-				}
-				if ( is_scalar( $item ) ) {
-					$flat[] = (string) $item;
-				}
-			}
-			return $this->split_lines_and_commas( $flat );
-		}
-
-		if ( is_scalar( $input ) ) {
-			return $this->split_lines_and_commas( [ (string) $input ] );
-		}
-
-		return [];
-	}
-
-	/**
-	 * @param string[] $values
-	 * @return string[]
-	 */
-	private function split_lines_and_commas( array $values ): array {
-		$items = [];
-		foreach ( $values as $value ) {
-			$parts = preg_split( '/[\r\n,]+/', $value, -1, PREG_SPLIT_NO_EMPTY );
-			if ( ! is_array( $parts ) ) {
-				continue;
-			}
-			foreach ( $parts as $part ) {
-				$part = trim( $part );
-				if ( $part !== '' ) {
-					$items[] = $part;
-				}
-			}
-		}
-		return $items;
 	}
 
 	/**

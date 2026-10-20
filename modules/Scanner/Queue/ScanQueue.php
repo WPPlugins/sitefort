@@ -414,6 +414,11 @@ class ScanQueue {
         self::init();
         $queue = self::get();
         if ( ! $queue ) return false;
+        $cache_stats = \SiteFort\Modules\Scanner\Service\ScanCachePolicy::stats( $queue['job_id'] );
+        if ( class_exists( '\SiteFort\Modules\Scanner\Service\ScanLogger' ) ) {
+            \SiteFort\Modules\Scanner\Service\ScanLogger::log( 'Cache evidence: ' . wp_json_encode( $cache_stats + [ 'native_sodium' => \SiteFort\Modules\Scanner\Security\VerdictReceipt::has_native_verifier() ] ) );
+        }
+
 
         $completed_components = [];
         $component_statuses = self::get_component_status( $queue );

@@ -42,7 +42,6 @@ class SecretManager {
 	/** @var bool Guard to avoid scanning encrypted options more than once per request. */
 	private static bool $store_key_issue_checked = false;
 
-
 	/**
 	 * Encrypt a plaintext string for secure storage.
 	 *
@@ -256,15 +255,6 @@ class SecretManager {
 	}
 
 	/**
-	 * Return the last request-scoped key mismatch detected while decrypting secrets.
-	 *
-	 * @return array<string,mixed>|null
-	 */
-	public static function get_runtime_key_issue(): ?array {
-		return self::$runtime_key_issue;
-	}
-
-	/**
 	 * Scan stored encrypted SiteFort secrets and surface a request-level key mismatch.
 	 *
 	 * This covers the case where the master key file loads successfully, but one or
@@ -357,29 +347,6 @@ class SecretManager {
 	}
 
 	/**
-	 * Migrate a plaintext option to encrypted storage.
-	 *
-	 * @param string $old_option_name Existing plaintext option name.
-	 * @param string $new_secret_name New secret name (for encrypted storage).
-	 * @return bool True if migrated successfully.
-	 */
-	public static function migrate_plaintext_option( string $old_option_name, string $new_secret_name ): bool {
-		$plaintext = get_option( $old_option_name, '' );
-
-		if ( empty( $plaintext ) ) {
-			return false;
-		}
-
-		if ( self::set( $new_secret_name, $plaintext ) ) {
-			delete_option( $old_option_name );
-			return true;
-		}
-
-		return false;
-	}
-
-
-	/**
 	 * Best-effort zero a key buffer.
 	 *
 	 * Only calls sodium_memzero() when the native libsodium extension is loaded.
@@ -394,7 +361,6 @@ class SecretManager {
 			sodium_memzero( $key );
 		}
 	}
-
 
 	/**
 	 * Derive the 32-byte encryption key from the shared master key via HKDF.
@@ -472,7 +438,6 @@ class SecretManager {
 			'affected_secret' => $secret_name,
 		];
 	}
-
 
 	/**
 	 * Check whether the provider for an encrypted value is available.

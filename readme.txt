@@ -4,7 +4,7 @@ Tags: security, malware scanner, firewall, 2fa, vulnerability
 Requires at least: 6.0
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 1.8.8
+Stable tag: 1.8.9
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -261,6 +261,12 @@ Some SiteFort checks send loopback requests to the protected site's own public U
 
 == Changelog ==
 
+= 1.8.9 - 2026-10-21 =
+* Fixed scan caching to reduce repeat checks for unchanged files and reject outdated or mismatched results.
+* Fixed duplicate Console sync requests and improved retry handling during outages and rate limits.
+* Cloudflare Sync now sets IP limits from your Cloudflare plan. When it's full, the oldest automatic blocks make room first.
+* Automatic IP blocking is now part of Cloudflare Sync, so there's one switch instead of two.
+
 = 1.8.8 - 2026-10-19 =
 * Simplified setup with clearer steps and an easier path to the first scan.
 * Refreshed blocked-access and unlock pages with clearer messages and a simpler layout.
@@ -330,5 +336,5 @@ Some SiteFort checks send loopback requests to the protected site's own public U
 
 == Upgrade Notice ==
 
-= 1.8.8 =
-Simpler setup, clearer 2FA controls, improved firewall traffic logs, and refreshed security emails and blocked-access pages.
+= 1.8.9 =
+Simpler, more reliable Cloudflare Sync with automatic IP limits and one switch, plus faster scan caching.

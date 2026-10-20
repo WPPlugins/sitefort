@@ -93,13 +93,6 @@ class Core {
 	}
 
 	/**
-	 * Get the hook loader.
-	 */
-	public function get_loader(): Module_Loader {
-		return $this->loader;
-	}
-
-	/**
 	 * Get the plugin version.
 	 */
 	public function get_version(): string {

@@ -14,12 +14,10 @@ use SiteFort\Modules\Scanner\Repository\FileIndexRepository;
 use SiteFort\Modules\Scanner\Cloud\CloudScanService;
 use SiteFort\Modules\Scanner\Repository\CloudJobRepository;
 use SiteFort\Modules\Scanner\Repository\IssueRepository;
-use SiteFort\Modules\Scanner\ScanController;
 use SiteFort\Modules\Scanner\Service\ScannerSettings;
 use SiteFort\Modules\Scanner\Service\IssueType;
 use SiteFort\Modules\Scanner\Queue\CloudResultProcessor;
 
-// If this file is called directly, abort.
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
@@ -103,13 +101,6 @@ class ScanOrchestrator {
 	private $scan_id;
 
 	/**
-	 * Scan Controller.
-	 *
-	 * @var ScanController|null
-	 */
-	private $controller;
-
-	/**
 	 * Current cloud job ID
 	 *
 	 * @var string|null
@@ -186,9 +177,8 @@ class ScanOrchestrator {
 	/**
 	 * @param string $scan_id Scan UUID.
 	 */
-	public function __construct( string $scan_id, ?ScanController $controller = null ) {
+	public function __construct( string $scan_id ) {
 		$this->scan_id         = $scan_id;
-		$this->controller      = $controller;
 		$this->fsm             = new FSMEngine();
 		$this->file_repository = new FileStateRepository();
 		$this->file_index_repository = new FileIndexRepository();
@@ -198,7 +188,6 @@ class ScanOrchestrator {
 		$this->cloud_service   = new CloudScanService( $scan_id );
 		$this->current_job_id  = $this->get_active_job_id();
 
-		// Initialize AIMD Controller
 		if ( ! class_exists( 'SiteFort\\Modules\\Scanner\\Service\\AIMDController' ) ) {
 			require_once __DIR__ . '/../Service/AIMDController.php';
 		}
@@ -1139,7 +1128,7 @@ class ScanOrchestrator {
 	}
 
 	/**
-	 * Phase 1: File Indexing (Discovery).
+	 * Index discovered files.
 	 * Discover new files and insert into FSM as 'discovered'.
 	 * Supports incremental indexing via batch_limit.
 	 *
@@ -1346,7 +1335,7 @@ class ScanOrchestrator {
 	}
 
 	/**
-	 * Phase 2: Hashing (AIMD Controlled).
+	 * Hash files within the adaptive batch limit.
 	 * Applies unified pressure gating to prevent overload.
 	 *
 	 * @param array|null $pressure Pressure state.
@@ -1378,7 +1367,7 @@ class ScanOrchestrator {
 	}
 
 	/**
-	 * Phase 3: Cloud Hash Check (AIMD Controlled).
+	 * Check unresolved hashes with Intel.
 	 * Applies unified pressure gating to avoid network amplification under load.
 	 *
 	 * @param array|null $pressure Pressure state.
@@ -1476,8 +1465,8 @@ class ScanOrchestrator {
 		$clean_paths  = [];
 
 		foreach ( $files as $file ) {
-			// Recheck core files if the package changed during the request.
-			if ( 'core' === ( $file['file_type'] ?? '' ) && ! $this->collector->file_state_snapshot_matches_current( $file ) ) {
+			// A file or any package can change while the cloud request is in flight.
+			if ( ! $this->collector->file_state_snapshot_matches_current( $file ) ) {
 				$this->refresh_stale_hash_snapshots( [ $file ] );
 				continue;
 			}
@@ -1511,8 +1500,9 @@ class ScanOrchestrator {
 				);
 
 				if ( ! $safe_signature_stale && $this->cloud_service->cache_clean_verdict( $file, $verdict, $status, (string) $signature_version ) ) {
-					$clean_groups[ $status ][ (string) $file['state'] ][] = (int) $file['id'];
-					$clean_paths[] = $file_path;
+                    $integrity = (string) ( $verdict['integrity'] ?? 'unassessed' );
+                    $clean_groups[ $status . ':' . $integrity ][ (string) $file['state'] ][] = (int) $file['id'];
+                    if ( $integrity === 'matched' ) { $clean_paths[] = $file_path; }
 					if ( 'verified' === $status ) {
 						do_action( 'sitefort_verified_file_cached', $file['file_path'], $file['id'] );
 					}
@@ -1665,7 +1655,8 @@ class ScanOrchestrator {
 			}
 
 		// One bulk UPDATE per status/from-state group, then chunked finding cleanup.
-		foreach ( $clean_groups as $clean_status => $state_groups ) {
+		foreach ( $clean_groups as $clean_group => $state_groups ) {
+            [ $clean_status, $clean_integrity ] = explode( ':', $clean_group, 2 );
 			foreach ( $state_groups as $from_state => $ids ) {
 				$updated = $this->fsm->bulk_transition_with_meta(
 					$ids,
@@ -1674,7 +1665,7 @@ class ScanOrchestrator {
 					[
 						'hash_status'            => (string) $clean_status,
 						'scanned_with_signature' => (string) $signature_version,
-						'scan_result'            => null,
+						'scan_result'            => wp_json_encode( [ 'integrity' => $clean_integrity ] ),
 						'error_code'             => null,
 						'error_message'          => null,
 						'available_at'           => 0,
@@ -2404,7 +2395,7 @@ class ScanOrchestrator {
 	}
 
 	/**
-	 * Phase 4: Upload (AIMD Controlled).
+	 * Upload pending files within the adaptive limit.
 	 */
 	private function run_upload_phase( array $preselected = [] ): int {
 		if ( $this->guard_deep_analysis_upload_credit_exhausted() ) {
@@ -2970,13 +2961,13 @@ class ScanOrchestrator {
 	}
 
 	/**
-	 * Phase 6: Check Completion.
+	 * Check scan completion gates.
 	 * Determine if the scan is complete (all files in terminal states).
 	 *
 	 * @return bool True if scan is complete.
 	 */
 	private function check_completion(): bool {
-		// CRITICAL: Ensure file indexing is actually finished before declaring scan complete
+		// Discovery must finish before terminal-state counts can complete the scan.
 		if ( ! $this->is_file_index_complete() ) {
 			return false;
 		}
@@ -3478,7 +3469,7 @@ class ScanOrchestrator {
 		$file_table = $this->table_identifier( $wpdb->prefix . 'sitefort_file_states' );
 		$jobs_table = $this->table_identifier( $wpdb->prefix . 'sitefort_cloud_jobs' );
 
-		// Step 1: Find ALL files stuck in cloud-related non-terminal states.
+		// Find files stuck in cloud-related non-terminal states.
 		// phpcs:disable WordPress.DB.PreparedSQL.InterpolatedNotPrepared,WordPress.DB.PreparedSQL.NotPrepared,WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,PluginCheck.Security.DirectDB.UnescapedDBParameter -- Joined table identifiers are plugin-owned and validated before interpolation; scan_id remains prepared.
 		$stuck_files = $wpdb->get_results(
 			$wpdb->prepare(
@@ -3502,7 +3493,7 @@ class ScanOrchestrator {
 
 		$did_work = false;
 
-		// Step 2: Group files by their cloud_job_id for batch resolution.
+		// Group files by cloud job for batch resolution.
 		$by_job = [];
 		$orphans = [];
 		foreach ( $stuck_files as $file ) {
@@ -3515,7 +3506,7 @@ class ScanOrchestrator {
 			}
 		}
 
-		// Step 3: Handle orphaned files (no matching cloud job record).
+		// Handle files without a matching cloud job record.
 		// These files can never be resolved via polling. Re-queue or error immediately.
 		foreach ( $orphans as $file ) {
 			$attempts = (int) ( $file['upload_attempt'] ?? 0 );
@@ -3547,7 +3538,7 @@ class ScanOrchestrator {
 			$did_work = true;
 		}
 
-		// Step 4: For files with job records, resolve based on job status.
+		// Resolve files according to the recorded job status.
 		// Collect job IDs that are terminal locally but still have stuck files.
 		$terminal_job_ids = [];
 		$active_job_ids = [];
@@ -3562,7 +3553,7 @@ class ScanOrchestrator {
 			}
 		}
 
-		// Step 5: Terminal jobs with stuck files. Re-poll cloud for results.
+		// Re-poll terminal jobs whose files still need results.
 		if ( ! empty( $terminal_job_ids ) ) {
 			$job_ids_to_poll = array_keys( $terminal_job_ids );
 			$batch_results = $this->cloud_service->poll_batch_results( $job_ids_to_poll );
@@ -3591,7 +3582,7 @@ class ScanOrchestrator {
 			}
 		}
 
-		// Step 6: Active jobs with stuck files. Detect stale active jobs.
+		// Recover files assigned to stale active jobs.
 		// If a job has been 'submitted'/'processing' for longer than timeout_at allows,
 		// the poll_cloud task should handle it. But if polling missed it (no timeout_at
 		// set, or status is unexpected like 'queued'), catch it here.

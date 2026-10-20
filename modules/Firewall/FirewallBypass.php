@@ -261,9 +261,7 @@ class FirewallBypass {
 		self::$server_verify_cache = null;
 	}
 
-	// ------------------------------------------------------------------
 	// Internal checks
-	// ------------------------------------------------------------------
 
 	/**
 	 * Check if the current request is a WordPress cron job.

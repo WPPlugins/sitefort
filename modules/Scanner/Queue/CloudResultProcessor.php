@@ -6,25 +6,16 @@ namespace SiteFort\Modules\Scanner\Queue;
 
 use SiteFort\Includes\DataDirectoryProtection;
 use SiteFort\Modules\Scanner\FileIntegrity\FSMEngine;
-use SiteFort\Modules\Scanner\Repository\HashCacheRepository;
 use SiteFort\Modules\Scanner\Repository\IssueRepository;
 use SiteFort\Modules\Scanner\Service\IssueType;
 use SiteFort\Modules\Scanner\Service\MalwareFindingFormatter;
 
-// If this file is called directly, abort.
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
 /**
- * Cloud Result Processor.
- *
- * Handles all post-scan result processing: applying Intel Engine verdicts to
- * file states, staging malware issues, merging hash-check payloads, and
- * marking failed job files as errors.
- *
- * Extracted from ScanOrchestrator to give this responsibility a single home.
- *
+ * Applies Intel job outcomes to file states and stages findings.
  */
 class CloudResultProcessor {
 
@@ -124,28 +115,22 @@ class CloudResultProcessor {
 		}
 
 		$safe_map = [];
+		$safe_counts = [];
 		foreach ( $safe_items as $item ) {
+			if ( ! is_array( $item ) ) { continue; }
 			$path = $item['file'] ?? $item['path'] ?? '';
 			if ( ! empty( $path ) ) {
-				$safe_map[ $path ] = $item;
+				$safe_counts[ $path ] = ( $safe_counts[ $path ] ?? 0 ) + 1;
+				if ( $safe_counts[ $path ] === 1 && ! isset( $results_map[ $path ] ) && ! isset( $retry_map[ $path ] ) ) {
+					$safe_map[ $path ] = $item;
+				} else {
+					unset( $safe_map[ $path ] );
+				}
 			}
 		}
 
-		$pinned_signature = null;
-		if ( class_exists( '\SiteFort\\Modules\\Scanner\\Queue\\ScanQueue' ) ) {
-			$pinned_signature = \SiteFort\Modules\Scanner\Queue\ScanQueue::get_pinned_signature_version( $this->scan_id );
-		}
-
-		$hash_cache_repo = null;
-		if ( ! empty( $safe_map ) ) {
-			if ( ! class_exists( '\SiteFort\\Modules\\Scanner\\Repository\\HashCacheRepository' ) ) {
-				require_once dirname( __DIR__ ) . '/Repository/HashCacheRepository.php';
-			}
-			if ( class_exists( '\SiteFort\\Modules\\Scanner\\Repository\\HashCacheRepository' ) ) {
-				$hash_cache_repo = new \SiteFort\Modules\Scanner\Repository\HashCacheRepository();
-			}
-		}
-
+		$cache_files = [];
+		$cache_results = [];
 		// Process ALL files in the job.
 		foreach ( $files as $file ) {
 			$file_path     = $file['file_path'];
@@ -161,6 +146,14 @@ class CloudResultProcessor {
 
 			if ( $retry ) {
 				$retry_code    = sanitize_key( (string) ( $retry['code'] ?? '' ) );
+                if ( in_array( $retry_code, [ 'signature_changed', 'incomplete_analysis' ], true ) ) {
+                    $this->fsm->transition( (int) $file['id'], (string) $file['state'], 'error', [
+                        'error_code' => $retry_code,
+                        'error_message' => __( 'Cloud analysis is no longer current or complete. Run a fresh scan to validate this file.', 'sitefort' ),
+                        'scan_result' => wp_json_encode( [ 'integrity' => 'unassessed' ] ),
+                    ] );
+                    continue;
+                }
 				$retry_error_code = $retry_code !== '' ? $retry_code : 'upload_retry';
 				$is_hash_mismatch = ( $retry_error_code === 'hash_mismatch' );
 				$is_missing_hash  = ( $retry_error_code === 'missing_hash' );
@@ -354,29 +347,29 @@ class CloudResultProcessor {
 				}
 				$this->create_scan_issue( $file, $result );
 			} else {
-				// Clean scan (SAFE).
-				$safe_entry = $safe_map[ $file_path ] ?? null;
-				if (
-					$safe_entry
-					&& $hash_cache_repo
-					&& ! empty( $file['file_hash'] )
-					&& ! HashCacheRepository::has_manifest_context( $file )
-				) {
-					$proof_b64  = $safe_entry['proof'] ?? '';
-					$proof      = is_string( $proof_b64 ) ? base64_decode( $proof_b64, true ) : false;
-					$entry_sig  = (string) ( $safe_entry['signature_version'] ?? '' );
-					$expected_sig = $pinned_signature ?: $entry_sig;
-					if ( $proof && $expected_sig !== '' ) {
-						if ( $entry_sig !== '' && $entry_sig !== $expected_sig ) {
-							$proof = false;
-						}
-					}
-					// Don't cache a flagged file as 'safe': malware-clean must not bury its
-					// integrity finding. The file still completes below; it just isn't cached.
-					if ( $proof && $expected_sig !== '' && ! IssueRepository::hasIntegrityIssueForPath( $this->scan_id, $file_path ) ) {
-						$hash_cache_repo->upsert( $file['file_hash'], 'safe', $proof, $expected_sig );
-					}
-				}
+                // Explicit outcome completeness is independent of cache signing.
+                $safe_entry = $safe_map[ $file_path ] ?? null;
+                $pinned = ScanQueue::get_pinned_signature_version( $this->scan_id );
+                if ( ! is_array( $safe_entry ) || ( $safe_entry['file_hash'] ?? '' ) !== ( $file['file_hash'] ?? '' ) || in_array( $safe_entry['signature_version'] ?? '', [ '', 'unknown', '0.0.0' ], true ) ||
+                    ( ( $safe_entry['status'] ?? '' ) !== 'verified' && $pinned && ( $safe_entry['signature_version'] ?? '' ) !== $pinned ) ) {
+                    $this->fsm->transition( (int) $file['id'], (string) $file['state'], 'error', [
+                        'error_code' => 'incomplete_analysis', 'error_message' => __( 'Cloud analysis did not return a complete result for this file. Run the scan again.', 'sitefort' ),
+                        'scan_result' => wp_json_encode( [ 'integrity' => 'unassessed' ] ),
+                    ] );
+                    continue;
+                }
+                $collector = new \SiteFort\Modules\Scanner\FileIntegrity\FileCollector();
+                if ( ! $collector->file_state_snapshot_matches_current( $file ) ) {
+                    $this->fsm->transition( (int) $file['id'], (string) $file['state'], 'error', [
+                        'error_code' => 'changed_during_scan', 'error_message' => __( 'The file or its package changed while cloud analysis was running. Run the scan again.', 'sitefort' ),
+                        'scan_result' => wp_json_encode( [ 'integrity' => 'unassessed' ] ),
+                    ] );
+                    continue;
+                }
+                if ( ( $safe_entry['context_verdict']['status'] ?? '' ) === 'modified' ) {
+                    ( new \SiteFort\Modules\Scanner\Cloud\CloudScanService( $this->scan_id ) )->handle_modified_file( $file, $safe_entry['context_verdict'] );
+                }
+                $result = self::merge_scan_results( $cached_result, [ 'status' => 'safe', 'integrity' => $safe_entry['integrity'] ?? 'unassessed', 'signature_version' => $safe_entry['signature_version'] ] );
 
 				$transition = $this->fsm->transition(
 					(int) $file['id'],
@@ -388,9 +381,15 @@ class CloudResultProcessor {
 				);
 				if ( is_wp_error( $transition ) ) {
 					sitefort_log( '[SiteFort] Failed to complete file after scan results: ' . $transition->get_error_message() );
+				} elseif ( ( $safe_entry['context_verdict']['status'] ?? '' ) !== 'modified' ) {
+					$cache_files[] = $file;
+					$cache_results[ $file_path ] = $safe_entry;
 				}
 			}
 		}
+
+		$cache_policy = \SiteFort\Modules\Scanner\Service\ScanCachePolicy::get( $this->scan_id );
+		( new \SiteFort\Modules\Scanner\Repository\VerdictCacheRepository() )->store_bulk( $cache_files, $cache_results, $cache_policy );
 
 		$issue_count = is_array( $issues ) ? count( $issues ) : 0;
 		do_action( 'sitefort_scan_results_processed', $this->scan_id, $job_id, $issue_count );

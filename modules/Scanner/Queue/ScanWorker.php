@@ -87,6 +87,7 @@ class ScanWorker {
 			return new \WP_Error( 'scan_admission_invalid', __( 'The cloud service returned an invalid response.', 'sitefort' ) );
 		}
 		$preflight = self::evaluate_preflight( $cloud, $scan_id, true, $preflight_payload );
+        \SiteFort\Modules\Scanner\Service\ScanCachePolicy::accept( $scan_id, $preflight_payload['cache_policy'] ?? null, (string) ( $response['_cache_nonce'] ?? '' ) );
 		if ( is_wp_error( $preflight ) ) {
 			self::attempt_finish_admission_session( $scan_id, 1, $cloud );
 			return $preflight;
@@ -134,6 +135,7 @@ class ScanWorker {
 			require_once dirname( dirname( __DIR__ ) ) . '/Cloud/Services/CloudScanner.php';
 		}
 		$response = ( new CloudScanner() )->heartbeat_scan_session( $scan_id );
+        if ( is_array( $response ) ) { \SiteFort\Modules\Scanner\Service\ScanCachePolicy::accept( $scan_id, $response['cache_policy'] ?? null, (string) ( $response['_cache_nonce'] ?? '' ) ); }
 		return is_array( $response ) && 'refreshed' === ( $response['status'] ?? '' );
 	}
 
@@ -176,6 +178,7 @@ class ScanWorker {
 
 		$response = $cloud->finish_scan_session( $scan_id );
 		if ( ! is_wp_error( $response ) ) {
+            \SiteFort\Modules\Scanner\Service\ScanCachePolicy::forget( $scan_id );
 			delete_transient( $key );
 			return true;
 		}
@@ -672,6 +675,7 @@ class ScanWorker {
 				return [
 					'signature_version'    => $pinned_version,
 					'status'               => 'ready',
+                    'hash_cache_epoch' => ( \SiteFort\Modules\Scanner\Service\ScanCachePolicy::get( $scan_id ) )['epoch'] ?? '',
 					'credit_limit_reached' => (bool) get_transient( 'sitefort_deep_analysis_credit_exhausted_' . $scan_id ),
 				];
 			}
@@ -684,35 +688,8 @@ class ScanWorker {
 			return $preflight;
 		}
 
-		// Store hash cache public key for proof verification (required for cache reuse).
-		$hash_cache = $preflight['hash_cache'] ?? null;
-		if ( is_array( $hash_cache ) ) {
-			$enabled = (bool) ( $hash_cache['enabled'] ?? false );
-			if ( ! $enabled ) {
-				return new \WP_Error(
-					'hash_cache_signing_disabled',
-					__( 'Intel Engine hash cache signing is disabled. Enable it to reuse safe/verified cache.', 'sitefort' )
-				);
-			}
-
-			$key_id = (int) ( $hash_cache['key_id'] ?? -1 );
-			$public_key = (string) ( $hash_cache['public_key'] ?? '' );
-
-			if ( ! class_exists( 'SiteFort\\Modules\\Scanner\\Security\\HashCacheProof' ) ) {
-				require_once dirname( __DIR__ ) . '/Security/HashCacheProof.php';
-			}
-			if ( class_exists( 'SiteFort\\Modules\\Scanner\\Security\\HashCacheProof' ) ) {
-				$ok = $persist_side_effects
-					? \SiteFort\Modules\Scanner\Security\HashCacheProof::store_public_key( $key_id, $public_key )
-					: \SiteFort\Modules\Scanner\Security\HashCacheProof::accepts_public_key( $key_id, $public_key );
-				if ( ! $ok ) {
-					return new \WP_Error(
-						'hash_cache_key_invalid',
-						__( 'Intel Engine hash cache public key is invalid or mismatched.', 'sitefort' )
-					);
-				}
-			}
-		}
+        // Receipt trust comes exclusively from bundled keys and the signed scan policy.
+        // Older APIs without a policy remain usable through authenticated live checking.
 
 		$hash_cache_epoch = (string) ( $preflight['hash_cache_epoch'] ?? '' );
 		if ( $persist_side_effects && $hash_cache_epoch !== '' ) {

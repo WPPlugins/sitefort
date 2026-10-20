@@ -347,7 +347,7 @@ class MasterKey {
 				);
 			}
 
-			$written = self::write_all( $handle, $content );
+			$written = FilesystemMutation::write_all( $handle, $content );
 			// phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fclose -- Closes the exclusive-create handle after master-key write.
 			fclose( $handle );
 
@@ -385,7 +385,7 @@ class MasterKey {
 				return new \WP_Error( 'key_permissions_failed', __( 'Could not apply a readable secure permission profile before writing key file.', 'sitefort' ) );
 			}
 
-			$written = self::write_all( $handle, $content );
+			$written = FilesystemMutation::write_all( $handle, $content );
 			// phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fclose -- Closes the temporary key-file handle after write.
 			fclose( $handle );
 			if ( ! $written ) {
@@ -881,7 +881,7 @@ class MasterKey {
 			return self::write_existing_file_via_filesystem( $filesystem, $path, $contents, $mode, false );
 		}
 
-		return self::with_temporary_file_permissions(
+		return FilesystemMutation::with_temporary_file_permissions(
 			$path,
 			static function () use ( $path, $contents, $mode ) {
 				if ( ! self::write_bytes_to_file( $path, $contents, $mode ) ) {
@@ -927,31 +927,6 @@ class MasterKey {
 		return new \WP_Error( 'config_write_failed', __( 'Could not write updated file contents through the configured WordPress filesystem transport.', 'sitefort' ) );
 	}
 
-	/**
-	 * Temporarily add owner-write permission to a file for direct-overwrite fallback.
-	 *
-	 * @return true|\WP_Error
-	 */
-	private static function with_temporary_file_permissions( string $file, callable $writer ) {
-		$original_perms = is_file( $file ) ? @fileperms( $file ) : false;
-		$changed        = false;
-
-		if ( is_int( $original_perms ) && ! wp_is_writable( $file ) ) {
-			$mode = $original_perms & 0777;
-			if ( self::set_file_permissions( $file, $mode | 0200 ) ) {
-				$changed = true;
-			}
-		}
-
-		try {
-			return $writer();
-		} finally {
-			if ( $changed && is_int( $original_perms ) ) {
-				self::set_file_permissions( $file, $original_perms & 0777 );
-			}
-		}
-	}
-
 	private static function restore_backup_file( string $backup, string $destination, ?int $mode ): bool {
 		if ( ! self::copy_path( $backup, $destination, $mode ) ) {
 			return false;
@@ -982,25 +957,6 @@ class MasterKey {
 
 	private static function set_file_permissions( string $path, int $permissions ): bool {
 		return FilesystemMutation::apply_file_permissions( $path, $permissions );
-	}
-
-	/**
-	 * @param resource $handle
-	 */
-	private static function write_all( $handle, string $data ): bool {
-		$written = 0;
-		$length  = strlen( $data );
-
-		while ( $written < $length ) {
-			$result = fwrite( $handle, substr( $data, $written ) ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fwrite
-			if ( false === $result || 0 === $result ) {
-				return false;
-			}
-
-			$written += $result;
-		}
-
-		return true;
 	}
 
 	private static function can_write_to_wp_config(): bool {

@@ -383,11 +383,6 @@ final class ReputationRepository {
 		return [ 'destinations' => $destinations, 'next_cursor' => $after, 'done' => count( $rows ) < self::LOOKUP_PAGE ];
 	}
 
-	public function count_destinations(): int {
-		$this->flush();
-		return $this->count_records( 'd' );
-	}
-
 	public function reset_results(): void {
 		$wpdb = $this->wpdb;
 		$this->flush();

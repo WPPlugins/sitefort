@@ -18,13 +18,9 @@ use SiteFort\Includes\Module_Loader;
  */
 class Cloudflare implements Module {
 
-    private string $plugin_name;
-    private string $version;
     private ?Manager $manager = null;
 
     public function __construct( string $plugin_name, string $version ) {
-        $this->plugin_name = $plugin_name;
-        $this->version = $version;
     }
 
     /**

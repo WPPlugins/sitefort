@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace SiteFort\Modules\Headers;
 
-// If this file is called directly, abort.
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
@@ -12,6 +11,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 use SiteFort\Includes\Interfaces\Module;
 use SiteFort\Includes\Module_Loader;
 use SiteFort\Includes\SettingsStore;
+use SiteFort\Includes\RequestInput;
 
 /**
  * Security Headers module controller.
@@ -25,20 +25,6 @@ class Headers implements Module {
 	private const ALLOWED_CSP_MODES = [ 'enforce', 'report-only' ];
 	private const ALLOWED_XFO_VALUES = [ 'DENY', 'SAMEORIGIN' ];
 	private const DEPRECATED_SETTINGS_KEYS = [ 'remove_server_header' ];
-
-	/**
-	 * The plugin identifier.
-	 *
-	 * @var string
-	 */
-	private string $plugin_name;
-
-	/**
-	 * The plugin version.
-	 *
-	 * @var string
-	 */
-	private string $version;
 
 	/**
 	 * Loaded and merged settings.
@@ -66,8 +52,6 @@ class Headers implements Module {
 	 * @param string $version     The version of this plugin.
 	 */
 	public function __construct( string $plugin_name, string $version ) {
-		$this->plugin_name = $plugin_name;
-		$this->version     = $version;
 		$this->load_settings();
 	}
 
@@ -86,7 +70,6 @@ class Headers implements Module {
 			remove_action( 'wp_head', 'wp_generator' );
 		}
 
-		// Initialize the REST API handler and register its routes.
 		$this->api = new HeadersApi();
 		$loader->add_action( 'rest_api_init', $this->api, 'register_routes', 10, 0 );
 	}
@@ -316,22 +299,6 @@ class Headers implements Module {
 	}
 
 	/**
-	 * Preserve request path bytes for routing checks while removing invalid controls.
-	 *
-	 * @param mixed $value
-	 */
-	public static function sanitize_server_request_scalar( $value ): string {
-		if ( ! is_scalar( $value ) ) {
-			return '';
-		}
-
-		$value = str_replace( "\0", '', (string) $value );
-		$value = preg_replace( '/[\x00-\x1F\x7F]/', '', $value );
-
-		return is_string( $value ) ? $value : '';
-	}
-
-	/**
 	 * Return true for wp-login.php/wp-signup.php requests.
 	 *
 	 * Uses path-only matching (query excluded) and strips subdirectory
@@ -339,7 +306,7 @@ class Headers implements Module {
 	 */
 	private function is_login_or_signup_request(): bool {
 		// phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized, WordPress.Security.ValidatedSanitizedInput.MissingUnslash
-		$request_uri = self::sanitize_server_request_scalar( $_SERVER['REQUEST_URI'] ?? '' );
+		$request_uri = RequestInput::without_controls( $_SERVER['REQUEST_URI'] ?? '' );
 		$request_uri = (string) preg_replace( '|//+|', '/', $request_uri );
 		$path        = trim( (string) wp_parse_url( $request_uri, PHP_URL_PATH ), '/' );
 

@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace SiteFort\Modules\Tools;
 
-// If this file is called directly, abort.
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
@@ -17,7 +16,6 @@ use SiteFort\Includes\AdminFilesystemCredentials;
 use SiteFort\Includes\DataDirectoryProtection;
 use SiteFort\Includes\MasterKey;
 use SiteFort\Includes\ServerConfigWriter;
-use SiteFort\Includes\SettingsStore;
 use SiteFort\Includes\Capabilities;
 use SiteFort\Modules\Hardening\Hardening;
 use SiteFort\Modules\Cloud\Service\CloudSettings;
@@ -1036,7 +1034,6 @@ class ToolsApi {
 		$server_verification      = is_array( $server_rule_state['verification'] ?? null ) ? (array) $server_rule_state['verification'] : [];
 		$verification_status      = is_string( $server_verification['status'] ?? null ) ? (string) $server_verification['status'] : 'pending';
 		$verification_reason      = is_string( $server_verification['reason'] ?? null ) ? (string) $server_verification['reason'] : '';
-		$verification_status_code = isset( $server_verification['status_code'] ) ? (int) $server_verification['status_code'] : 0;
 		$verification_level       = 'info';
 		$verification_value       = __('Pending', 'sitefort');
 		$verification_message     = is_string( $server_verification['message'] ?? null ) ? (string) $server_verification['message'] : __('Activation has not been verified yet.', 'sitefort');
