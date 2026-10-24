@@ -329,7 +329,8 @@ class TaskRunner {
 					'retryable'         => false,
 					'status_code'       => 500,
 					'technical_message' => 'Finalize task reached dead-letter state',
-				]
+				],
+				$scan_id
 			);
 
 			return [];
@@ -337,7 +338,7 @@ class TaskRunner {
 
 		$blocking_dead_task = $this->get_blocking_dead_pipeline_task( $dead_tasks );
 		if ( is_array( $blocking_dead_task ) ) {
-			$this->fail_scan_for_dead_task( $blocking_dead_task );
+			$this->fail_scan_for_dead_task( $blocking_dead_task, $scan_id );
 			return [];
 		}
 
@@ -489,7 +490,7 @@ class TaskRunner {
 	 * @param array<string,mixed> $dead_task
 	 * @return void
 	 */
-	private function fail_scan_for_dead_task( array $dead_task ): void {
+	private function fail_scan_for_dead_task( array $dead_task, string $scan_id ): void {
 		$task_type = sanitize_key( (string) ( $dead_task['task_type'] ?? 'task' ) );
 		$result = is_array( $dead_task['result'] ?? null ) ? $dead_task['result'] : [];
 		// Technical evidence stays raw; get_dead_task_failure_message() localizes the human explanation.
@@ -511,7 +512,8 @@ class TaskRunner {
 				'retryable'         => true,
 				'status_code'       => $this->get_dead_task_status_code( $task_type, $failure_origin ),
 				'technical_message' => $error_message,
-			]
+			],
+			$scan_id
 		);
 	}
 

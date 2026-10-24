@@ -45,7 +45,8 @@ class SystemCheckHandler {
 					'retryable'         => true,
 					'status_code'       => 500,
 					'technical_message' => 'ScanController bootstrap failed for system check task',
-				]
+				],
+				$scan_id
 			);
 
 			return TaskResult::completed( [ 'status' => 'failed' ] );

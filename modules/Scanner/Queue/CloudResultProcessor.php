@@ -389,11 +389,11 @@ class CloudResultProcessor {
 			}
 		}
 
-		$cache_policy = \SiteFort\Modules\Scanner\Service\ScanCachePolicy::get( $this->scan_id );
-		$cache_repository = new \SiteFort\Modules\Scanner\Repository\VerdictCacheRepository();
-		$stored = $cache_repository->store_bulk( $cache_files, $cache_results, $cache_policy );
-		\SiteFort\Modules\Scanner\Service\ScanCachePolicy::record( $this->scan_id, $cache_repository->metrics(), 'store_' );
-		\SiteFort\Modules\Scanner\Service\ScanCachePolicy::record( $this->scan_id, [ 'stored_receipts' => $stored ] );
+		if ( $cache_files ) {
+			$cache_policy = \SiteFort\Modules\Scanner\Service\ScanCachePolicy::get( $this->scan_id );
+			$cache_repository = new \SiteFort\Modules\Scanner\Repository\VerdictCacheRepository();
+			$cache_repository->store_bulk( $cache_files, $cache_results, $cache_policy );
+		}
 
 		$issue_count = is_array( $issues ) ? count( $issues ) : 0;
 		do_action( 'sitefort_scan_results_processed', $this->scan_id, $job_id, $issue_count );

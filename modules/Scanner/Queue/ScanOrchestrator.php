@@ -43,7 +43,6 @@ class ScanOrchestrator {
 	private const CLOUD_REQUEST_MARGIN_SECONDS = 3;
 	private const MANIFEST_PENDING_DEFAULT_RETRY_AFTER = 30;
 	private const MANIFEST_PENDING_MAX_RETRY_AFTER = 60;
-	private const DEFAULT_MAX_SCAN_DURATION = 6 * HOUR_IN_SECONDS;
 
 	/**
 	 * FSM Engine.
@@ -456,7 +455,8 @@ class ScanOrchestrator {
 				'retryable'         => true,
 				'status_code'       => 503,
 				'technical_message' => sprintf( 'AIMD abort after %d upload failures', (int) $this->aimd->get_failure_count() ),
-			]
+			],
+			$this->scan_id
 		);
 
 		return true;
@@ -488,7 +488,8 @@ class ScanOrchestrator {
 					'stage'       => 'preflight',
 					'retryable'   => false,
 					'status_code' => 507,
-				]
+				],
+				$this->scan_id
 			);
 			return false;
 		}
@@ -1231,18 +1232,7 @@ class ScanOrchestrator {
 			require_once dirname( __DIR__ ) . '/Service/ScannerSettings.php';
 		}
 
-		$settings = ScannerSettings::get_all();
-		$max = absint( $settings['scanMaxDuration'] ?? 0 );
-		if ( $max <= 0 ) {
-			/**
-			 * Fallback scan-duration ceiling when no explicit limit is set.
-			 *
-			 * @param int $seconds Default 6 hours.
-			 */
-			$max = absint( apply_filters( 'sitefort_scanner_default_max_duration', self::DEFAULT_MAX_SCAN_DURATION ) );
-		}
-
-		$this->scan_max_duration = $max;
+		$this->scan_max_duration = ScannerSettings::max_scan_duration();
 		return $this->scan_max_duration;
 	}
 
@@ -1330,7 +1320,8 @@ class ScanOrchestrator {
 					'retryable'         => true,
 					'status_code'       => 408,
 					'technical_message' => 'Scan max duration exceeded.',
-				]
+				],
+				$this->scan_id
 			);
 		}
 	}
@@ -3374,7 +3365,8 @@ class ScanOrchestrator {
 					'cloud_error_count' => $count,
 					'retryable'         => $retryable,
 					'technical_message' => sanitize_text_field( $message ),
-				]
+				],
+				$this->scan_id
 			);
 		}
 

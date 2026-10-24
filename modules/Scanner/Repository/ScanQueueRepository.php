@@ -10,9 +10,6 @@ if ( ! defined( 'ABSPATH' ) ) {
     exit;
 }
 
-/**
- * Database access for scan queue rows.
- */
 class ScanQueueRepository {
 
     const TABLE_NAME = 'sitefort_scan_queue';
@@ -31,6 +28,43 @@ class ScanQueueRepository {
         }
 
         return '`' . str_replace( '`', '``', $table ) . '`';
+    }
+
+    private static function active_job_lock_name(): string {
+        $table = InstallationScope::table_prefix() . self::TABLE_NAME;
+        $scope = ( defined( 'DB_NAME' ) ? (string) DB_NAME . ':' : '' ) . $table;
+        return 'sitefort_scan_active_' . substr( hash( 'sha256', $scope ), 0, 32 );
+    }
+
+    public function acquire_active_job_lock(): bool {
+        global $wpdb;
+        // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Serializes admission and terminal publication on this connection.
+        return '1' === (string) $wpdb->get_var( $wpdb->prepare( 'SELECT GET_LOCK(%s, %d)', self::active_job_lock_name(), 2 ) );
+    }
+
+    public function release_active_job_lock(): void {
+        global $wpdb;
+        // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Releases the matching connection-owned lock.
+        $wpdb->get_var( $wpdb->prepare( 'SELECT RELEASE_LOCK(%s)', self::active_job_lock_name() ) );
+    }
+
+    public function transition_active( string $job_id, string $status, string $lease_token = '' ): bool {
+        if ( ! in_array( $status, [ 'complete', 'failed' ], true ) ) {
+            return false;
+        }
+        global $wpdb;
+        $table = self::table_identifier( InstallationScope::table_prefix() . self::TABLE_NAME );
+        $sql = "UPDATE {$table} SET status = %s, updated_at = %d WHERE job_id = %s AND status IN ('pending', 'running')";
+        $params = [ $status, time(), $job_id ];
+        if ( '' !== $lease_token ) {
+            $sql .= ' AND task_runner_lease_token = %s AND task_runner_lease_until > %d';
+            $params[] = $lease_token;
+            $params[] = time();
+        }
+        // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared,WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Validated table identifier, fixed predicates, prepared values.
+        $result = $wpdb->query( $wpdb->prepare( $sql, $params ) );
+        self::invalidate_active_job_cache();
+        return 1 === $result;
     }
 
     /**
@@ -73,13 +107,7 @@ class ScanQueueRepository {
         self::invalidate_active_job_cache();
 
         // INSERT ... NOT EXISTS is not reliable across every isolation level.
-        $lock_scope = ( defined( 'DB_NAME' ) ? (string) DB_NAME . ':' : '' ) . $table;
-        $lock_name  = 'sitefort_scan_active_' . substr( hash( 'sha256', $lock_scope ), 0, 32 );
-        // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- MySQL advisory lock protects the plugin-owned one-active-scan invariant.
-        $lock_acquired = (string) $wpdb->get_var(
-            $wpdb->prepare( 'SELECT GET_LOCK(%s, %d)', $lock_name, 2 )
-        ) === '1';
-        if ( ! $lock_acquired ) {
+        if ( ! $this->acquire_active_job_lock() ) {
             return false;
         }
 
@@ -135,8 +163,7 @@ class ScanQueueRepository {
             $inserted = $wpdb->query( $query );
             $insert_id = (int) $wpdb->insert_id;
         } finally {
-            // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Releases the plugin-owned MySQL advisory lock on the same connection.
-            $wpdb->get_var( $wpdb->prepare( 'SELECT RELEASE_LOCK(%s)', $lock_name ) );
+            $this->release_active_job_lock();
         }
 
         if ( (int) $inserted !== 1 ) {
@@ -291,12 +318,10 @@ class ScanQueueRepository {
         global $wpdb;
         $table = InstallationScope::table_prefix() . self::TABLE_NAME;
         
-        // Add updated_at if not present
         if ( ! isset( $data['updated_at'] ) ) {
             $data['updated_at'] = time();
         }
 
-        // Pass null for format to let wpdb auto-detect (treat as strings)
         // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Updates a plugin-owned queue row by job ID.
         $result = $wpdb->update( 
             $table, 

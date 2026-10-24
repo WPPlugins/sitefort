@@ -309,18 +309,24 @@ class CommandExecutor {
 		if ( ! class_exists( '\\SiteFort\\Modules\\Scanner\\Queue\\ScanQueue' ) ) {
 			return [ 'ok' => false, 'error' => 'scanner_unavailable', 'error_code' => 'CMD_PRECONDITION' ];
 		}
-		if ( ! \SiteFort\Modules\Scanner\Queue\ScanQueue::is_active() ) {
+		$queue = \SiteFort\Modules\Scanner\Queue\ScanQueue::get();
+		if ( ! $queue ) {
 			return [ 'ok' => false, 'error' => 'no_active_scan', 'error_code' => 'CMD_PRECONDITION' ];
 		}
-		\SiteFort\Modules\Scanner\Queue\ScanQueue::fail(
+		$failed = \SiteFort\Modules\Scanner\Queue\ScanQueue::fail(
 			__('Stopped by Console command', 'sitefort'),
 			[
 				'error_code' => 'console_stopped',
 				'stage'      => 'remote_command',
 				'retryable'  => false,
 				'status_code'=> 409,
-			]
+			],
+			(string) $queue['id']
 		);
+		if ( ! $failed ) {
+			return [ 'ok' => false, 'error' => 'scan_stop_failed', 'error_code' => 'CMD_EXECUTION_FAILED' ];
+		}
+		\SiteFort\Modules\Scanner\Queue\ScanQueue::cleanup_task_queue( (string) $queue['id'] );
 		return [ 'ok' => true ];
 	}
 

@@ -359,6 +359,11 @@ class ScanCron {
             return;
         }
 
+        if ( ScanQueue::fail_if_overdue( $queue ) ) {
+            self::defer_unschedule( $active_scan_id );
+            return;
+        }
+
         // Legacy no-argument tickers are replaced before they are removed.
         if ( '' === $scheduled_scan_id && self::ensure_active_scan_ticker( $active_scan_id ) ) {
             self::clear_legacy_ticker();
@@ -409,16 +414,19 @@ class ScanCron {
         self::clear_scheduled_work();
 
         if ( $queue ) {
-            ScanQueue::fail(
+            $failed = ScanQueue::fail(
                 $reason,
                 [
                     'error_code' => $error_code,
                     'stage'      => 'plugin_lifecycle',
                     'retryable'  => false,
                     'status_code'=> 409,
-                ]
+                ],
+                (string) $queue['id']
             );
-            ScanQueue::cleanup_task_queue( (string) ( $queue['id'] ?? '' ) );
+            if ( $failed ) {
+                ScanQueue::cleanup_task_queue( (string) $queue['id'] );
+            }
         }
     }
 

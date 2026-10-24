@@ -31528,3 +31528,6 @@ msgstr "voce@company.com"
 #: modules/Notifications/templates/base.php:20
 msgid "your site"
 msgstr "seu site"
+
+msgid "Unable to stop the scan. Please try again."
+msgstr "Não foi possível parar a varredura. Tente novamente."

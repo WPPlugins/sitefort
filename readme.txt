@@ -4,7 +4,7 @@ Tags: security, malware scanner, firewall, 2fa, vulnerability
 Requires at least: 6.0
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 2.0.0
+Stable tag: 2.0.1
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -272,6 +272,9 @@ Some SiteFort checks send loopback requests to the protected site's own public U
 
 == Changelog ==
 
+= 2.0.1 - 2026-10-24 =
+* Fixed an issue where scans could remain in progress indefinitely. Scans that exceed the maximum run time now stop while preserving any results found so far.
+
 = 2.0.0 - 2026-10-24 =
 * Added WordPress Multisite support. Manage security settings for the network from Network Admin and connect the network to SiteFort Console with a single account. New sites inherit the network's protection settings.
 * Extended database scans to all sites in a multisite network. Interrupted scans resume from their last saved progress.
@@ -328,34 +331,7 @@ Some SiteFort checks send loopback requests to the protected site's own public U
 * Made scheduled scans more reliable when a scan is already running or the service is temporarily busy.
 * Cloudflare Sync now only shows warnings when something needs your attention.
 
-= 1.8.3 - 2026-09-30 =
-* Fixed valid WordPress core files being mislabeled when their paths contain plugin or theme folders, and clarified unexpected core-file findings.
-* Ignored findings now stay ignored after updates and future scans, with existing choices carried over automatically.
-* Scanner sections now return to safe when no active findings remain, even if ignored findings are still listed.
-* Made ignore and unignore actions faster and more reliable when updating several findings.
-* Scan status messages now clearly reflect whether a scan completed, stopped, or failed.
-* Improved scan progress messages and moved result preparation out of the malware analysis stage.
-* High sensitivity scans now check the full weak-password list for administrators, editors, and super admins, including accounts with bcrypt passwords.
-* Password checks now resume where they left off on slower sites.
-
-= 1.8.2 - 2026-09-25 =
-* Added privacy-friendly intelligence checks for external domains, URLs, and paths found in posts, pages, and WordPress settings. URL-only matches identify affected references without labeling the entire parent domain malicious.
-* Improved SiteFort admin styling to prevent layout and control issues caused by third-party plugins that apply aggressive global CSS resets, including Tailwind rules marked !important.
-
-= 1.8.1 - 2026-09-02 =
-- Fixed custom login links being lost when WordPress redirects between www, non-www, or another domain alias.
-- XML-RPC sign-in failures now count toward the normal login limits, appear clearly in the logs.
-- Tightened safe-network range updates with stronger signature, freshness, and replay checks.
-- Added automatic retries when a range update or firewall configuration refresh fails.
-
-= 1.8.0 - 2026-08-31 =
-- Improved Console delivery with a durable outbound queue and safe migration of legacy scheduled events.
-- Replaced the permanent scanner watchdog with scan-scoped recovery, scheduler fallback, and bounded maintenance.
-- Improved constrained-hosting recovery, queue safeguards, and firewall response handling.
-- Reduced false alarms when high sensitivity scans inspect valid images or harmless placeholder files.
-- Improved large-file scanning with hash analysis up to 20 MB, an 8 MB secure upload limit, and clearer results when either step is skipped.
-
 == Upgrade Notice ==
 
-= 2.0.0 =
-For WordPress Multisite, activate SiteFort from Network Admin. Network Threat Protection requires a connected SiteFort account. The first scan after updating rebuilds the scan cache. This update changes stored data; downgrading to version 1.8.x is not supported.
+= 2.0.1 =
+Fixes an issue where scans could remain in progress indefinitely. If a scan was already stuck before the update, it will stop with a time limit error shortly afterward. Start a new scan to refresh the results.

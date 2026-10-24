@@ -11,15 +11,13 @@ use SiteFort\Modules\Scanner\Repository\TaskQueueRepository;
 use SiteFort\Modules\Scanner\Service\DatabaseDomainDiscovery;
 use SiteFort\Modules\Scanner\Service\DomainScanState;
 use SiteFort\Modules\Scanner\Service\ScanStatusService;
+use SiteFort\Modules\Scanner\Service\ScannerSettings;
 use SiteFort\Includes\InstallationScope;
 
 if ( ! defined( 'ABSPATH' ) ) {
     exit;
 }
 
-/**
- * Coordinates scan queue state and task setup.
- */
 class ScanQueue {
 
     public const SYSTEM_CHECKS = [ 'reputation', 'users', 'content', 'sensitive_data', 'vulnerabilities' ];
@@ -28,6 +26,8 @@ class ScanQueue {
     /** Scan-state field holding the file counts of the last completed scan. */
     public const FILE_SUMMARY_FIELD = 'last_scan_file_summary';
     private const SYSTEM_CHECK_INITIAL_DELAY_SECONDS = 5;
+    // Lets a live worker hit its own in-slice limit first.
+    private const OVERDUE_GRACE_SECONDS = 15 * MINUTE_IN_SECONDS;
 
     /** @var ScanQueueRepository */
     private static $repo;
@@ -354,7 +354,6 @@ class ScanQueue {
             return false;
         }
 
-        // Single UPDATE scoped to the active row; no pre-SELECT needed.
         return self::$repo->update_active( $db_update );
     }
 
@@ -410,19 +409,49 @@ class ScanQueue {
         return $updated;
     }
 
-    /**
-     * Mark the scan as complete.
-     */
-    public static function complete() {
+    private static function with_terminal_scan( string $scan_id, callable $publish ) {
         self::init();
-        $queue = self::get();
-        if ( ! $queue ) return false;
-        $cache_stats = \SiteFort\Modules\Scanner\Service\ScanCachePolicy::stats( $queue['job_id'] );
-        if ( class_exists( '\SiteFort\Modules\Scanner\Service\ScanLogger' ) ) {
-            \SiteFort\Modules\Scanner\Service\ScanLogger::log( 'Cache evidence: ' . wp_json_encode( $cache_stats + [ 'native_sodium' => \SiteFort\Modules\Scanner\Security\VerdictReceipt::has_native_verifier() ] ) );
+        $queue = '' !== $scan_id ? self::get_job( $scan_id ) : self::get();
+        if ( ! $queue || ! self::$repo->acquire_active_job_lock() ) {
+            return false;
         }
 
+        try {
+            // Read fresh state under the lock.
+            $queue = self::get_job( (string) $queue['id'] );
+            if ( ! is_array( $queue ) || ! in_array( (string) $queue['status'], [ 'pending', 'running' ], true ) ) {
+                return false;
+            }
+            return $publish( $queue );
+        } finally {
+            self::$repo->release_active_job_lock();
+        }
+    }
 
+    public static function complete( string $scan_id = '' ) {
+        $committed = self::with_terminal_scan( $scan_id, [ __CLASS__, 'complete_locked' ] );
+        if ( ! is_array( $committed ) ) {
+            return false;
+        }
+
+        if ( $committed['notify_vulnerabilities'] ) {
+            \SiteFort\Modules\Vulnerability\Services\VulnerabilityRefreshService::dispatchNewVulnerabilityNotifications(
+                $committed['previous_vulnerabilities'],
+                $committed['current_vulnerabilities']
+            );
+        }
+
+        do_action( 'sitefort_scan_completed', $committed['event'] );
+        if ( class_exists( '\SiteFort\Modules\Cloud\Services\StatePush' ) ) {
+            \SiteFort\Modules\Cloud\Services\StatePush::ensure_terminal_scan_pushed();
+        }
+        self::cleanup_runtime_state( (string) $committed['queue']['id'] );
+        \SiteFort\Modules\Scanner\Service\ScannerMaintenanceService::schedule_post_scan_purge();
+
+        return $committed['queue'];
+    }
+
+    private static function complete_locked( array $queue ) {
         $completed_components = [];
         $component_statuses = self::get_component_status( $queue );
         if ( empty( $component_statuses ) ) {
@@ -451,6 +480,8 @@ class ScanQueue {
                 $previous_vulnerability_issues = \SiteFort\Modules\Vulnerability\Services\VulnerabilityRefreshService::getActiveVulnerabilityIssues();
             }
         }
+        $dispatch_vulnerability_notifications = $notify_new_vulnerabilities
+            && class_exists( '\SiteFort\Modules\Vulnerability\Services\VulnerabilityRefreshService' );
 
         $published = \SiteFort\Modules\Scanner\Repository\IssueRepository::publish(
             $queue['job_id'],
@@ -474,10 +505,7 @@ class ScanQueue {
         );
 
         $completed_at = time();
-        if ( false === self::$repo->update( $queue['id'], [
-            'status'     => 'complete',
-            'updated_at' => $completed_at,
-        ] ) ) {
+        if ( ! self::$repo->transition_active( (string) $queue['id'], 'complete' ) ) {
             return false;
         }
         \SiteFort\Includes\SettingsStore::set_field( \SiteFort\Includes\SettingsStore::COL_STATE, 'last_scan_status', 'complete' );
@@ -494,13 +522,9 @@ class ScanQueue {
             self::reconcile_published_vulnerability_findings();
         }
 
-        if ( $notify_new_vulnerabilities && class_exists( '\SiteFort\Modules\Vulnerability\Services\VulnerabilityRefreshService' ) ) {
-            $current_vulnerability_issues = \SiteFort\Modules\Vulnerability\Services\VulnerabilityRefreshService::getActiveVulnerabilityIssues();
-            \SiteFort\Modules\Vulnerability\Services\VulnerabilityRefreshService::dispatchNewVulnerabilityNotifications(
-                $previous_vulnerability_issues,
-                $current_vulnerability_issues
-            );
-        }
+        $current_vulnerability_issues = $dispatch_vulnerability_notifications
+            ? \SiteFort\Modules\Vulnerability\Services\VulnerabilityRefreshService::getActiveVulnerabilityIssues()
+            : [];
         // Persist the final per-component status so reloads do not flatten partial failures.
         \SiteFort\Modules\Scanner\Repository\IssueRepository::updateScanRunStatus( $queue['job_id'], $component_statuses );
 
@@ -528,38 +552,52 @@ class ScanQueue {
             \SiteFort\Modules\Scanner\Service\ScanLogger::log_memory_usage( (string) $queue['job_id'] );
         }
 
-        do_action( 'sitefort_scan_completed', [
-            'site_url'     => home_url(),
-            'issues_count' => $issues_total,
-            'scan_id'      => $queue['job_id'] ?? $queue['id'],
-            'severity'     => $max_severity,
-            'by_type'      => $by_type,
-        ] );
+        return [
+            'queue'                    => $queue,
+            'notify_vulnerabilities'   => $dispatch_vulnerability_notifications,
+            'previous_vulnerabilities' => $previous_vulnerability_issues,
+            'current_vulnerabilities'  => $current_vulnerability_issues,
+            'event'                    => [
+                'site_url'     => home_url(),
+                'issues_count' => $issues_total,
+                'scan_id'      => $queue['job_id'] ?? $queue['id'],
+                'severity'     => $max_severity,
+                'by_type'      => $by_type,
+            ],
+        ];
+    }
 
+    public static function fail( $error, array $context = [], string $scan_id = '', string $lease_token = '' ) {
+        $committed = self::with_terminal_scan(
+            $scan_id,
+            static function( array $queue ) use ( $error, $context, $lease_token ) {
+                return self::fail_locked( $queue, $error, $context, $lease_token );
+            }
+        );
+        if ( ! is_array( $committed ) ) {
+            return false;
+        }
+
+        if ( ! $committed['is_stopped'] && class_exists( '\SiteFort\Modules\Scanner\Service\ScanAlertService' ) ) {
+            \SiteFort\Modules\Scanner\Service\ScanAlertService::send_alert( 'scan_failed', $committed['error'], $committed['context'] );
+        }
+        // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.DynamicHooknameFound -- Both branches are plugin-prefixed hooks; the dynamic ternary only selects between them.
+        do_action( $committed['is_stopped'] ? 'sitefort_scan_stopped' : 'sitefort_scan_failed', $committed['event'] );
         if ( class_exists( '\SiteFort\Modules\Cloud\Services\StatePush' ) ) {
             \SiteFort\Modules\Cloud\Services\StatePush::ensure_terminal_scan_pushed();
         }
+        self::cleanup_runtime_state( $committed['scan_id'] );
 
-        self::cleanup_runtime_state( (string) $queue['id'] );
-        \SiteFort\Modules\Scanner\Service\ScannerMaintenanceService::schedule_post_scan_purge();
-
-        return $queue;
+        return true;
     }
 
-    /**
-     * Mark scan as failed.
-     */
-    public static function fail( $error, array $context = [] ) {
-        self::init();
-        $queue = self::get();
-        if ( ! $queue ) return false;
-
+    private static function fail_locked( array $queue, $error, array $context, string $lease_token ) {
         $error = is_string( $error ) && $error !== '' ? $error : __('Scan failed due to an unexpected error.', 'sitefort');
         $failure_context = self::normalize_failure_context( $queue, $error, $context );
 
-        self::$repo->update( $queue['id'], [
-            'status' => 'failed',
-        ]);
+        if ( ! self::$repo->transition_active( (string) $queue['id'], 'failed', $lease_token ) ) {
+            return false;
+        }
         \SiteFort\Includes\SettingsStore::set_field( \SiteFort\Includes\SettingsStore::COL_STATE, 'last_scan_status', 'failed' );
         \SiteFort\Includes\SettingsStore::set_field( \SiteFort\Includes\SettingsStore::COL_STATE, 'last_scan_failure_context', $failure_context );
 
@@ -651,11 +689,6 @@ class ScanQueue {
         // Human messages are presentation only; codes determine alerts and terminal hooks.
         $scan_error_code = sanitize_key( (string) ( $failure_context['error_code'] ?? 'scan_failed' ) );
         $is_stopped = in_array( $scan_error_code, self::CONTROLLED_STOP_CODES, true );
-        if ( class_exists( '\SiteFort\Modules\Scanner\Service\ScanAlertService' ) ) {
-            if ( ! $is_stopped ) {
-                \SiteFort\Modules\Scanner\Service\ScanAlertService::send_alert( 'scan_failed', $error, $failure_context );
-            }
-        }
 
         $scan_event = [
             'site_url'   => home_url(),
@@ -664,16 +697,62 @@ class ScanQueue {
             'error_code' => $scan_error_code,
             'context'    => $failure_context,
         ];
-        // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.DynamicHooknameFound -- Both branches are plugin-prefixed hooks; the dynamic ternary only selects between them.
-        do_action( $is_stopped ? 'sitefort_scan_stopped' : 'sitefort_scan_failed', $scan_event );
 
-        if ( class_exists( '\SiteFort\Modules\Cloud\Services\StatePush' ) ) {
-            \SiteFort\Modules\Cloud\Services\StatePush::ensure_terminal_scan_pushed();
+        return [
+            'error'      => $error,
+            'context'    => $failure_context,
+            'event'      => $scan_event,
+            'is_stopped' => $is_stopped,
+            'scan_id'    => (string) $queue['id'],
+        ];
+    }
+
+    public static function fail_if_overdue( array $queue ): bool {
+        if ( ! in_array( (string) ( $queue['status'] ?? '' ), [ 'pending', 'running' ], true ) ) {
+            return false;
         }
 
-        self::cleanup_runtime_state( (string) $queue['id'] );
+        $max = ScannerSettings::max_scan_duration();
+        $started_at = (int) ( $queue['created_at'] ?? 0 );
+        if ( $max <= 0 || $started_at <= 0 || time() - $started_at < $max + self::OVERDUE_GRACE_SECONDS ) {
+            return false;
+        }
 
-        return true;
+        $scan_id = (string) ( $queue['id'] ?? '' );
+        if ( '' === $scan_id ) {
+            return false;
+        }
+        $tasks = new TaskQueueRepository();
+        $token = wp_generate_password( 32, false );
+        if ( ! $tasks->acquire_scan_lease( $scan_id, $token, 30 ) ) {
+            return false;
+        }
+
+        try {
+            $current = self::get_job( $scan_id );
+            if ( ! is_array( $current ) || (int) $current['created_at'] !== $started_at ) {
+                return false;
+            }
+            $failed = self::fail(
+                __( 'Scan time limit exceeded.', 'sitefort' ),
+                [
+                    'error_code'        => 'scan_timeout',
+                    'stage'             => 'scan_runtime',
+                    'retryable'         => true,
+                    'status_code'       => 408,
+                    'technical_message' => 'Scan max duration exceeded; failed by the resume ticker.',
+                ],
+                $scan_id,
+                $token
+            );
+            if ( $failed ) {
+                self::cleanup_task_queue( $scan_id );
+            }
+
+            return (bool) $failed;
+        } finally {
+            $tasks->release_scan_lease( $scan_id, $token );
+        }
     }
 
     /**

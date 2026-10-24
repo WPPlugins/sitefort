@@ -220,21 +220,7 @@ class CloudScanService {
 			$hash_results            = $response['hash_results'] ?? [];
             $policy = \SiteFort\Modules\Scanner\Service\ScanCachePolicy::get( $this->scan_id );
             $repository = new \SiteFort\Modules\Scanner\Repository\VerdictCacheRepository();
-            if ( $policy && $policy['mode'] === 'shadow' ) {
-                $candidates = $repository->get_bulk( $files, $policy );
-                $conflicts = 0;
-                foreach ( $candidates as $path => $cached ) {
-                    $live = $hash_results[ $path ] ?? [];
-                    if ( ( $live['status'] ?? '' ) !== $cached['verdict'] ||
-                        ( $live['integrity'] ?? 'unassessed' ) !== $cached['integrity'] || ! empty( $live['needs_upload'] ) ) {
-                        ++$conflicts;
-                    }
-                }
-                \SiteFort\Modules\Scanner\Service\ScanCachePolicy::record( $this->scan_id, [ 'shadow_compared' => count( $candidates ), 'shadow_conflicts' => $conflicts ] );
-            }
-            $stored = $repository->store_bulk( $files, $hash_results, $policy );
-            \SiteFort\Modules\Scanner\Service\ScanCachePolicy::record( $this->scan_id, $repository->metrics(), 'store_' );
-            \SiteFort\Modules\Scanner\Service\ScanCachePolicy::record( $this->scan_id, [ 'stored_receipts' => $stored, 'live_hash_checks' => count( $files ) ] );
+            $repository->store_bulk( $files, $hash_results, $policy );
 
 			$needs_upload            = $response['needs_upload'] ?? 0;
 			$skipped                 = $response['skipped'] ?? 0;

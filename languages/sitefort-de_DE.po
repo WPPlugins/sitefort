@@ -31903,3 +31903,6 @@ msgstr "du@company.com"
 #: modules/Notifications/templates/base.php:20
 msgid "your site"
 msgstr "deine Website"
+
+msgid "Unable to stop the scan. Please try again."
+msgstr "Der Scan konnte nicht gestoppt werden. Bitte versuche es erneut."

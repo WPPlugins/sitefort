@@ -64,7 +64,7 @@ class FinalizeHandler {
 		}
 		$orchestrator->log_deep_analysis_credit_summary_if_needed();
 		\SiteFort\Modules\Scanner\Service\ScanLogger::log_for_scan( $scan_id, 'Publishing final scan results...' );
-		if ( false === ScanQueue::complete() ) {
+		if ( false === ScanQueue::complete( $scan_id ) ) {
 			return TaskResult::failed( 'Scan results could not be published.' );
 		}
 

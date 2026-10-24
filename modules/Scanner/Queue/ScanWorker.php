@@ -2,15 +2,9 @@
 
 declare(strict_types=1);
 
-/**
- * Scan worker entrypoint.
- */
-
 namespace SiteFort\Modules\Scanner\Queue;
 
 use SiteFort\Modules\Cloud\Services\CloudScanner;
-
-
 use SiteFort\Includes\SiteFortKeyManager;
 use SiteFort\Includes\InstallationScope;
 
@@ -23,17 +17,11 @@ class ScanWorker {
 	private const ADMISSION_FINISH_RETRY_HOOK = 'sitefort_scan_admission_finish_retry';
 	private const ADMISSION_FINISH_RETRY_GROUP = 'sitefort_scanner';
 	private const ADMISSION_FINISH_MAX_ATTEMPTS = 5;
+	private const ADMISSION_HEARTBEAT_RETRY_BASE = MINUTE_IN_SECONDS;
+	private const ADMISSION_HEARTBEAT_RETRY_MAX = 5 * MINUTE_IN_SECONDS;
 
-	/**
-	 * AJAX action name.
-	 */
 	const AJAX_ACTION = 'sitefort_scan_worker';
 
-	/**
-	 * Register AJAX handlers for the worker.
-	 *
-	 * @return void
-	 */
 	public static function register() {
 		add_action( 'wp_ajax_' . self::AJAX_ACTION, [ __CLASS__, 'handle_ajax' ] );
 		add_action( 'wp_ajax_nopriv_' . self::AJAX_ACTION, [ __CLASS__, 'handle_ajax' ] );
@@ -122,22 +110,63 @@ class ScanWorker {
 	public static function heartbeat_admission_session( string $scan_id, bool $force = false ): bool {
 		$key = self::admission_transient_key( $scan_id );
 		$marker = InstallationScope::get_transient( $key );
-		if ( ! is_array( $marker ) ) {
+		if ( ! is_array( $marker ) || ! empty( $marker['finish_attempt'] ) ) {
 			return false;
 		}
-		$last_attempt = (int) ( $marker['last_heartbeat_at'] ?? 0 );
-		if ( ! $force && $last_attempt > time() - self::ADMISSION_HEARTBEAT_INTERVAL ) {
-			return true;
+		if ( 'invalid' === ( $marker['heartbeat_state'] ?? '' ) ) {
+			return false;
+		}
+		$next_attempt = (int) ( $marker['next_heartbeat_at'] ?? ( (int) ( $marker['last_heartbeat_at'] ?? 0 ) + self::ADMISSION_HEARTBEAT_INTERVAL ) );
+		if ( ! $force && $next_attempt > time() ) {
+			return empty( $marker['heartbeat_failures'] );
 		}
 
 		$marker['last_heartbeat_at'] = time();
+		$marker['next_heartbeat_at'] = time() + self::ADMISSION_HEARTBEAT_INTERVAL;
 		InstallationScope::set_transient( $key, $marker, DAY_IN_SECONDS );
 		if ( ! class_exists( CloudScanner::class ) ) {
 			require_once dirname( dirname( __DIR__ ) ) . '/Cloud/Services/CloudScanner.php';
 		}
 		$response = ( new CloudScanner() )->heartbeat_scan_session( $scan_id );
-        if ( is_array( $response ) ) { \SiteFort\Modules\Scanner\Service\ScanCachePolicy::accept( $scan_id, $response['cache_policy'] ?? null, (string) ( $response['_cache_nonce'] ?? '' ) ); }
-		return is_array( $response ) && 'refreshed' === ( $response['status'] ?? '' );
+		// Ignore responses arriving after session closure.
+		$marker = InstallationScope::get_transient( $key );
+		if ( ! is_array( $marker ) || ! empty( $marker['finish_attempt'] ) ) {
+			return false;
+		}
+		if ( 'invalid' === ( $marker['heartbeat_state'] ?? '' ) ) {
+			return false;
+		}
+		if ( is_array( $response ) ) {
+			\SiteFort\Modules\Scanner\Service\ScanCachePolicy::accept( $scan_id, $response['cache_policy'] ?? null, (string) ( $response['_cache_nonce'] ?? '' ) );
+		}
+		$refreshed = is_array( $response ) && 'refreshed' === ( $response['status'] ?? '' );
+
+		$marker['heartbeat_failures'] = $refreshed ? 0 : min( 10, (int) ( $marker['heartbeat_failures'] ?? 0 ) + 1 );
+		$marker['heartbeat_state'] = $refreshed ? 'healthy' : 'retrying';
+		$delay = self::ADMISSION_HEARTBEAT_INTERVAL;
+		if ( ! $refreshed ) {
+			$data = is_wp_error( $response ) ? $response->get_error_data() : [];
+			$retry_after = is_array( $data ) ? max( 0, (int) ( $data['retry_after'] ?? 0 ) ) : 0;
+			$backoff = min( self::ADMISSION_HEARTBEAT_RETRY_MAX, self::ADMISSION_HEARTBEAT_RETRY_BASE * ( 2 ** min( 4, $marker['heartbeat_failures'] - 1 ) ) );
+			$delay = max( $retry_after, $backoff ) + wp_rand( 0, 15 );
+			if ( self::is_session_invalid( $response ) ) {
+				$marker['heartbeat_state'] = 'invalid';
+			}
+		}
+		$marker['next_heartbeat_at'] = time() + $delay;
+		InstallationScope::set_transient( $key, $marker, DAY_IN_SECONDS );
+
+		return $refreshed;
+	}
+
+	private static function is_session_invalid( $response ): bool {
+		if ( ! is_wp_error( $response ) ) {
+			return false;
+		}
+		$data = $response->get_error_data();
+		return is_array( $data )
+			&& 409 === (int) ( $data['status'] ?? 0 )
+			&& 'session_invalid' === ( $data['response']['code'] ?? '' );
 	}
 
 	public static function finish_admission_session( $event ): bool {
@@ -150,9 +179,6 @@ class ScanWorker {
 		return self::attempt_finish_admission_session( $scan_id, 1 );
 	}
 
-	/**
-	 * Retry a failed cloud admission-session close.
-	 */
 	public static function retry_finish_admission_session( $scan_id, $attempt = 1 ): bool {
 		$scan_id = sanitize_text_field( (string) $scan_id );
 		if ( '' === $scan_id ) {
@@ -281,11 +307,6 @@ class ScanWorker {
 		return __('SiteFort could not start the scan. Review the scan log for details. If the issue continues, contact SiteFort support.', 'sitefort');
 	}
 
-	/**
-	 * Handle async worker dispatch.
-	 *
-	 * @return void
-	 */
 	public static function handle_ajax() {
 		if ( ! self::verify_loopback_request() ) {
 			wp_send_json_error( [ 'message' => __( 'Unauthorized worker request', 'sitefort' ) ], 403 );
@@ -315,11 +336,6 @@ class ScanWorker {
 		wp_send_json_success( $result );
 	}
 
-	/**
-	 * Verify loopback request authenticity.
-	 *
-	 * @return bool True when the request is valid.
-	 */
 	private static function verify_loopback_request(): bool {
 		self::ensure_loopback_manager_loaded();
 		$payload = self::get_loopback_payload();
@@ -333,13 +349,11 @@ class ScanWorker {
 			return false;
 		}
 
-		// Enforce a narrow request window.
 		if ( abs( time() - $timestamp ) > 60 ) {
 			self::log_loopback_auth_failure( 'timestamp_out_of_window', $payload['source'] );
 			return false;
 		}
 
-		// Verify the request signature.
 		$secret = SiteFortKeyManager::get_scan_secret( $scan_id, self::AJAX_ACTION );
 		if ( $secret === '' ) {
 			self::log_loopback_auth_failure( 'secret_missing', $payload['source'] );

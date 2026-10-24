@@ -1,4 +1,7 @@
 == Changelog ==
+= 2.0.1 - 2026-10-24 =
+* Fixed an issue where scans could remain in progress indefinitely. Scans that exceed the maximum run time now stop while preserving any results found so far.
+
 = 2.0.0 - 2026-10-24 =
 * Added WordPress Multisite support. Manage security settings for the network from Network Admin and connect the network to SiteFort Console with a single account. New sites inherit the network's protection settings.
 * Extended database scans to all sites in a multisite network. Interrupted scans resume from their last saved progress.

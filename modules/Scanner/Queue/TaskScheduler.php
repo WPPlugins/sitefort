@@ -79,7 +79,7 @@ class TaskScheduler {
 		self::ensure_loopback_manager_loaded();
 		$secret = SiteFortKeyManager::get_scan_secret( $scan_id, ScanWorker::AJAX_ACTION );
 		if ( '' === $secret ) {
-			ScanQueue::fail(
+			$failed = ScanQueue::fail(
 				__('Scanner dispatch key is unavailable. Please restart the scan.', 'sitefort'),
 				[
 					'error_code'        => 'dispatch_key_missing',
@@ -87,9 +87,12 @@ class TaskScheduler {
 					'retryable'         => true,
 					'status_code'       => 500,
 					'technical_message' => 'Missing scan loopback secret for task scheduler dispatch',
-				]
+				],
+				$scan_id
 			);
-			ScanQueue::cleanup_task_queue( $scan_id );
+			if ( $failed ) {
+				ScanQueue::cleanup_task_queue( $scan_id );
+			}
 			return;
 		}
 

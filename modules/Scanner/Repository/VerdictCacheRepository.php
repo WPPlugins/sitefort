@@ -26,9 +26,6 @@ final class VerdictCacheRepository {
     private static $seal_key = null;
     private $db;
     private $table;
-    private $metrics = [];
-    public function metrics(): array { return $this->metrics; }
-    private function tally( string $name ): void { $this->metrics[ $name ] = ( $this->metrics[ $name ] ?? 0 ) + 1; }
     private static function seal_key(): string {
         if ( null === self::$seal_key ) {
             self::$seal_key = '';
@@ -40,7 +37,6 @@ final class VerdictCacheRepository {
         }
         return self::$seal_key;
     }
-    // cache_key is fixed-length hex.
     private static function seal( string $cache_key, string $receipt ): string {
         $key = self::seal_key();
         return '' === $key ? '' : hash_hmac( 'sha256', $cache_key . $receipt, $key );
@@ -57,15 +53,8 @@ final class VerdictCacheRepository {
             $this->db->query( $this->db->prepare( $sql, ...array_merge( $seals, array_keys( $chunk ), $receipts ) ) );
         }
     }
-    private function begin_budget(): int { $this->metrics = []; return hrtime( true ); }
-    private function over_budget( int $start ): bool {
-        $elapsed = hrtime( true ) - $start;
-        $this->metrics['verification_ms'] = (int) ( $elapsed / 1000000 );
-        if ( $elapsed > ( VerdictReceipt::has_native_verifier() ? self::NATIVE_BUDGET_NS : self::FALLBACK_BUDGET_NS ) ) {
-            $this->metrics['budget_exhausted'] = 1;
-            return true;
-        }
-        return false;
+    private static function verification_deadline(): int {
+        return hrtime( true ) + ( VerdictReceipt::has_native_verifier() ? self::NATIVE_BUDGET_NS : self::FALLBACK_BUDGET_NS );
     }
     public function __construct() { global $wpdb; $this->db = $wpdb; $this->table = InstallationScope::table_prefix() . 'sitefort_hash_cache'; }
     private function identifier(): string {
@@ -137,7 +126,6 @@ final class VerdictCacheRepository {
         return $ready;
     }
 
-    /** Clear request-local state after a schema change. */
     public static function flush_schema_cache(): void {
         self::$ready_tables = [];
         self::$row_bounds = [];
@@ -146,20 +134,19 @@ final class VerdictCacheRepository {
     /** Cleanup tag; signed receipts carry the full epoch. */
     private static function epoch_tag( string $epoch ): string { return substr( hash( 'sha256', $epoch ), 0, 16 ); }
 
-    /** Record the current epoch for scheduled cleanup. */
     public static function remember_epoch( string $epoch ): void {
         $tag = self::epoch_tag( $epoch );
         if ( InstallationScope::get_option( self::EPOCH_OPTION ) !== $tag ) { InstallationScope::update_option( self::EPOCH_OPTION, $tag, false ); }
     }
 
     public function get_bulk( array $files, array $policy ): array {
-        $start = $this->begin_budget();
-        if ( ! $this->ready() || ! in_array( $policy['mode'] ?? '', [ 'shadow', 'enforce' ], true ) ) { return []; }
-        $contexts = []; $lookups = [];
+        if ( ! $files || ! in_array( $policy['mode'] ?? '', [ 'shadow', 'enforce' ], true ) ) { return []; }
+        $deadline = self::verification_deadline();
+        if ( ! $this->ready() ) { return []; }
+        $lookups = [];
         foreach ( array_slice( $files, 0, self::MAX_BATCH_FILES ) as $file ) {
             try {
                 $context = VerdictReceipt::context( $file ); $key = VerdictReceipt::cache_key( $context, $policy['epoch'] );
-                $contexts[ $key ] = $context;
                 $lookups[ $key ] = [ 'scope' => VerdictReceipt::CONTEXT, 'contexts' => [ $context ] ];
                 // Package files require receipts for their package and path.
                 if ( ! in_array( $context['type'], [ 'core', 'plugin', 'theme' ], true ) ) {
@@ -170,25 +157,23 @@ final class VerdictCacheRepository {
             }
             catch ( \Throwable $e ) { continue; }
         }
-        if ( ! $contexts ) { return []; }
+        if ( ! $lookups ) { return []; }
         $found = []; $reseal = [];
         foreach ( array_chunk( array_keys( $lookups ), 300 ) as $keys ) {
             $sql = 'SELECT cache_key, receipt, seal FROM ' . $this->identifier() . ' WHERE cache_key IN (' . implode( ',', array_fill( 0, count( $keys ), '%s' ) ) . ') AND expires_at > %d';
             $rows = $this->db->get_results( $this->db->prepare( $sql, ...array_merge( $keys, [ time() ] ) ), ARRAY_A );
-            if ( $this->db->last_error !== '' ) { $this->metrics['database_error'] = 1; break; }
+            if ( $this->db->last_error !== '' ) { break; }
             foreach ( is_array( $rows ) ? $rows : [] as $row ) {
-                if ( $this->over_budget( $start ) ) { break 2; }
+                if ( hrtime( true ) > $deadline ) { break 2; }
                 $seal = self::seal( (string) $row['cache_key'], (string) $row['receipt'] );
                 $sealed = '' !== $seal && hash_equals( $seal, (string) $row['seal'] );
-                $this->tally( $sealed ? 'sealed_reads' : 'signature_reads' );
                 $receipt = VerdictReceipt::verify( (string) $row['receipt'], null, null, true, ! $sealed );
                 $lookup = $lookups[ $row['cache_key'] ] ?? null;
-                if ( ! $receipt ) { $this->tally( 'invalid_receipts' ); continue; }
+                if ( ! $receipt ) { continue; }
                 if ( ! $sealed && '' !== $seal && hash_equals( VerdictReceipt::cache_key( $receipt, $receipt['epoch'], $receipt['scope'] ), (string) $row['cache_key'] ) ) {
                     $reseal[ $row['cache_key'] ] = [ (string) $row['receipt'], $seal ];
                 }
                 if ( ! $lookup || $receipt['scope'] !== $lookup['scope'] || $receipt['epoch'] !== $policy['epoch'] || ! in_array( (string) $receipt['key_id'], explode( ',', $policy['key_ids'] ), true ) || ( $receipt['verdict'] === 'safe' && $receipt['signature_version'] !== $policy['signature_version'] ) ) {
-                    $this->tally( 'ineligible_receipts' );
                     continue;
                 }
                 if ( ! hash_equals( VerdictReceipt::cache_key( $receipt, $policy['epoch'], $receipt['scope'] ), $row['cache_key'] ) ) { continue; }
@@ -201,21 +186,20 @@ final class VerdictCacheRepository {
                 }
             }
         }
-        $this->metrics['context_misses'] = count( $contexts ) - count( $found );
-        $this->over_budget( $start );
-        if ( $reseal ) { $this->persist_seals( $reseal ); $this->metrics['resealed'] = count( $reseal ); }
+        if ( $reseal ) { $this->persist_seals( $reseal ); }
         return $found;
     }
 
     public function store_bulk( array $files, array $results, ?array $policy ): int {
-        $start = $this->begin_budget();
-        if ( ! $policy || ! in_array( $policy['mode'], [ 'shadow', 'enforce' ], true ) || ! $this->ready() ) { return 0; }
+        if ( ! $files || ! $results || ! $policy || ! in_array( $policy['mode'], [ 'shadow', 'enforce' ], true ) ) { return 0; }
+        $deadline = self::verification_deadline();
+        if ( ! $this->ready() ) { return 0; }
         $entries = [];
         $files = array_slice( $files, 0, self::MAX_BATCH_FILES );
         $verify = true;
-        foreach ( $files as $index => $file ) {
+        foreach ( $files as $file ) {
             // Over budget: store unsealed for seal_pending().
-            if ( $verify && $this->over_budget( $start ) ) { $verify = false; $this->metrics['deferred_files'] = count( $files ) - $index; }
+            if ( $verify && hrtime( true ) > $deadline ) { $verify = false; }
             try { $context = VerdictReceipt::context( $file ); } catch ( \Throwable $e ) { continue; }
             $result = $results[ $context['path'] ] ?? [];
             $fields = [ 'context_receipt' => VerdictReceipt::CONTEXT ];

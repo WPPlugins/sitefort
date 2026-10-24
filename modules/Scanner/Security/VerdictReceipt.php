@@ -106,12 +106,13 @@ final class VerdictReceipt {
             }
             $now = $now ?? time();
             if ( $times['issued'] <= 0 || $times['expires'] <= $times['issued'] || $times['expires'] - $times['issued'] > $ttl || ( $check_time && ( $times['issued'] > $now + 300 || $times['expires'] <= $now ) ) ) { return null; }
-            // Memoize only the signature check, per proof and key, for this request.
-            $signature_key = hash( 'sha256', $public . $raw );
-            if ( $check_signature && ! isset( self::$verified_signatures[ $signature_key ] ) ) {
-                if ( ! sodium_crypto_sign_verify_detached( substr( $raw, -64 ), substr( $raw, 0, -64 ), $public ) ) { return null; }
-                if ( count( self::$verified_signatures ) >= 1024 ) { self::$verified_signatures = []; }
-                self::$verified_signatures[ $signature_key ] = true;
+            if ( $check_signature ) {
+                $signature_key = hash( 'sha256', $public . $raw );
+                if ( ! isset( self::$verified_signatures[ $signature_key ] ) ) {
+                    if ( ! sodium_crypto_sign_verify_detached( substr( $raw, -64 ), substr( $raw, 0, -64 ), $public ) ) { return null; }
+                    if ( count( self::$verified_signatures ) >= 1024 ) { self::$verified_signatures = []; }
+                    self::$verified_signatures[ $signature_key ] = true;
+                }
             }
             return $values + [ 'scope' => $scope, 'key_id' => $key_id, 'issued_at' => $times['issued'], 'expires_at' => $times['expires'] ];
         } catch ( \Throwable $error ) { return null; }

@@ -177,34 +177,32 @@ class HashService {
 			}
 		}
 
-        // Resolve matching receipts under the current scan policy.
-        $cache_files = [];
-        $exclude = array_flip( array_merge( $binary_safe_ids, $fake_image_ids ) );
-        foreach ( $ok_ids as $id ) {
-            if ( ! isset( $exclude[ $id ] ) ) { $cache_files[] = array_merge( $file_map[ $id ], [ 'file_hash' => $hashes[ $id ], 'file_size' => $sizes[ $id ] ] ); }
-        }
         $policy = \SiteFort\Modules\Scanner\Service\ScanCachePolicy::get( $scan_id );
-        $repository = new \SiteFort\Modules\Scanner\Repository\VerdictCacheRepository();
-        $cached = $policy && $policy['mode'] === 'enforce' ? $repository->get_bulk( $cache_files, $policy ) : [];
-        $groups = [];
-        foreach ( $cache_files as $file ) {
-            $receipt = $cached[ $file['file_path'] ] ?? null;
-            if ( ! $receipt || ( $receipt['verdict'] === 'safe' && $bypass_safe_cache ) ) { continue; }
-            if ( ! $this->file_collector->file_state_snapshot_matches_current( $file ) ) { continue; }
-            $groups[ $receipt['verdict'] . ':' . $receipt['integrity'] ][] = (int) $file['id'];
+        if ( $policy && $policy['mode'] === 'enforce' ) {
+            $cache_files = [];
+            $exclude = array_flip( array_merge( $binary_safe_ids, $fake_image_ids ) );
+            foreach ( $ok_ids as $id ) {
+                if ( ! isset( $exclude[ $id ] ) ) { $cache_files[] = array_merge( $file_map[ $id ], [ 'file_hash' => $hashes[ $id ], 'file_size' => $sizes[ $id ] ] ); }
+            }
+            $repository = new \SiteFort\Modules\Scanner\Repository\VerdictCacheRepository();
+            $cached = $repository->get_bulk( $cache_files, $policy );
+            $groups = [];
+            foreach ( $cache_files as $file ) {
+                $receipt = $cached[ $file['file_path'] ] ?? null;
+                if ( ! $receipt || ( $receipt['verdict'] === 'safe' && $bypass_safe_cache ) ) { continue; }
+                if ( ! $this->file_collector->file_state_snapshot_matches_current( $file ) ) { continue; }
+                $groups[ $receipt['verdict'] . ':' . $receipt['integrity'] ][] = (int) $file['id'];
+            }
+            foreach ( $groups as $group => $ids ) {
+                [ $verdict, $integrity ] = explode( ':', $group, 2 );
+                $this->fsm->bulk_transition_with_meta( $ids, 'hash_complete', $verdict, [
+                    'hash_status' => $verdict, 'scanned_with_signature' => $policy['signature_version'],
+                    'scan_result' => wp_json_encode( [ 'integrity' => $integrity, 'source' => 'signed_local_cache',
+                        'cache_epoch' => $policy['epoch'], 'cache_signature' => $policy['signature_version'] ] ),
+                ] );
+            }
         }
-        $local_hits = 0;
-        foreach ( $groups as $group => $ids ) {
-            [ $verdict, $integrity ] = explode( ':', $group, 2 );
-            $local_hits += $this->fsm->bulk_transition_with_meta( $ids, 'hash_complete', $verdict, [
-                'hash_status' => $verdict, 'scanned_with_signature' => $policy['signature_version'],
-                'scan_result' => wp_json_encode( [ 'integrity' => $integrity, 'source' => 'signed_local_cache',
-                    'cache_epoch' => $policy['epoch'], 'cache_signature' => $policy['signature_version'] ] ),
-            ] );
-        }
-        \SiteFort\Modules\Scanner\Service\ScanCachePolicy::record( $scan_id, $repository->metrics() + [ 'local_hits' => $local_hits, 'locally_hashed' => count( $ok_ids ) ] );
 
-		// Apply binary verdicts.
 		if ( ! empty( $binary_safe_ids ) ) {
 			$this->fsm->bulk_transition( $binary_safe_ids, 'hash_complete', 'safe' );
 		}

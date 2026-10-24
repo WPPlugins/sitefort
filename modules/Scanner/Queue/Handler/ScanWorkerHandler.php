@@ -61,7 +61,8 @@ class ScanWorkerHandler {
 						'retryable'         => false,
 						'status_code'       => 503,
 						'technical_message' => sanitize_text_field( $message ),
-					]
+					],
+					$scan_id
 				);
 
 				return TaskResult::completed(
@@ -85,7 +86,8 @@ class ScanWorkerHandler {
 					'retryable'         => true,
 					'status_code'       => 500,
 					'technical_message' => 'ScanController bootstrap failed for task queue worker',
-				]
+				],
+				$scan_id
 			);
 
 			return TaskResult::completed(

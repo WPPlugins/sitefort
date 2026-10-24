@@ -27,6 +27,7 @@ class ScannerSettings {
     ];
     private const ALLOWED_SCHEDULES = [ 'none', 'every_6_hours', 'every_12_hours', 'daily', 'weekly' ];
     private const ALLOWED_INTENSITIES = [ 'standard', 'deep' ];
+    private const DEFAULT_MAX_SCAN_DURATION = 6 * HOUR_IN_SECONDS;
     private static $table_ready = false;
     /** @var string|null Table-prefix context for the current request (multisite). */
     private static ?string $context_prefix = null;
@@ -117,6 +118,20 @@ class ScannerSettings {
     public static function get( $key ) {
         $all = self::get_all();
         return $all[$key] ?? null;
+    }
+
+    public static function max_scan_duration(): int {
+        $max = absint( self::get_all()['scanMaxDuration'] ?? 0 );
+        if ( $max > 0 ) {
+            return $max;
+        }
+
+        /**
+         * Fallback scan-duration ceiling when no explicit limit is set.
+         *
+         * @param int $seconds Default 6 hours.
+         */
+        return absint( apply_filters( 'sitefort_scanner_default_max_duration', self::DEFAULT_MAX_SCAN_DURATION ) );
     }
 
     private static function normalize_schedule( $value, string $fallback ): string {

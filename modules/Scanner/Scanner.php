@@ -209,7 +209,7 @@ class Scanner extends Module {
             return $queue;
         }
 
-        Queue\ScanQueue::fail(
+        $failed = Queue\ScanQueue::fail(
             __('The previous scan stalled before background processing could continue. Start a new scan to retry.', 'sitefort'),
             [
                 'error_code'        => 'scan_stalled',
@@ -217,8 +217,15 @@ class Scanner extends Module {
                 'retryable'         => true,
                 'status_code'       => 409,
                 'technical_message' => 'Active scan row had no runnable or pending tasks after stale-lease recovery.',
-            ]
+            ],
+            $scan_id
         );
+        if ( ! $failed ) {
+            $current = Queue\ScanQueue::get_job( $scan_id );
+            return is_array( $current ) && in_array( (string) ( $current['status'] ?? '' ), [ 'pending', 'running' ], true )
+                ? $current
+                : null;
+        }
         Queue\ScanQueue::cleanup_task_queue( $scan_id );
 
         return null;
@@ -2640,7 +2647,8 @@ class Scanner extends Module {
             return;
         }
 
-        if ( ! Queue\ScanQueue::is_active() ) {
+        $queue = Queue\ScanQueue::get();
+        if ( ! $queue ) {
             wp_send_json_error( [ 'message' => __( 'No active scan', 'sitefort' ) ] );
             return;
         }
@@ -2648,16 +2656,21 @@ class Scanner extends Module {
         if ( class_exists( '\SiteFort\Modules\Scanner\Service\ScanLogger' ) ) {
              \SiteFort\Modules\Scanner\Service\ScanLogger::log( "Scan stopped by user." );
         }
-        Queue\ScanQueue::fail(
+        $failed = Queue\ScanQueue::fail(
             __('Stopped by user', 'sitefort'),
             [
                 'error_code' => 'user_stopped',
                 'stage'      => 'user_action',
                 'retryable'  => false,
                 'status_code'=> 409,
-            ]
+            ],
+            (string) $queue['id']
         );
-        Queue\ScanQueue::cleanup_task_queue();
+        if ( ! $failed ) {
+            wp_send_json_error( [ 'message' => __( 'Unable to stop the scan. Please try again.', 'sitefort' ) ] );
+            return;
+        }
+        Queue\ScanQueue::cleanup_task_queue( (string) $queue['id'] );
 
         wp_send_json_success( [ 'message' => __( 'Scan stopped', 'sitefort' ) ] );
     }
