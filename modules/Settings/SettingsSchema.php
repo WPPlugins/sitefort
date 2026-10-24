@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace SiteFort\Modules\Settings;
 
+use SiteFort\Includes\InstallationScope;
+
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
@@ -26,7 +28,7 @@ class SettingsSchema {
 		return [
 			'notification_email'   => [
 				'type'    => 'email',
-				'default' => get_option( 'admin_email' ),
+				'default' => InstallationScope::admin_email(),
 			],
 			'data_retention_days'  => [
 				'type'    => 'integer',

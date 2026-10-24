@@ -19,6 +19,7 @@ use SiteFort\Modules\Cloud\Service\Entitlements;
 use SiteFort\Modules\Cloud\Services\StatePush;
 use SiteFort\Modules\Cloud\Services\PeriodicSync;
 use SiteFort\Modules\Cloud\Services\SiteMigrationService;
+use SiteFort\Includes\InstallationScope;
 
 require_once __DIR__ . '/Services/PeriodicSync.php';
 
@@ -92,7 +93,6 @@ class Cloud implements Module {
         $loader->add_action( 'sitefort_scan_completed', $this, 'handle_scan_terminal_for_pending_vulnerability_refresh', 10, 0 );
         $loader->add_action( 'sitefort_scan_failed', $this, 'handle_scan_terminal_for_pending_vulnerability_refresh', 10, 0 );
         $loader->add_action( 'sitefort_scan_stopped', $this, 'handle_scan_terminal_for_pending_vulnerability_refresh', 10, 0 );
-        $loader->add_action( 'sitefort_scan_cancelled', $this, 'handle_scan_terminal_for_pending_vulnerability_refresh', 10, 0 );
 
         $loader->add_action( 'rest_api_init', $this, 'register_rest_routes', 10, 0 );
         $loader->add_action( 'wp_ajax_sitefort_request_otp', $this, 'handle_ajax_request_otp' );
@@ -116,10 +116,11 @@ class Cloud implements Module {
         $loader->add_action( 'wp_ajax_sitefort_verify_private_license_key', $this, 'handle_ajax_verify_private_license_key' );
         $loader->add_action( 'admin_init', $this, 'maybe_auto_activate_from_constant' );
         $loader->add_action( 'admin_init', $this, 'register_privacy_policy_content' );
-        $loader->add_action( 'admin_notices', null, [ SiteMigrationService::class, 'render_admin_notice' ] );
-        $loader->add_action( 'admin_notices', null, [ \SiteFort\Modules\Cloud\Service\PlanSuspensionNotice::class, 'render' ], 10, 0 );
+        $installation_notices = InstallationScope::is_multisite() ? 'network_admin_notices' : 'admin_notices';
+        $loader->add_action( $installation_notices, null, [ SiteMigrationService::class, 'render_admin_notice' ] );
+        $loader->add_action( $installation_notices, null, [ \SiteFort\Modules\Cloud\Service\PlanSuspensionNotice::class, 'render' ], 10, 0 );
         $loader->add_action( 'wp_ajax_sitefort_dismiss_plan_notice', null, [ \SiteFort\Modules\Cloud\Service\PlanSuspensionNotice::class, 'handle_dismiss_ajax' ], 10, 0 );
-        $loader->add_action( 'admin_notices', null, [ \SiteFort\Modules\Cloud\Service\ConsoleGateNotice::class, 'render' ], 10, 0 );
+        $loader->add_action( $installation_notices, null, [ \SiteFort\Modules\Cloud\Service\ConsoleGateNotice::class, 'render' ], 10, 0 );
         $loader->add_action( 'wp_ajax_sitefort_dismiss_console_gate_notice', null, [ \SiteFort\Modules\Cloud\Service\ConsoleGateNotice::class, 'handle_dismiss_pending_ajax' ], 10, 0 );
     }
 
@@ -476,7 +477,7 @@ class Cloud implements Module {
     }
 
     public function rest_console_init( \WP_REST_Request $request ): \WP_REST_Response {
-        $return_to = admin_url( 'admin.php?page=sitefort-settings&tab=license' );
+        $return_to = InstallationScope::admin_url( 'admin.php?page=sitefort-settings&tab=license' );
         return $this->rest_respond( $this->get_license_manager()->console_connect_init( $return_to ) );
     }
 
@@ -484,7 +485,7 @@ class Cloud implements Module {
 		$return_to = add_query_arg(
 			'sitefort_connect_private',
 			'1',
-			admin_url( 'admin.php?page=sitefort-settings&tab=license' )
+			InstallationScope::admin_url( 'admin.php?page=sitefort-settings&tab=license' )
 		);
         $reason = sanitize_key( $request->get_param( 'activation_reason' ) ?? 'manual' );
         return $this->rest_respond( $this->get_license_manager()->private_console_connect_init( $return_to, $reason ?: 'manual' ) );
@@ -589,6 +590,15 @@ class Cloud implements Module {
             return $fs_error;
         }
 
+        try {
+            MasterKey::prepare_for_encryption( false );
+        } catch ( \RuntimeException $exception ) {
+            return new \WP_REST_Response( [
+                'code' => 'encryption_write_busy',
+                'message' => $exception->getMessage(),
+            ], 409 );
+        }
+
         if ( MasterKey::get_source() === 'constant' ) {
             $new_key = random_bytes( 32 );
             $persist_result = MasterKey::persist_key_to_wp_config( $new_key, true, false );
@@ -637,9 +647,9 @@ class Cloud implements Module {
         global $wpdb;
 
         // Reset key-bound TOTP secrets and clear 2FA recovery/session state.
-        $table = $wpdb->prefix . 'sitefort_two_factor';
-        $recovery_table = $wpdb->prefix . 'sitefort_two_factor_recovery_codes';
-        $session_table  = $wpdb->prefix . 'sitefort_two_factor_sessions';
+        $table = InstallationScope::table_prefix() . 'sitefort_two_factor';
+        $recovery_table = InstallationScope::table_prefix() . 'sitefort_two_factor_recovery_codes';
+        $session_table  = InstallationScope::table_prefix() . 'sitefort_two_factor_sessions';
         $now            = time();
         if ( SchemaInspector::table_exists( $table ) ) {
             $table_identifier = SchemaInspector::table_identifier( $table );
@@ -775,7 +785,7 @@ class Cloud implements Module {
      */
     private function cleanup_removed_schedules(): void {
         $check_key = 'sitefort_retired_sync_checked';
-        if ( get_transient( $check_key ) ) {
+        if ( InstallationScope::get_transient( $check_key ) ) {
             return;
         }
         $removed_hooks = [
@@ -787,14 +797,14 @@ class Cloud implements Module {
         try {
             foreach ( $removed_hooks as $hook ) {
                 if ( function_exists( '\\as_unschedule_all_actions' ) && did_action( 'action_scheduler_init' ) ) {
-                    \as_unschedule_all_actions( $hook );
+                    InstallationScope::as_unschedule_all_actions( $hook );
                 }
-                $result = wp_unschedule_hook( $hook, true );
+                $result = InstallationScope::wp_unschedule_hook( $hook, true );
                 if ( is_wp_error( $result ) || $result === false ) {
                     throw new \RuntimeException( 'Could not clear retired sync jobs.' );
                 }
             }
-            set_transient( $check_key, 1, 300 );
+            InstallationScope::set_transient( $check_key, 1, 300 );
         } catch ( \Throwable $error ) {
             sitefort_log( 'SiteFort retired sync cleanup failed: ' . $error->getMessage() );
         }
@@ -854,7 +864,7 @@ class Cloud implements Module {
      * rules sync feature.
      */
     private function cleanup_retired_firewall_rule_sync(): void {
-        if ( get_option( self::RETIRED_FIREWALL_RULE_SYNC_CLEANUP_OPTION ) ) {
+        if ( InstallationScope::get_option( self::RETIRED_FIREWALL_RULE_SYNC_CLEANUP_OPTION ) ) {
             return;
         }
 
@@ -865,12 +875,12 @@ class Cloud implements Module {
             wp_cache_delete( 'sitefort_cloud_rules', 'sitefort' );
         }
 
-        delete_transient( 'sitefort_fw_rules_sync_probe' );
+        InstallationScope::delete_transient( 'sitefort_fw_rules_sync_probe' );
 
         $rules_dir = WP_CONTENT_DIR . '/sitefort-data/firewall';
         $this->delete_directory_recursive( $rules_dir );
 
-        update_option( self::RETIRED_FIREWALL_RULE_SYNC_CLEANUP_OPTION, '1', false );
+        InstallationScope::update_option( self::RETIRED_FIREWALL_RULE_SYNC_CLEANUP_OPTION, '1', false );
     }
 
     private function delete_directory_recursive( string $path ): void {
@@ -976,14 +986,14 @@ class Cloud implements Module {
         $run_at = time() + max( 0, $delay );
 
         if ( function_exists( '\\as_has_scheduled_action' ) && function_exists( '\\as_schedule_single_action' ) ) {
-            if ( ! \as_has_scheduled_action( self::VULNERABILITY_REFRESH_HOOK, [], self::VULNERABILITY_REFRESH_GROUP ) ) {
-                \as_schedule_single_action( $run_at, self::VULNERABILITY_REFRESH_HOOK, [], self::VULNERABILITY_REFRESH_GROUP );
+            if ( ! InstallationScope::as_has_scheduled_action( self::VULNERABILITY_REFRESH_HOOK, [], self::VULNERABILITY_REFRESH_GROUP ) ) {
+                InstallationScope::as_schedule_single_action( $run_at, self::VULNERABILITY_REFRESH_HOOK, [], self::VULNERABILITY_REFRESH_GROUP );
             }
             return;
         }
 
-        if ( ! wp_next_scheduled( self::VULNERABILITY_REFRESH_HOOK ) ) {
-            wp_schedule_single_event( $run_at, self::VULNERABILITY_REFRESH_HOOK );
+        if ( ! InstallationScope::wp_next_scheduled( self::VULNERABILITY_REFRESH_HOOK ) ) {
+            InstallationScope::wp_schedule_single_event( $run_at, self::VULNERABILITY_REFRESH_HOOK );
         }
     }
 
@@ -992,21 +1002,21 @@ class Cloud implements Module {
         if ( $source === '' ) {
             $source = 'scheduled';
         }
-        update_option( self::VULNERABILITY_REFRESH_PENDING_OPTION, $source, false );
+        InstallationScope::update_option( self::VULNERABILITY_REFRESH_PENDING_OPTION, $source, false );
     }
 
     private function get_pending_vulnerability_refresh_source(): string {
-        $source = (string) get_option( self::VULNERABILITY_REFRESH_PENDING_OPTION, '' );
+        $source = (string) InstallationScope::get_option( self::VULNERABILITY_REFRESH_PENDING_OPTION, '' );
         $source = sanitize_key( $source );
         return $source !== '' ? $source : 'scheduled';
     }
 
     private function has_pending_vulnerability_refresh(): bool {
-        return get_option( self::VULNERABILITY_REFRESH_PENDING_OPTION, '' ) !== '';
+        return InstallationScope::get_option( self::VULNERABILITY_REFRESH_PENDING_OPTION, '' ) !== '';
     }
 
     private function clear_pending_vulnerability_refresh(): void {
-        delete_option( self::VULNERABILITY_REFRESH_PENDING_OPTION );
+        InstallationScope::delete_option( self::VULNERABILITY_REFRESH_PENDING_OPTION );
     }
 
     public function get_license_manager(): LicenseManager {
@@ -1287,7 +1297,7 @@ class Cloud implements Module {
         }
 
         // Compute the exact settings page URL on this site; Console validates host + base path + /wp-admin prefix.
-        $return_to = admin_url( 'admin.php?page=sitefort-settings&tab=license' );
+        $return_to = InstallationScope::admin_url( 'admin.php?page=sitefort-settings&tab=license' );
 
         // Preserve return_to_console param so the full round-trip (plugin → Console popup → plugin → Console) keeps the redirect target.
 		$return_to_console = isset( $_POST['return_to_console'] ) ? esc_url_raw( wp_unslash( $_POST['return_to_console'] ) ) : '';
@@ -1314,7 +1324,7 @@ class Cloud implements Module {
 		$return_to = add_query_arg(
 			'sitefort_connect_private',
 			'1',
-			admin_url( 'admin.php?page=sitefort-settings&tab=license' )
+			InstallationScope::admin_url( 'admin.php?page=sitefort-settings&tab=license' )
 		);
 
 		$return_to_console = isset( $_POST['return_to_console'] ) ? esc_url_raw( wp_unslash( $_POST['return_to_console'] ) ) : '';
@@ -1620,9 +1630,9 @@ class Cloud implements Module {
         }
         // License-key activation now requires email OTP verification.
         // Prevent noisy retries from constant-based auto-activation.
-        if ( ! get_transient( 'sitefort_auto_activate_otp_notice' ) ) {
+        if ( ! InstallationScope::get_transient( 'sitefort_auto_activate_otp_notice' ) ) {
             sitefort_log( '[SiteFort] SITEFORT_LICENSE_KEY auto-activation is disabled. Complete activation with Email + OTP from SiteFort Settings.' );
-            set_transient( 'sitefort_auto_activate_otp_notice', '1', DAY_IN_SECONDS );
+            InstallationScope::set_transient( 'sitefort_auto_activate_otp_notice', '1', DAY_IN_SECONDS );
         }
     }
 

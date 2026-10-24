@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace SiteFort\Modules\Scanner\Repository;
 
+use SiteFort\Includes\InstallationScope;
+
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
@@ -38,7 +40,7 @@ class FileIndexRepository {
 	public function __construct() {
 		global $wpdb;
 		$this->wpdb       = $wpdb;
-		$this->table_name = $wpdb->prefix . 'sitefort_file_index';
+		$this->table_name = InstallationScope::table_prefix() . 'sitefort_file_index';
 	}
 
 	public static function ensure_schema(): void {
@@ -87,11 +89,11 @@ class FileIndexRepository {
 		}
 
 		if ( ! $this->table_exists( $this->table_name ) ) {
-			$legacy_state_table = $this->wpdb->prefix . 'sitefort_discovery_state';
+			$legacy_state_table = InstallationScope::table_prefix( $this->wpdb ) . 'sitefort_discovery_state';
 			if ( $this->table_exists( $legacy_state_table ) ) {
 				$this->rename_table( $legacy_state_table, $this->table_name );
 			} else {
-				$legacy_stack_table = $this->wpdb->prefix . 'sitefort_discovery_stack';
+				$legacy_stack_table = InstallationScope::table_prefix( $this->wpdb ) . 'sitefort_discovery_stack';
 				if ( $this->table_exists( $legacy_stack_table ) ) {
 					$this->rename_table( $legacy_stack_table, $this->table_name );
 				}

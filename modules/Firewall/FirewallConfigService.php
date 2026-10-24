@@ -7,6 +7,7 @@ namespace SiteFort\Modules\Firewall;
 use SiteFort\Includes\SettingsStore;
 use SiteFort\Includes\IpDetector;
 use SiteFort\Includes\ProxyPresets;
+use SiteFort\Includes\InstallationScope;
 
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;
@@ -195,7 +196,7 @@ final class FirewallConfigService {
 			return self::apply_persisted_effective_mode( $settings );
 		}
 
-		$cached = get_transient( IpDetector::READINESS_TRANSIENT );
+		$cached = InstallationScope::get_transient( IpDetector::READINESS_TRANSIENT );
 		$cached_at = is_array( $cached ) ? (int) ( $cached['cached_at'] ?? 0 ) : 0;
 		$signature_matches = is_array( $cached )
 			&& IpDetector::is_readiness_signature_compatible( $cached, $settings );
@@ -243,7 +244,7 @@ final class FirewallConfigService {
 	 */
 	public static function sync_effective_mode_state( array $settings, string $mode, ?array $readiness = null ): void {
 		if ( empty( $settings['enabled'] ) ) {
-			delete_option( self::EFFECTIVE_MODE_STATE_OPTION );
+			InstallationScope::delete_option( self::EFFECTIVE_MODE_STATE_OPTION );
 			return;
 		}
 
@@ -258,12 +259,12 @@ final class FirewallConfigService {
 			'readiness' => self::sanitize_effective_mode_readiness( $readiness ),
 		];
 
-		$existing = get_option( self::EFFECTIVE_MODE_STATE_OPTION, null );
+		$existing = InstallationScope::get_option( self::EFFECTIVE_MODE_STATE_OPTION, null );
 		if ( is_array( $existing ) && self::effective_mode_state_matches( $existing, $payload ) ) {
 			return;
 		}
 
-		update_option( self::EFFECTIVE_MODE_STATE_OPTION, $payload, false );
+		InstallationScope::update_option( self::EFFECTIVE_MODE_STATE_OPTION, $payload, false );
 	}
 
 	/**
@@ -322,7 +323,7 @@ final class FirewallConfigService {
 			return null;
 		}
 
-		$cached = get_transient( IpDetector::READINESS_TRANSIENT );
+		$cached = InstallationScope::get_transient( IpDetector::READINESS_TRANSIENT );
 		if (
 			is_array( $cached )
 			&& self::is_cached_readiness_fresh( $cached )
@@ -417,7 +418,7 @@ final class FirewallConfigService {
 	 * @return array<string,mixed>
 	 */
 	private static function get_runtime_readiness( array $settings ): array {
-		$cached = get_transient( IpDetector::READINESS_TRANSIENT );
+		$cached = InstallationScope::get_transient( IpDetector::READINESS_TRANSIENT );
 		if (
 			is_array( $cached )
 			&& self::is_cached_readiness_fresh( $cached )
@@ -440,7 +441,7 @@ final class FirewallConfigService {
 			return $settings;
 		}
 
-		$cached = get_transient( IpDetector::READINESS_TRANSIENT );
+		$cached = InstallationScope::get_transient( IpDetector::READINESS_TRANSIENT );
 		if (
 			is_array( $cached )
 			&& self::is_cached_readiness_fresh( $cached )
@@ -460,7 +461,7 @@ final class FirewallConfigService {
 	 * @return array<string,mixed>|null
 	 */
 	private static function get_persisted_effective_mode_state( array $settings ): ?array {
-		$state = get_option( self::EFFECTIVE_MODE_STATE_OPTION, null );
+		$state = InstallationScope::get_option( self::EFFECTIVE_MODE_STATE_OPTION, null );
 		if ( ! is_array( $state ) ) {
 			return null;
 		}
@@ -514,7 +515,7 @@ final class FirewallConfigService {
 	 */
 	private static function sync_pending_validation_state( array $settings ): void {
 		if ( empty( $settings['enabled'] ) ) {
-			delete_option( self::EFFECTIVE_MODE_STATE_OPTION );
+			InstallationScope::delete_option( self::EFFECTIVE_MODE_STATE_OPTION );
 			return;
 		}
 
@@ -526,12 +527,12 @@ final class FirewallConfigService {
 			'readiness' => self::sanitize_effective_mode_readiness( self::build_pending_validation_readiness() ),
 		];
 
-		$existing = get_option( self::EFFECTIVE_MODE_STATE_OPTION, null );
+		$existing = InstallationScope::get_option( self::EFFECTIVE_MODE_STATE_OPTION, null );
 		if ( is_array( $existing ) && self::effective_mode_state_matches( $existing, $payload ) ) {
 			return;
 		}
 
-		update_option( self::EFFECTIVE_MODE_STATE_OPTION, $payload, false );
+		InstallationScope::update_option( self::EFFECTIVE_MODE_STATE_OPTION, $payload, false );
 	}
 
 	/**

@@ -26,6 +26,11 @@ class QuarantineCipher {
      * @return array<string,mixed>|\WP_Error
      */
     public static function encrypt_file( string $source_path, string $dest_path ) {
+        try {
+            MasterKey::prepare_for_encryption();
+        } catch ( \RuntimeException $exception ) {
+            return new \WP_Error( 'quarantine_key_busy', $exception->getMessage() );
+        }
         if ( ! is_file( $source_path ) || ! is_readable( $source_path ) ) {
             return new \WP_Error( 'quarantine_source_unreadable', __( 'The selected file could not be read for quarantine.', 'sitefort' ) );
         }

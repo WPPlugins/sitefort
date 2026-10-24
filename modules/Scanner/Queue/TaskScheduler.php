@@ -6,6 +6,7 @@ namespace SiteFort\Modules\Scanner\Queue;
 
 use SiteFort\Includes\SiteFortKeyManager;
 use SiteFort\Modules\Scanner\Repository\TaskQueueRepository;
+use SiteFort\Includes\InstallationScope;
 
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;
@@ -142,10 +143,10 @@ class TaskScheduler {
 
 	private static function log_dispatch_failure( string $scan_id, string $reason ): void {
 		$throttle_key = 'sitefort_dispatch_fail_logged_' . md5( $scan_id );
-		if ( get_transient( $throttle_key ) ) {
+		if ( InstallationScope::get_transient( $throttle_key ) ) {
 			return;
 		}
-		set_transient( $throttle_key, 1, 5 * MINUTE_IN_SECONDS );
+		InstallationScope::set_transient( $throttle_key, 1, 5 * MINUTE_IN_SECONDS );
 
 		if ( class_exists( '\\SiteFort\\Modules\\Scanner\\Service\\ScanLogger' ) ) {
 			\SiteFort\Modules\Scanner\Service\ScanLogger::log(
@@ -221,7 +222,7 @@ class TaskScheduler {
 		$now = time();
 		$min_interval = max( self::MIN_DISPATCH_INTERVAL, $runtime->get_dispatch_interval_seconds() );
 		global $wpdb;
-		$table = self::table_identifier( $wpdb->prefix . 'sitefort_scan_queue' );
+		$table = self::table_identifier( InstallationScope::table_prefix() . 'sitefort_scan_queue' );
 
 		// phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,PluginCheck.Security.DirectDB.UnescapedDBParameter,WordPress.DB.PreparedSQL.InterpolatedNotPrepared
 		$updated = $wpdb->query(
@@ -259,8 +260,8 @@ class TaskScheduler {
 		}
 
 		$cleared = 0;
-		while ( $next = wp_next_scheduled( 'sitefort_scan_worker_fallback', [ $scan_id ] ) ) {
-			wp_unschedule_event( $next, 'sitefort_scan_worker_fallback', [ $scan_id ] );
+		while ( $next = InstallationScope::wp_next_scheduled( 'sitefort_scan_worker_fallback', [ $scan_id ] ) ) {
+			InstallationScope::wp_unschedule_event( $next, 'sitefort_scan_worker_fallback', [ $scan_id ] );
 			$cleared++;
 			if ( $cleared >= 20 ) {
 				break;
@@ -277,12 +278,12 @@ class TaskScheduler {
 		$delay_seconds = max( 0, $delay_seconds );
 		$run_at = time() + $delay_seconds;
 
-		$next = wp_next_scheduled( 'sitefort_scan_worker_fallback', [ $scan_id ] );
+		$next = InstallationScope::wp_next_scheduled( 'sitefort_scan_worker_fallback', [ $scan_id ] );
 		if ( ! $next || $next > $run_at ) {
 			if ( $next ) {
-				wp_unschedule_event( $next, 'sitefort_scan_worker_fallback', [ $scan_id ] );
+				InstallationScope::wp_unschedule_event( $next, 'sitefort_scan_worker_fallback', [ $scan_id ] );
 			}
-			wp_schedule_single_event( $run_at, 'sitefort_scan_worker_fallback', [ $scan_id ] );
+			InstallationScope::wp_schedule_single_event( $run_at, 'sitefort_scan_worker_fallback', [ $scan_id ] );
 		}
 
 		// Skip spawns while the worker is flagged not responding; events stay

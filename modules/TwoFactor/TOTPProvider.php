@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace SiteFort\Modules\TwoFactor;
 
+use SiteFort\Includes\InstallationScope;
+
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
@@ -26,7 +28,7 @@ class TOTPProvider {
 	}
 
 	public static function generate_otp_url( string $secret, \WP_User $user ): string {
-		$site_name = get_bloginfo( 'name' );
+		$site_name = \SiteFort\Includes\SiteIdentity::installation_name();
 		$email     = $user->user_email;
 
 		$label  = rawurlencode( $site_name ) . ':' . rawurlencode( $email );
@@ -100,7 +102,7 @@ class TOTPProvider {
 			return false;
 		}
 
-		$meta_key = '_sitefort_2fa_last_step_' . get_current_blog_id();
+		$meta_key = '_sitefort_2fa_last_step_' . InstallationScope::owner_blog_id();
 		return EnrollmentStore::with_lock( $user_id, static function () use ( $user_id, $meta_key, $matched_step ) {
 			global $wpdb;
 

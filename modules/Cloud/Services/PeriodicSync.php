@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace SiteFort\Modules\Cloud\Services;
 
+use SiteFort\Includes\InstallationScope;
+
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
@@ -30,12 +32,16 @@ final class PeriodicSync {
 	public static function clear_schedule_cache(): void {
 		foreach ( self::JOBS as $hook => $job ) {
 			if ( $job[1] !== '' ) {
-				delete_transient( 'sitefort_cloud_periodic_checked_' . $hook );
+				InstallationScope::delete_transient( 'sitefort_cloud_periodic_checked_' . $hook );
 			}
 		}
 	}
 
 	public static function ensure( string $hook, bool $enabled = true ): void {
+		if ( ! InstallationScope::is_owner() ) {
+			InstallationScope::on_owner( [ self::class, __FUNCTION__ ], $hook, $enabled );
+			return;
+		}
 		if ( ! isset( self::JOBS[ $hook ] ) || self::JOBS[ $hook ][1] === '' ) {
 			return;
 		}
@@ -45,7 +51,7 @@ final class PeriodicSync {
 		$check_key = 'sitefort_cloud_periodic_checked_' . $hook;
 		try {
 			$check = (int) $enabled . ':' . ( self::action_scheduler_ready() ? 'as' : 'wp' ) . ':' . $interval;
-			if ( get_transient( $check_key ) === $check ) {
+			if ( InstallationScope::get_transient( $check_key ) === $check ) {
 				return;
 			}
 			$owner = self::acquire( $key );
@@ -56,7 +62,7 @@ final class PeriodicSync {
 				self::clear_retry( $hook );
 			}
 			if ( self::action_scheduler_ready() ) {
-				$actions = \as_get_scheduled_actions( [
+				$actions = InstallationScope::as_get_scheduled_actions( [
 					'hook'     => $hook,
 					'status'   => 'pending',
 					'claimed'  => false,
@@ -84,20 +90,20 @@ final class PeriodicSync {
 				}
 
 				if ( $enabled ) {
-					if ( ! \as_has_scheduled_action( $hook, [], self::GROUP ) ) {
-						\as_schedule_recurring_action( time() + $delay, $interval, $hook, [], self::GROUP, true );
+					if ( ! InstallationScope::as_has_scheduled_action( $hook, [], self::GROUP ) ) {
+						InstallationScope::as_schedule_recurring_action( time() + $delay, $interval, $hook, [], self::GROUP, true );
 					}
 					// Keep WP-Cron until an Action Scheduler job exists.
-					if ( ! \as_has_scheduled_action( $hook, [], self::GROUP ) ) {
+					if ( ! InstallationScope::as_has_scheduled_action( $hook, [], self::GROUP ) ) {
 						self::ensure_wp_cron( $hook, $interval, $recurrence, $delay );
-						set_transient( $check_key, $check, 30 );
+						InstallationScope::set_transient( $check_key, $check, 30 );
 						return;
 					}
 				}
 
-				self::check_cron_result( wp_unschedule_hook( $hook, true ) );
+				self::check_cron_result( InstallationScope::wp_unschedule_hook( $hook, true ) );
 				if ( count( $actions ) < self::REPAIR_BATCH_SIZE ) {
-					set_transient( $check_key, $check, 300 );
+					InstallationScope::set_transient( $check_key, $check, 300 );
 				}
 				return;
 			}
@@ -105,9 +111,9 @@ final class PeriodicSync {
 			if ( $enabled ) {
 				self::ensure_wp_cron( $hook, $interval, $recurrence, $delay );
 			} else {
-				self::check_cron_result( wp_unschedule_hook( $hook, true ) );
+				self::check_cron_result( InstallationScope::wp_unschedule_hook( $hook, true ) );
 			}
-			set_transient( $check_key, $check, 300 );
+			InstallationScope::set_transient( $check_key, $check, 300 );
 		} catch ( \Throwable $error ) {
 			self::log_failure( $hook, $error );
 			// Both schedulers use run() to prevent duplicate sends during fallback.
@@ -116,9 +122,9 @@ final class PeriodicSync {
 					if ( $enabled ) {
 						self::ensure_wp_cron( $hook, $interval, $recurrence, $delay );
 					} else {
-						self::check_cron_result( wp_unschedule_hook( $hook, true ) );
+						self::check_cron_result( InstallationScope::wp_unschedule_hook( $hook, true ) );
 					}
-					set_transient( $check_key, $check, 30 );
+					InstallationScope::set_transient( $check_key, $check, 30 );
 				} catch ( \Throwable $fallback_error ) {
 					self::log_failure( $hook, $fallback_error );
 				}
@@ -221,10 +227,10 @@ final class PeriodicSync {
 			$query = [ 'hook' => $hook, 'args' => $args, 'group' => self::GROUP, 'status' => 'pending', 'per_page' => 1 ];
 			try {
 				if ( $use_as ) {
-					if ( \as_get_scheduled_actions( $query, 'ids' ) && ! wp_next_scheduled( $hook, $args ) ) {
+					if ( InstallationScope::as_get_scheduled_actions( $query, 'ids' ) && ! InstallationScope::wp_next_scheduled( $hook, $args ) ) {
 						return;
 					}
-				} elseif ( wp_next_scheduled( $hook, $args ) ) {
+				} elseif ( InstallationScope::wp_next_scheduled( $hook, $args ) ) {
 					return;
 				}
 			} catch ( \Throwable $error ) {
@@ -237,20 +243,20 @@ final class PeriodicSync {
 			}
 			try {
 				if ( $use_as ) {
-					if ( ! \as_get_scheduled_actions( $query, 'ids' ) ) {
+					if ( ! InstallationScope::as_get_scheduled_actions( $query, 'ids' ) ) {
 						// The mutex permits a successor while the current callback is running.
-						\as_schedule_single_action( max( time() + 1, $timestamp ), $hook, $args, self::GROUP, false );
+						InstallationScope::as_schedule_single_action( max( time() + 1, $timestamp ), $hook, $args, self::GROUP, false );
 					}
-					if ( \as_get_scheduled_actions( $query, 'ids' ) ) {
-						self::check_cron_result( wp_clear_scheduled_hook( $hook, $args, true ) );
+					if ( InstallationScope::as_get_scheduled_actions( $query, 'ids' ) ) {
+						self::check_cron_result( InstallationScope::wp_clear_scheduled_hook( $hook, $args, true ) );
 						return;
 					}
 				}
 			} catch ( \Throwable $error ) {
 				self::log_failure( $hook, $error );
 			}
-			if ( ! wp_next_scheduled( $hook, $args ) ) {
-				self::check_cron_result( wp_schedule_single_event( max( time() + 1, $timestamp ), $hook, $args, true ) );
+			if ( ! InstallationScope::wp_next_scheduled( $hook, $args ) ) {
+				self::check_cron_result( InstallationScope::wp_schedule_single_event( max( time() + 1, $timestamp ), $hook, $args, true ) );
 			}
 		} catch ( \Throwable $error ) {
 			self::log_failure( $hook, $error );
@@ -271,12 +277,12 @@ final class PeriodicSync {
 			}
 			try {
 				if ( self::action_scheduler_ready() && function_exists( '\\as_unschedule_all_actions' ) ) {
-					\as_unschedule_all_actions( self::RETRY_HOOK, [ $hook ], self::GROUP );
+					InstallationScope::as_unschedule_all_actions( self::RETRY_HOOK, [ $hook ], self::GROUP );
 				}
 			} catch ( \Throwable $error ) {
 				self::log_failure( $hook, $error );
 			}
-			self::check_cron_result( wp_clear_scheduled_hook( self::RETRY_HOOK, [ $hook ], true ) );
+			self::check_cron_result( InstallationScope::wp_clear_scheduled_hook( self::RETRY_HOOK, [ $hook ], true ) );
 		} catch ( \Throwable $error ) {
 			self::log_failure( $hook, $error );
 		} finally {
@@ -304,12 +310,12 @@ final class PeriodicSync {
 					$kept = true;
 					continue;
 				}
-				self::check_cron_result( wp_unschedule_event( (int) $timestamp, $hook, $args, true ) );
+				self::check_cron_result( InstallationScope::wp_unschedule_event( (int) $timestamp, $hook, $args, true ) );
 			}
 		}
 		if ( ! $kept ) {
-			self::check_cron_result( wp_schedule_event( time() + $delay, $recurrence, $hook, [], true ) );
-			if ( ! wp_next_scheduled( $hook ) ) {
+			self::check_cron_result( InstallationScope::wp_schedule_event( time() + $delay, $recurrence, $hook, [], true ) );
+			if ( ! InstallationScope::wp_next_scheduled( $hook ) ) {
 				throw new \RuntimeException( 'WP-Cron did not persist the recurring sync.' );
 			}
 		}
@@ -337,12 +343,14 @@ final class PeriodicSync {
 
 	private static function release( string $key, string $owner ): void {
 		global $wpdb;
+		$sitefort_options_table = InstallationScope::options_table();
 		try {
-			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Owner-specific lock release.
+			// phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.PreparedSQL.InterpolatedNotPrepared,PluginCheck.Security.DirectDB.UnescapedDBParameter -- Owner-specific lock release in the installation's options table.
 			$result = $wpdb->query( $wpdb->prepare(
-				"DELETE FROM `{$wpdb->options}` WHERE option_name = %s AND BINARY option_value = %s",
+				"DELETE FROM `{$sitefort_options_table}` WHERE option_name = %s AND BINARY option_value = %s",
 				$key, $owner
 			) );
+			// phpcs:enable WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.PreparedSQL.InterpolatedNotPrepared,PluginCheck.Security.DirectDB.UnescapedDBParameter
 			self::flush( $key );
 			if ( $result === false ) {
 				throw new \RuntimeException( 'Could not release the periodic sync lease.' );
@@ -354,8 +362,9 @@ final class PeriodicSync {
 
 	private static function read( string $key ): ?string {
 		global $wpdb;
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Read the current database lease.
-		$value = $wpdb->get_var( $wpdb->prepare( "SELECT option_value FROM `{$wpdb->options}` WHERE option_name = %s", $key ) );
+		$sitefort_options_table = InstallationScope::options_table();
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.PreparedSQL.InterpolatedNotPrepared,PluginCheck.Security.DirectDB.UnescapedDBParameter -- Read the current database lease.
+		$value = $wpdb->get_var( $wpdb->prepare( "SELECT option_value FROM `{$sitefort_options_table}` WHERE option_name = %s", $key ) );
 		if ( $wpdb->last_error ) {
 			throw new \RuntimeException( 'Could not read the periodic sync lease.' );
 		}
@@ -364,14 +373,15 @@ final class PeriodicSync {
 
 	private static function write( string $key, ?string $expected, string $value ): bool {
 		global $wpdb;
+		$sitefort_options_table = InstallationScope::options_table();
 		if ( $expected === null ) {
 			// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Prepared values; table name comes from wpdb.
-			$sql = $wpdb->prepare( "INSERT IGNORE INTO `{$wpdb->options}` (option_name, option_value, autoload) VALUES (%s, %s, 'no')", $key, $value );
+			$sql = $wpdb->prepare( "INSERT IGNORE INTO `{$sitefort_options_table}` (option_name, option_value, autoload) VALUES (%s, %s, 'no')", $key, $value );
 		} else {
 			// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Compare the current owner before updating.
-			$sql = $wpdb->prepare( "UPDATE `{$wpdb->options}` SET option_value = %s WHERE option_name = %s AND BINARY option_value = %s", $value, $key, $expected );
+			$sql = $wpdb->prepare( "UPDATE `{$sitefort_options_table}` SET option_value = %s WHERE option_name = %s AND BINARY option_value = %s", $value, $key, $expected );
 		}
-		// phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared,WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Atomic lease write.
+		// phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared,WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,PluginCheck.Security.DirectDB.UnescapedDBParameter -- Atomic lease write.
 		$result = $wpdb->query( $sql );
 		self::flush( $key );
 		if ( $result === false ) {
@@ -381,8 +391,8 @@ final class PeriodicSync {
 	}
 
 	private static function flush( string $key ): void {
-		wp_cache_delete( $key, 'options' );
-		wp_cache_delete( 'notoptions', 'options' );
+		InstallationScope::invalidate_option_cache( $key );
+		InstallationScope::invalidate_option_cache( 'notoptions' );
 	}
 
 	private static function log_failure( string $hook, \Throwable $error ): void {

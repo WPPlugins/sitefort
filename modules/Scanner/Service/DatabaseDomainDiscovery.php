@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace SiteFort\Modules\Scanner\Service;
 
 use SiteFort\Modules\Scanner\Repository\ReputationRepository;
+use SiteFort\Includes\InstallationScope;
 
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;
@@ -13,7 +14,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 final class DatabaseDomainDiscovery {
 
 	private const STATE_OPTION_PREFIX = 'sitefort_reputation_index_state_';
-	private const STATE_SCHEMA        = 2;
+	private const STATE_SCHEMA        = 3;
 	private const CHUNK               = 65536;
 	private const MAX_FIELD           = 8388608;
 	private const MAX_TOKENS          = 1000000;
@@ -36,9 +37,10 @@ final class DatabaseDomainDiscovery {
 
 	private static function read_progress( string $option ): array {
 		global $wpdb;
+		$sitefort_options_table = InstallationScope::options_table();
 
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Compare-and-swap progress needs a fresh option value.
-		$raw = $wpdb->get_var( $wpdb->prepare( "SELECT option_value FROM {$wpdb->options} WHERE option_name = %s", $option ) );
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.PreparedSQL.InterpolatedNotPrepared,PluginCheck.Security.DirectDB.UnescapedDBParameter -- Compare-and-swap progress needs a fresh option value.
+		$raw = $wpdb->get_var( $wpdb->prepare( "SELECT option_value FROM {$sitefort_options_table} WHERE option_name = %s", $option ) );
 		if ( $wpdb->last_error !== '' ) {
 			throw new \RuntimeException( 'Unable to read database domain index progress.' );
 		}
@@ -51,6 +53,7 @@ final class DatabaseDomainDiscovery {
 
 	private static function save_progress( string $option, array $state, ?string $previous ): bool {
 		global $wpdb;
+		$sitefort_options_table = InstallationScope::options_table();
 
 		$raw = wp_json_encode( $state );
 		if ( ! is_string( $raw ) || strlen( $raw ) > 1048576 ) {
@@ -58,29 +61,30 @@ final class DatabaseDomainDiscovery {
 		}
 
 		if ( $previous === null ) {
-			$added = add_option( $option, $raw, '', false );
+			$added = InstallationScope::add_option( $option, $raw, '', false );
 			if ( ! $added && $wpdb->last_error !== '' ) {
 				throw new \RuntimeException( 'Unable to initialize database domain index progress.' );
 			}
 			return $added;
 		}
 
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery -- Prepared compare-and-swap update protects concurrent workers.
+		// phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.PreparedSQL.InterpolatedNotPrepared,PluginCheck.Security.DirectDB.UnescapedDBParameter -- Prepared compare-and-swap update protects concurrent workers.
 		$changed = $wpdb->query( $wpdb->prepare(
-			"UPDATE {$wpdb->options} SET option_value = %s WHERE option_name = %s AND BINARY option_value = BINARY %s",
+			"UPDATE {$sitefort_options_table} SET option_value = %s WHERE option_name = %s AND BINARY option_value = BINARY %s",
 			$raw,
 			$option,
 			$previous
 		) );
+		// phpcs:enable WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.PreparedSQL.InterpolatedNotPrepared,PluginCheck.Security.DirectDB.UnescapedDBParameter
 		if ( $changed === false ) {
 			throw new \RuntimeException( 'Unable to save database domain index progress.' );
 		}
-		wp_cache_delete( $option, 'options' );
+		InstallationScope::invalidate_option_cache( $option );
 		return $changed === 1;
 	}
 
 	public static function reset( string $scan_id ): void {
-		delete_option( self::state_option( $scan_id ) );
+		InstallationScope::delete_option( self::state_option( $scan_id ) );
 	}
 
 	public static function initial(): array {
@@ -116,14 +120,18 @@ final class DatabaseDomainDiscovery {
 		}
 		$option = self::state_option( $scan_id );
 		[ $stored, $stored_raw ] = self::read_progress( $option );
-		$state = is_array( $stored ) && (int) ( $stored['schema'] ?? 0 ) === self::STATE_SCHEMA ? $stored : self::initial();
+		$state = is_array( $stored ) && (int) ( $stored['schema'] ?? 0 ) === self::STATE_SCHEMA ? $stored : ( InstallationScope::is_network_installation() ? self::initial_installation() : self::initial() );
 		if ( ( $state['phase'] ?? '' ) === 'complete' ) {
 			$state['index_complete'] = true;
 			return $state;
 		}
 		$deadline = microtime( true ) + self::QUICK_TIME_LIMIT;
 		$repository = new ReputationRepository( $scan_id );
-		self::step( $state, $repository, self::QUICK_MAX_UNITS, $deadline, self::QUICK_MAX_BYTES, $execution_guard );
+		if ( InstallationScope::is_network_installation() ) {
+			self::step_installation( $state, $repository, $deadline, $execution_guard );
+		} else {
+			self::step( $state, $repository, self::QUICK_MAX_UNITS, $deadline, self::QUICK_MAX_BYTES, $execution_guard );
+		}
 		if ( $execution_guard && ! $execution_guard() ) {
 			return [ 'superseded' => true ];
 		}
@@ -133,15 +141,91 @@ final class DatabaseDomainDiscovery {
 			$state['phase'] = 'complete';
 			$state['completed_at'] = time();
 		}
-		foreach ( $state['sources'] as &$source_state ) {
-			unset( $source_state['pending'], $source_state['prefetch'] );
+		if ( isset( $state['sources'] ) ) {
+			foreach ( $state['sources'] as &$source_state ) {
+				unset( $source_state['pending'], $source_state['prefetch'] );
+			}
+			unset( $source_state );
 		}
-		unset( $source_state );
 		if ( ! self::save_progress( $option, $state, $stored_raw ) ) {
 			return [ 'superseded' => true ];
 		}
 		$state['index_complete'] = ( $state['phase'] ?? '' ) === 'complete';
 		return $state;
+	}
+
+	private static function initial_installation(): array {
+		$window = InstallationScope::content_site_window();
+		return [ 'schema' => self::STATE_SCHEMA, 'phase' => 'discover', 'rows' => 0, 'bytes' => 0, 'tokens' => 0, 'gaps' => [],
+			'watermark' => $window['watermark'], 'sites_total' => $window['total'], 'sites_completed' => 0, 'sites_failed' => 0,
+			'after_site' => 0, 'current_site' => 0, 'site_state' => null, 'completed_at' => 0 ];
+	}
+
+	/** One resumable site at a time; memory is independent of the number of sites. */
+	private static function step_installation( array &$state, ReputationRepository $repository, float $deadline, ?callable $guard ): void {
+		$bytes_before = (int) $state['bytes'];
+		while ( microtime( true ) < $deadline && (int) $state['bytes'] - $bytes_before < self::QUICK_MAX_BYTES ) {
+			if ( $guard && ! $guard() ) {
+				return;
+			}
+			if ( ! $state['current_site'] ) {
+				$window = InstallationScope::content_site_window( (int) $state['after_site'], (int) $state['watermark'] );
+				$state['current_site'] = $window['ids'][0] ?? 0;
+				if ( ! $state['current_site'] ) {
+					if ( $state['sites_completed'] + $state['sites_failed'] !== $state['sites_total'] ) {
+						$state['gaps']['membership_changed'] = __( 'Site membership changed during inspection. Run another scan to reconcile coverage.', 'sitefort' );
+					}
+					$state['phase'] = 'complete';
+					$state['completed_at'] = time();
+					return;
+				}
+			}
+			$site = get_site( (int) $state['current_site'] );
+			$active_plugins = $site ? get_network_option( (int) $site->site_id, 'active_sitewide_plugins', [] ) : [];
+			if ( ! $site || $site->deleted || $site->archived || $site->spam || ! isset( $active_plugins[ plugin_basename( SITEFORT_PLUGIN_FILE ) ] ) ) {
+				$state['gaps']['membership_changed'] = __( 'Site membership changed during inspection. Run another scan to reconcile coverage.', 'sitefort' );
+				$state['sites_failed']++;
+				$state['after_site'] = $state['current_site'];
+				$state['current_site'] = 0;
+				$state['site_state'] = null;
+				continue;
+			}
+			switch_to_blog( (int) $site->blog_id );
+			try {
+				$local = is_array( $state['site_state'] ) ? $state['site_state'] : self::initial();
+				$before = [ $local['rows'], $local['bytes'], $local['tokens'] ];
+				self::step( $local, $repository, 1000, $deadline, self::QUICK_MAX_BYTES, $guard );
+				foreach ( [ 'rows', 'bytes', 'tokens' ] as $index => $name ) {
+					$state[ $name ] += $local[ $name ] - $before[ $index ];
+				}
+				foreach ( $local['sources'] as &$source ) {
+					unset( $source['pending'], $source['prefetch'] );
+				}
+				unset( $source );
+				$state['site_state'] = $local;
+				$state['gaps'] = array_replace( $state['gaps'], $local['gaps'] );
+				$done = $local['phase'] === 'complete';
+				if ( $done ) {
+					$state['sites_completed']++;
+				}
+			} catch ( \Throwable $error ) {
+				$state['gaps']['site_storage'] = __( 'Some site content could not be inspected because its database storage was unavailable.', 'sitefort' );
+				$state['sites_failed']++;
+				$done = true;
+			} finally {
+				restore_current_blog();
+			}
+			if ( $done ) {
+				$state['after_site'] = $state['current_site'];
+				$state['current_site'] = 0;
+				$state['site_state'] = null;
+			}
+			if ( $state['tokens'] >= self::MAX_TOKENS ) {
+				$state['gaps']['token_limit'] = __( 'The installation content inspection budget was reached; remaining sites were not inspected.', 'sitefort' );
+				$state['phase'] = 'complete';
+				return;
+			}
+		}
 	}
 
 	public static function step( array &$state, ReputationRepository $repository, int $max_units = 12, ?float $deadline = null, ?int $max_bytes = null, ?callable $execution_guard = null ): void {
@@ -304,6 +388,21 @@ final class DatabaseDomainDiscovery {
 	 * @return array<string,string> ID => URL without query or fragment.
 	 */
 	public static function resolve_urls( string $entity, array $ids, float $deadline ): array {
+		$parsed = ReputationRepository::parse_entity( $entity );
+		if ( $parsed && is_multisite() && (int) get_current_blog_id() !== $parsed['blog_id'] ) {
+			if ( ! get_site( $parsed['blog_id'] ) ) {
+				return [];
+			}
+			switch_to_blog( $parsed['blog_id'] );
+			try {
+				return self::resolve_urls( $parsed['local_key'], $ids, $deadline );
+			} finally {
+				restore_current_blog();
+			}
+		}
+		if ( $parsed ) {
+			$entity = $parsed['local_key'];
+		}
 		global $wpdb;
 		if ( ! preg_match( '/^(post|option):([0-9]{20})$/D', $entity, $parts ) ) {
 			return [];

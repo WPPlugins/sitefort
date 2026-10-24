@@ -9,6 +9,7 @@ use SiteFort\Modules\Scanner\Queue\ScanQueue;
 use SiteFort\Modules\Scanner\Queue\ScanWorker;
 use SiteFort\Modules\Scanner\Queue\WorkerRuntime;
 use SiteFort\Modules\Scanner\ScanController;
+use SiteFort\Includes\InstallationScope;
 
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;
@@ -30,7 +31,7 @@ class ScanWorkerHandler {
 			return TaskResult::completed( [ 'status' => 'idle' ] );
 		}
 
-		if ( (int) ( $queue['processed'] ?? 0 ) === 0 && ! get_transient( 'sitefort_scan_preflight_' . $scan_id ) ) {
+		if ( (int) ( $queue['processed'] ?? 0 ) === 0 && ! InstallationScope::get_transient( 'sitefort_scan_preflight_' . $scan_id ) ) {
 			$source = in_array( (string) ( $queue['source'] ?? '' ), [ 'local', 'scheduled', 'cloud' ], true )
 				? (string) $queue['source']
 				: 'local';

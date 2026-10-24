@@ -8,6 +8,7 @@ use SiteFort\Core\Database\Migration;
 use SiteFort\Core\Database\SchemaInspector;
 use SiteFort\Core\Installer;
 use SiteFort\Modules\TwoFactor\LoginSessionStore;
+use SiteFort\Includes\InstallationScope;
 
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;
@@ -35,7 +36,7 @@ final class TwoFactorSchemaV7 implements Migration {
 
 		// Legacy rows were bearer-token challenges and have no browser binding or
 		// ordered plan. They cannot be upgraded safely, so expire only those rows.
-		$table_name = $wpdb->prefix . LoginSessionStore::TABLE_NAME;
+		$table_name = InstallationScope::table_prefix() . LoginSessionStore::TABLE_NAME;
 		if ( SchemaInspector::table_exists( $table_name ) ) {
 			$table = SchemaInspector::table_identifier( $table_name );
 			// phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,PluginCheck.Security.DirectDB.UnescapedDBParameter,WordPress.DB.PreparedSQL.InterpolatedNotPrepared

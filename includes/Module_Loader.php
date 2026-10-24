@@ -78,7 +78,6 @@ class Module_Loader {
 			'Auth'          => '\SiteFort\Modules\Auth\Auth',
 			'Headers'       => '\SiteFort\Modules\Headers\Headers',
 
-			'Multisite'     => '\SiteFort\Modules\Multisite\Multisite',
 			'Tools'         => '\SiteFort\Modules\Tools\Tools',
 		];
 
@@ -113,6 +112,7 @@ class Module_Loader {
 	}
 
 	public function run(): void {
+		$installation_jobs = InstallationScope::uses_shared_storage() ? array_fill_keys( \SiteFort\Core\Installer::scheduled_hooks(), true ) : [];
 		foreach ( $this->filters as $hook_details ) {
 			$callback_to_register = $hook_details['component'] === null
 				? $hook_details['callback']
@@ -125,6 +125,12 @@ class Module_Loader {
 			$callback_to_register = $hook_details['component'] === null
 				? $hook_details['callback']
 				: [ $hook_details['component'], $hook_details['callback'] ];
+			if ( isset( $installation_jobs[ $hook_details['hook'] ] ) ) {
+				$job_callback = $callback_to_register;
+				$callback_to_register = static function ( ...$args ) use ( $job_callback ) {
+					return InstallationScope::on_owner( $job_callback, ...$args );
+				};
+			}
 
 			add_action( $hook_details['hook'], $callback_to_register, $hook_details['priority'], $hook_details['accepted_args'] );
 		}

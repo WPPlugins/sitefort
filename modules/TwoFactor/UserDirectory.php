@@ -6,6 +6,7 @@ namespace SiteFort\Modules\TwoFactor;
 
 use SiteFort\Core\Database\SchemaInspector;
 use SiteFort\Includes\Capabilities;
+use SiteFort\Includes\InstallationScope;
 
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;
@@ -71,14 +72,14 @@ final class UserDirectory {
 
 	/** @return array<string,mixed> */
 	public static function coverage(): array {
-		$cached = get_transient( self::COVERAGE_TRANSIENT );
+		$cached = InstallationScope::get_transient( self::COVERAGE_TRANSIENT );
 		if ( is_array( $cached ) ) {
 			return $cached;
 		}
 
 		$settings = EnrollmentStatus::settings();
-		$required = ! empty( EnrollmentStatus::enforced_roles( $settings ) );
-		$counts   = count_users();
+		$required = ! empty( EnrollmentStatus::enforced_roles( $settings ) ) || ( InstallationScope::uses_shared_storage() && ! empty( $settings['enabled'] ) );
+		$counts   = InstallationScope::uses_shared_storage() ? [ 'total_users' => self::count( 'all', '', $settings ), 'avail_roles' => [] ] : count_users();
 
 		$coverage = [
 			'total'             => (int) ( $counts['total_users'] ?? 0 ),
@@ -91,7 +92,7 @@ final class UserDirectory {
 			'by_role'           => self::by_role( $settings, $counts ),
 		];
 
-		set_transient( self::COVERAGE_TRANSIENT, $coverage, self::COVERAGE_TTL );
+		InstallationScope::set_transient( self::COVERAGE_TRANSIENT, $coverage, self::COVERAGE_TTL );
 
 		return $coverage;
 	}
@@ -99,11 +100,11 @@ final class UserDirectory {
 	public static function manage_url( int $user_id ): string {
 		$slug = defined( 'SITEFORT_PLUGIN_SLUG' ) ? SITEFORT_PLUGIN_SLUG : 'sitefort';
 
-		return add_query_arg( [ 'page' => $slug . '-login-security', 'tab' => 'two-factor', 'view' => 'users', 'user' => $user_id ], admin_url( 'admin.php' ) );
+		return add_query_arg( [ 'page' => $slug . '-login-security', 'tab' => 'two-factor', 'view' => 'users', 'user' => $user_id ], InstallationScope::admin_url( 'admin.php' ) );
 	}
 
 	public static function flush_coverage(): void {
-		delete_transient( self::COVERAGE_TRANSIENT );
+		InstallationScope::delete_transient( self::COVERAGE_TRANSIENT );
 	}
 
 	/** @return array<string,mixed> */
@@ -111,13 +112,15 @@ final class UserDirectory {
 		$enrolled = EnrollmentStore::is_enrolled( $row );
 		$status   = EnrollmentStatus::for_user( $user, $settings, $row );
 		$trusted  = $enrolled ? (int) ( $row->remember_expires ?? 0 ) : 0;
+		$roles    = \SiteFort\Includes\AccountRoles::roles( $user );
 
 		return [
 			'id'                       => (int) $user->ID,
 			'login'                    => $user->user_login,
 			'display_name'             => $user->display_name,
 			'email'                    => $user->user_email,
-			'role'                     => self::primary_role_label( $user, $settings ),
+			'role'                     => self::primary_role_label( $user, $roles, $settings ),
+			'no_site_role'             => InstallationScope::uses_shared_storage() && [] === $roles,
 			'status'                   => $status['status'],
 			'required'                 => $status['required'],
 			'deadline'                 => $status['deadline'],
@@ -135,15 +138,54 @@ final class UserDirectory {
 	}
 
 	/** The one role an account is listed and counted under (see role_order()). */
-	private static function primary_role_label( \WP_User $user, array $settings ): string {
+	private static function primary_role_label( \WP_User $user, array $roles, array $settings ): string {
 		$names = wp_roles()->get_names();
 		foreach ( self::role_order( $settings ) as $role ) {
-			if ( in_array( $role, (array) $user->roles, true ) ) {
+			if ( in_array( $role, $roles, true ) ) {
 				return translate_user_role( $names[ $role ] );
 			}
 		}
 
+		if ( ! InstallationScope::uses_shared_storage() ) {
+			return '';
+		}
+
+		// A role registered only on the subsite that grants it.
+		foreach ( \SiteFort\Includes\AccountRoles::roles_by_site( $user ) as $site_id => $site_roles ) {
+			$site_names = self::site_role_names( $site_id );
+			foreach ( $site_roles as $role ) {
+				if ( isset( $site_names[ $role ] ) ) {
+					return translate_user_role( $site_names[ $role ] );
+				}
+			}
+		}
+
 		return '';
+	}
+
+	/** @return array<string,string> Role display names defined on one site. */
+	private static function site_role_names( int $site_id ): array {
+		static $names = [];
+		if ( ! isset( $names[ $site_id ] ) ) {
+			$names[ $site_id ] = [];
+			if ( ! get_site( $site_id ) ) {
+				return [];
+			}
+
+			// get_blog_option() would switch sites and load every autoloaded option.
+			global $wpdb;
+			$prefix  = $wpdb->get_blog_prefix( $site_id );
+			$options = SchemaInspector::table_identifier( $prefix . 'options' );
+			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.PreparedSQL.InterpolatedNotPrepared,PluginCheck.Security.DirectDB.UnescapedDBParameter -- Validated core options table of an existing site; memoized per request.
+			$definitions = maybe_unserialize( (string) $wpdb->get_var( $wpdb->prepare( "SELECT option_value FROM {$options} WHERE option_name = %s", $prefix . 'user_roles' ) ) );
+			foreach ( is_array( $definitions ) ? $definitions : [] as $role => $definition ) {
+				if ( is_array( $definition ) && (string) ( $definition['name'] ?? '' ) !== '' ) {
+					$names[ $site_id ][ (string) $role ] = (string) $definition['name'];
+				}
+			}
+		}
+
+		return $names[ $site_id ];
 	}
 
 	/** Null when the filter cannot match anyone. With $primary_role, a multi-role account matches only its main role (see role_order()). */
@@ -151,6 +193,9 @@ final class UserDirectory {
 		$status   = in_array( $status, self::STATUS_FILTERS, true ) ? $status : 'all';
 		$role     = sanitize_key( $role );
 		$enforced = EnrollmentStatus::enforced_roles( $settings );
+		if ( InstallationScope::uses_shared_storage() && ! empty( $settings['enabled'] ) ) {
+			$enforced[] = 'sitefort_super_admin';
+		}
 		$args     = [ 'sitefort_2fa_status' => $status ];
 
 		if ( '' !== $role ) {
@@ -192,13 +237,38 @@ final class UserDirectory {
 		return $args;
 	}
 
+	/** @return int[] Accounts holding $role; on multisite, on any site, with super admins as administrators. */
+	public static function user_ids_with_role( string $role ): array {
+		if ( ! InstallationScope::uses_shared_storage() ) {
+			return array_map( 'intval', get_users( [ 'role' => $role, 'fields' => 'ID' ] ) );
+		}
+		return array_map( 'intval', self::run( [ 'role' => $role, 'fields' => 'ID', 'sitefort_2fa_status' => 'all' ] )->get_results() );
+	}
+
 	private static function run( array $args ): \WP_User_Query {
 		$status = (string) ( $args['sitefort_2fa_status'] ?? 'all' );
-		$filter = static function ( \WP_User_Query $query ) use ( $status ): void {
+		$network_roles = null;
+		if ( InstallationScope::uses_shared_storage() ) {
+			$network_roles = [ 'any' => (array) ( $args['role__in'] ?? [] ), 'none' => (array) ( $args['role__not_in'] ?? [] ) ];
+			if ( ! empty( $args['role'] ) ) {
+				$network_roles['any'] = [ $args['role'] ];
+			}
+			unset( $args['role'], $args['role__in'], $args['role__not_in'] );
+			$args['blog_id'] = 0;
+		}
+		$filter = static function ( \WP_User_Query $query ) use ( $status, $network_roles ): void {
 			if ( ! isset( $query->query_vars['sitefort_2fa_status'] ) ) {
 				return;
 			}
 			self::apply_status_sql( $query, $status );
+			if ( $network_roles !== null ) {
+				if ( $network_roles['any'] ) {
+					$query->query_where .= ' AND (' . self::network_role_sql( $network_roles['any'] ) . ')';
+				}
+				if ( $network_roles['none'] ) {
+					$query->query_where .= ' AND NOT (' . self::network_role_sql( $network_roles['none'] ) . ')';
+				}
+			}
 		};
 
 		add_action( 'pre_user_query', $filter );
@@ -209,6 +279,27 @@ final class UserDirectory {
 		}
 	}
 
+	private static function network_role_sql( array $roles ): string {
+		global $wpdb;
+		$parts = [];
+		foreach ( $roles as $role ) {
+			if ( $role === 'sitefort_super_admin' || $role === 'administrator' ) {
+				$admins = \SiteFort\Includes\AccountRoles::super_admins();
+				if ( $admins ) {
+					$slots = implode( ',', array_fill( 0, count( $admins ), '%s' ) );
+					// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared,WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare -- $slots is one %s placeholder per login.
+					$parts[] = $wpdb->prepare( "{$wpdb->users}.user_login IN ({$slots})", ...$admins );
+				}
+				if ( $role === 'sitefort_super_admin' ) {
+					continue;
+				}
+			}
+			$pattern = '^' . preg_quote( (string) $wpdb->base_prefix ) . '([0-9]+_)?capabilities$';
+			$parts[] = $wpdb->prepare( "EXISTS (SELECT 1 FROM {$wpdb->usermeta} sf2fa_role WHERE sf2fa_role.user_id = {$wpdb->users}.ID AND sf2fa_role.meta_key REGEXP %s AND sf2fa_role.meta_value LIKE %s)", $pattern, '%' . $wpdb->esc_like( serialize( (string) $role ) . 'b:1;' ) . '%' );
+		}
+		return $parts ? implode( ' OR ', $parts ) : '1=0';
+	}
+
 	public static function apply_status_sql( \WP_User_Query $query, string $status ): void {
 		global $wpdb;
 
@@ -216,7 +307,7 @@ final class UserDirectory {
 			return;
 		}
 
-		$table    = SchemaInspector::table_identifier( $wpdb->prefix . 'sitefort_two_factor' );
+		$table    = SchemaInspector::table_identifier( InstallationScope::table_prefix() . 'sitefort_two_factor' );
 		$enrolled = '(sf2fa.is_enabled = 1 AND sf2fa.confirmed_at IS NOT NULL)';
 
 		$query->query_from .= " LEFT JOIN {$table} sf2fa ON sf2fa.user_id = {$wpdb->users}.ID";
@@ -251,9 +342,13 @@ final class UserDirectory {
 	}
 
 	private static function count_required( array $settings, bool $enrolled_only = false ): int {
+		$roles = EnrollmentStatus::enforced_roles( $settings );
+		if ( InstallationScope::uses_shared_storage() && ! empty( $settings['enabled'] ) ) {
+			$roles[] = 'sitefort_super_admin';
+		}
 		$args = [
 			'sitefort_2fa_status' => $enrolled_only ? 'enabled' : 'all',
-			'role__in'            => EnrollmentStatus::enforced_roles( $settings ),
+			'role__in'            => $roles,
 			'number'              => 1,
 			'fields'              => 'ID',
 			'count_total'         => true,
@@ -269,7 +364,7 @@ final class UserDirectory {
 		$rows     = [];
 
 		foreach ( self::role_order( $settings ) as $role ) {
-			if ( (int) ( $counts['avail_roles'][ $role ] ?? 0 ) < 1 ) {
+			if ( ! InstallationScope::uses_shared_storage() && (int) ( $counts['avail_roles'][ $role ] ?? 0 ) < 1 ) {
 				continue;
 			}
 			$total = self::count( 'all', $role, $settings, true );
@@ -310,7 +405,7 @@ final class UserDirectory {
 		global $wpdb;
 
 		$counts     = [ 'totp' => 0, 'email' => 0 ];
-		$table_name = $wpdb->prefix . 'sitefort_two_factor';
+		$table_name = InstallationScope::table_prefix() . 'sitefort_two_factor';
 		if ( ! SchemaInspector::table_exists( $table_name ) ) {
 			return $counts;
 		}
@@ -338,7 +433,7 @@ final class UserDirectory {
 			return [];
 		}
 
-		$table        = SchemaInspector::table_identifier( $wpdb->prefix . 'sitefort_two_factor' );
+		$table        = SchemaInspector::table_identifier( InstallationScope::table_prefix() . 'sitefort_two_factor' );
 		$placeholders = implode( ',', array_fill( 0, count( $ids ), '%d' ) );
 		// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared,WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare,WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,PluginCheck.Security.DirectDB.UnescapedDBParameter
 		$rows = $wpdb->get_results( $wpdb->prepare( "SELECT user_id, method, is_enabled, confirmed_at, last_used_at, remember_expires FROM {$table} WHERE user_id IN ({$placeholders})", $ids ) );
@@ -358,7 +453,7 @@ final class UserDirectory {
 	private static function recovery_counts_for( array $ids ): array {
 		global $wpdb;
 
-		$table_name = $wpdb->prefix . RecoveryCodes::TABLE_NAME;
+		$table_name = InstallationScope::table_prefix() . RecoveryCodes::TABLE_NAME;
 		if ( empty( $ids ) || ! SchemaInspector::table_exists( $table_name ) ) {
 			return [];
 		}

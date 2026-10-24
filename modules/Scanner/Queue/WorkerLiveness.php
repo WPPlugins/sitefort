@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace SiteFort\Modules\Scanner\Queue;
 
+use SiteFort\Includes\InstallationScope;
+
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
@@ -45,17 +47,17 @@ class WorkerLiveness {
 
 		$now = time();
 
-		$next = wp_next_scheduled( 'sitefort_scan_worker_fallback', [ $scan_id ] );
+		$next = InstallationScope::wp_next_scheduled( 'sitefort_scan_worker_fallback', [ $scan_id ] );
 		if ( ! $next || ( $now - (int) $next ) < self::GRACE_SECONDS ) {
 			return;
 		}
 
-		$last_bg = (int) get_transient( self::bg_activity_key() );
+		$last_bg = (int) InstallationScope::get_transient( self::bg_activity_key() );
 		if ( $last_bg > 0 && ( $now - $last_bg ) < self::GRACE_SECONDS ) {
 			return;
 		}
 
-		$state = get_transient( self::miss_key( $scan_id ) );
+		$state = InstallationScope::get_transient( self::miss_key( $scan_id ) );
 		if ( ! is_array( $state ) ) {
 			$state = [
 				'count'        => 0,
@@ -78,7 +80,7 @@ class WorkerLiveness {
 
 		$state['count']        = (int) $state['count'] + 1;
 		$state['last_miss_at'] = $now;
-		set_transient( self::miss_key( $scan_id ), $state, self::MISS_TTL );
+		InstallationScope::set_transient( self::miss_key( $scan_id ), $state, self::MISS_TTL );
 
 		if ( $state['count'] >= self::MISS_THRESHOLD ) {
 			self::trip( $scan_id );
@@ -93,14 +95,14 @@ class WorkerLiveness {
 	 * @return void
 	 */
 	public static function mark_background_alive( string $scan_id = '' ): void {
-		set_transient( self::bg_activity_key(), time(), self::BG_ACTIVITY_TTL );
+		InstallationScope::set_transient( self::bg_activity_key(), time(), self::BG_ACTIVITY_TTL );
 
 		if ( '' !== $scan_id ) {
-			delete_transient( self::miss_key( $scan_id ) );
+			InstallationScope::delete_transient( self::miss_key( $scan_id ) );
 		}
 
-		if ( false !== get_transient( self::TRIP_FLAG ) ) {
-			delete_transient( self::TRIP_FLAG );
+		if ( false !== InstallationScope::get_transient( self::TRIP_FLAG ) ) {
+			InstallationScope::delete_transient( self::TRIP_FLAG );
 			if ( class_exists( '\\SiteFort\\Modules\\Scanner\\Service\\ScanLogger' ) ) {
 				\SiteFort\Modules\Scanner\Service\ScanLogger::log( 'Background worker is responding again; resuming normal background scanning.' );
 			}
@@ -108,7 +110,7 @@ class WorkerLiveness {
 	}
 
 	public static function is_tripped(): bool {
-		return false !== get_transient( self::TRIP_FLAG );
+		return false !== InstallationScope::get_transient( self::TRIP_FLAG );
 	}
 
 	/**
@@ -117,12 +119,12 @@ class WorkerLiveness {
 	 */
 	public static function clear_scan_state( string $scan_id ): void {
 		if ( '' !== $scan_id ) {
-			delete_transient( self::miss_key( $scan_id ) );
+			InstallationScope::delete_transient( self::miss_key( $scan_id ) );
 		}
 	}
 
 	private static function trip( string $scan_id ): void {
-		set_transient(
+		InstallationScope::set_transient(
 			self::TRIP_FLAG,
 			[
 				'tripped_at' => time(),

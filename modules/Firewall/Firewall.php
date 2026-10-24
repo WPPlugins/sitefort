@@ -26,11 +26,12 @@ use SiteFort\Modules\Firewall\SafeNetwork\SafeNetworkRangeDownloader;
 use SiteFort\Modules\Firewall\SafeNetwork\SafeNetworkRanges;
 use SiteFort\Modules\Firewall\SearchTrust\SearchTrustDnsVerifier;
 use SiteFort\Modules\Firewall\SearchTrust\SearchTrustRuntimeResolver;
+use SiteFort\Includes\InstallationScope;
 
 /**
  * The Firewall module class.
  *
- * Handles IP blocking, rate limiting, community blocklist, and country blocking.
+ * Handles IP blocking, rate limiting, network threat protection, and country blocking.
  */
 class Firewall implements Module {
 	private const LOCKOUT_CLEANUP_HOOK = 'sitefort_firewall_lockout_cleanup';
@@ -73,11 +74,6 @@ class Firewall implements Module {
      */
     private ?string $pending_404_flood_ip = null;
 
-    /**
-     * Community blocklist service instance.
-     *
-     * @var BlocklistService|null
-     */
     private ?BlocklistService $blocklist_service = null;
 
     /**
@@ -107,13 +103,6 @@ class Firewall implements Module {
     private function load_settings() {
         $this->settings = FirewallSettings::get();
 
-        // Multisite: network admin can force-enable the firewall on all subsites.
-        if ( is_multisite() ) {
-            $network = get_site_option( 'sitefort_network_settings', [] );
-            if ( ! empty( $network['enforce_firewall'] ) ) {
-                $this->settings['enabled'] = true;
-            }
-        }
     }
 
     public function initialize( \SiteFort\Includes\Module_Loader $loader ) {
@@ -182,7 +171,6 @@ class Firewall implements Module {
         if ( ! empty( $this->settings['blocklist_enabled'] ) ) {
             $loader->add_action( BlocklistService::CRON_HOOK, $this, 'handle_blocklist_sync' );
         }
-        $loader->add_action( 'sitefort_settings_saved_firewall', null, [ BlocklistService::class, 'flush_cache' ] );
         $loader->add_action( 'sitefort_settings_saved_firewall', $this, 'on_firewall_settings_saved', 10, 1 );
         $loader->add_action( 'sitefort_settings_saved_hardening', $this, 'on_hardening_settings_saved', 10, 1 );
         $loader->add_action( 'upgrader_process_complete', null, [ self::class, 'handle_upgrader_process_complete' ], 5, 2 );
@@ -340,7 +328,7 @@ class Firewall implements Module {
                 return;
             }
 
-            wp_clear_scheduled_hook( SafeNetworkRanges::RETRY_CRON_HOOK );
+            InstallationScope::wp_clear_scheduled_hook( SafeNetworkRanges::RETRY_CRON_HOOK );
 
             $status = SafeNetworkRanges::get_update_status();
             if (
@@ -355,7 +343,7 @@ class Firewall implements Module {
     }
 
     public function handle_pre_safe_network_ranges_update(): void {
-        wp_clear_scheduled_hook( SafeNetworkRanges::PRE_SAFE_NETWORK_CRON_HOOK );
+        InstallationScope::wp_clear_scheduled_hook( SafeNetworkRanges::PRE_SAFE_NETWORK_CRON_HOOK );
         $this->reconcile_safe_network_ranges_schedule();
         $this->handle_safe_network_ranges_update();
     }
@@ -367,7 +355,7 @@ class Firewall implements Module {
     public function handle_blocklist_sync(): void {
         $service = $this->get_blocklist_service();
         if ( $service ) {
-            $service->sync();
+            $service->run_scheduled();
         }
     }
 
@@ -423,7 +411,7 @@ class Firewall implements Module {
      * Refresh cached IP readiness in a real admin request and schedule a probe if stale.
      */
     public function refresh_ip_readiness_cache(): void {
-        $cached   = get_transient( IpDetector::READINESS_TRANSIENT );
+        $cached   = InstallationScope::get_transient( IpDetector::READINESS_TRANSIENT );
         $prev_sev = is_array( $cached ) ? ( $cached['severity'] ?? '' ) : null;
         $readiness = null;
         $stale    = ! is_array( $cached )
@@ -432,7 +420,7 @@ class Firewall implements Module {
         if ( $stale ) {
             $readiness = IpDetector::refresh_readiness();
 
-            $fresh     = get_transient( IpDetector::READINESS_TRANSIENT );
+            $fresh     = InstallationScope::get_transient( IpDetector::READINESS_TRANSIENT );
             $fresh_sev = is_array( $fresh ) ? ( $fresh['severity'] ?? '' ) : '';
             if ( $prev_sev !== null && $prev_sev !== $fresh_sev ) {
                 StatePush::mark_firewall_dirty();
@@ -458,15 +446,6 @@ class Firewall implements Module {
     }
 
     public function run_firewall() {
-        // Enforce network-wide lockouts before site-level runtime checks.
-        if ( is_multisite() && ! FirewallBypass::should_bypass() ) {
-            $network = get_site_option( 'sitefort_network_settings', [] );
-            if ( ! empty( $network['network_lockout'] ) ) {
-                $this->block_network_lockout();
-                return;
-            }
-        }
-
         if ( empty( $this->settings['enabled'] ) ) {
             return;
         }
@@ -504,8 +483,7 @@ class Firewall implements Module {
                 return;
             }
 
-            // Keep runtime country/community enforcement as a parity fallback in case
-            // the bootstrap policy is stale or only partially applied for this request.
+            // Fallback for when the bootstrap policy is stale or was not applied.
             if ( $this->should_runtime_check_country_block() && ! $runtime_policy_bypassed && ! $verified_search_exception && ! $safe_service_exception ) {
                 $runtime_country = $this->get_runtime_country_result( $ip );
             }
@@ -646,20 +624,6 @@ class Firewall implements Module {
         }
 
         return __('This request matched a security rule and was blocked.', 'sitefort');
-    }
-
-    /**
-     * Terminate the request with 503 when a network-wide lockout is active.
-     */
-    private function block_network_lockout(): void {
-        do_action( 'sitefort_network_lockout_block', [
-            'site_url'    => home_url(),
-            'ip'          => IpDetector::get_ip(),
-            'request_uri' => IpDetector::get_server_value( 'REQUEST_URI' ),
-        ] );
-        require_once __DIR__ . '/block-page.php';
-        sitefort_render_block_page( 503, __('Site-wide security restrictions are active.', 'sitefort'), IpDetector::get_ip() );
-        exit;
     }
 
     /**
@@ -838,34 +802,34 @@ class Firewall implements Module {
             ( new BlocklistService( $this->settings ) )->unschedule_sync();
         }
 
-        if ( $this->rate_limiter && ! wp_next_scheduled( 'sitefort_rate_limit_cleanup' ) ) {
-            wp_schedule_event( time(), 'hourly', 'sitefort_rate_limit_cleanup' );
+        if ( $this->rate_limiter && ! InstallationScope::wp_next_scheduled( 'sitefort_rate_limit_cleanup' ) ) {
+            InstallationScope::wp_schedule_event( time(), 'hourly', 'sitefort_rate_limit_cleanup' );
         }
 
-        if ( ! wp_next_scheduled( self::LOCKOUT_CLEANUP_HOOK ) ) {
-            wp_schedule_event( time() + MINUTE_IN_SECONDS, 'hourly', self::LOCKOUT_CLEANUP_HOOK );
+        if ( ! InstallationScope::wp_next_scheduled( self::LOCKOUT_CLEANUP_HOOK ) ) {
+            InstallationScope::wp_schedule_event( time() + MINUTE_IN_SECONDS, 'hourly', self::LOCKOUT_CLEANUP_HOOK );
         }
 
-        if ( ! wp_next_scheduled( self::WAF_LOG_INGEST_HOOK ) ) {
-            wp_schedule_event( time() + 5 * MINUTE_IN_SECONDS, 'hourly', self::WAF_LOG_INGEST_HOOK );
+        if ( ! InstallationScope::wp_next_scheduled( self::WAF_LOG_INGEST_HOOK ) ) {
+            InstallationScope::wp_schedule_event( time() + 5 * MINUTE_IN_SECONDS, 'hourly', self::WAF_LOG_INGEST_HOOK );
         }
 
-        if ( ! wp_next_scheduled( 'sitefort_firewall_log_cleanup' ) ) {
-            wp_schedule_event( time() + HOUR_IN_SECONDS, 'daily', 'sitefort_firewall_log_cleanup' );
+        if ( ! InstallationScope::wp_next_scheduled( 'sitefort_firewall_log_cleanup' ) ) {
+            InstallationScope::wp_schedule_event( time() + HOUR_IN_SECONDS, 'daily', 'sitefort_firewall_log_cleanup' );
         }
 
         $this->reconcile_geoip_update_schedule( $this->settings );
         $this->reconcile_safe_network_ranges_schedule();
-        set_transient( self::BACKGROUND_RECONCILE_TRANSIENT, 1, self::BACKGROUND_RECONCILE_TTL );
+        InstallationScope::set_transient( self::BACKGROUND_RECONCILE_TRANSIENT, 1, self::BACKGROUND_RECONCILE_TTL );
     }
 
     private function reconcile_safe_network_ranges_schedule(): void {
-        if ( wp_next_scheduled( SafeNetworkRanges::PRE_SAFE_NETWORK_CRON_HOOK ) ) {
-            wp_clear_scheduled_hook( SafeNetworkRanges::PRE_SAFE_NETWORK_CRON_HOOK );
+        if ( InstallationScope::wp_next_scheduled( SafeNetworkRanges::PRE_SAFE_NETWORK_CRON_HOOK ) ) {
+            InstallationScope::wp_clear_scheduled_hook( SafeNetworkRanges::PRE_SAFE_NETWORK_CRON_HOOK );
         }
 
-        if ( ! wp_next_scheduled( SafeNetworkRanges::CRON_HOOK ) ) {
-            wp_schedule_event( time() + 2 * MINUTE_IN_SECONDS, 'daily', SafeNetworkRanges::CRON_HOOK );
+        if ( ! InstallationScope::wp_next_scheduled( SafeNetworkRanges::CRON_HOOK ) ) {
+            InstallationScope::wp_schedule_event( time() + 2 * MINUTE_IN_SECONDS, 'daily', SafeNetworkRanges::CRON_HOOK );
         }
     }
 
@@ -878,24 +842,24 @@ class Firewall implements Module {
             'expires_at' => $expires,
         ];
 
-        if ( add_option( self::SAFE_NETWORK_SYNC_LOCK_OPTION, $value, '', false ) ) {
+        if ( InstallationScope::add_option( self::SAFE_NETWORK_SYNC_LOCK_OPTION, $value, '', false ) ) {
             return $token;
         }
 
-        $current         = get_option( self::SAFE_NETWORK_SYNC_LOCK_OPTION, 0 );
+        $current         = InstallationScope::get_option( self::SAFE_NETWORK_SYNC_LOCK_OPTION, 0 );
         $current_expires = is_array( $current ) ? (int) ( $current['expires_at'] ?? 0 ) : (int) $current;
         if ( $current_expires > $now ) {
             return null;
         }
 
-        delete_option( self::SAFE_NETWORK_SYNC_LOCK_OPTION );
-        return add_option( self::SAFE_NETWORK_SYNC_LOCK_OPTION, $value, '', false ) ? $token : null;
+        InstallationScope::delete_option( self::SAFE_NETWORK_SYNC_LOCK_OPTION );
+        return InstallationScope::add_option( self::SAFE_NETWORK_SYNC_LOCK_OPTION, $value, '', false ) ? $token : null;
     }
 
     private function release_safe_network_ranges_sync_lock( string $token ): void {
-        $current = get_option( self::SAFE_NETWORK_SYNC_LOCK_OPTION, null );
+        $current = InstallationScope::get_option( self::SAFE_NETWORK_SYNC_LOCK_OPTION, null );
         if ( is_array( $current ) && hash_equals( (string) ( $current['token'] ?? '' ), $token ) ) {
-            delete_option( self::SAFE_NETWORK_SYNC_LOCK_OPTION );
+            InstallationScope::delete_option( self::SAFE_NETWORK_SYNC_LOCK_OPTION );
         }
     }
 
@@ -909,16 +873,16 @@ class Firewall implements Module {
         ];
         $delay    = $delays[ min( $failures, 3 ) ];
         $now      = time();
-        $next     = wp_next_scheduled( SafeNetworkRanges::RETRY_CRON_HOOK );
+        $next     = InstallationScope::wp_next_scheduled( SafeNetworkRanges::RETRY_CRON_HOOK );
 
         if ( is_int( $next ) && $next > $now + MINUTE_IN_SECONDS ) {
             return;
         }
         if ( is_int( $next ) ) {
-            wp_unschedule_event( $next, SafeNetworkRanges::RETRY_CRON_HOOK );
+            InstallationScope::wp_unschedule_event( $next, SafeNetworkRanges::RETRY_CRON_HOOK );
         }
 
-        wp_schedule_single_event( $now + $delay, SafeNetworkRanges::RETRY_CRON_HOOK );
+        InstallationScope::wp_schedule_single_event( $now + $delay, SafeNetworkRanges::RETRY_CRON_HOOK );
     }
 
     /**
@@ -928,15 +892,15 @@ class Firewall implements Module {
      */
     private function reconcile_geoip_update_schedule( array $settings ): void {
         $has_credentials = ! empty( $settings['geoip_account_id'] ) && ! empty( $settings['geoip_license_key'] );
-        $scheduled       = wp_next_scheduled( 'sitefort_geoip_update' );
+        $scheduled       = InstallationScope::wp_next_scheduled( 'sitefort_geoip_update' );
 
         if ( $has_credentials && ! $scheduled ) {
-            wp_schedule_event( time(), 'weekly', 'sitefort_geoip_update' );
+            InstallationScope::wp_schedule_event( time(), 'weekly', 'sitefort_geoip_update' );
             return;
         }
 
         if ( ! $has_credentials && $scheduled ) {
-            wp_clear_scheduled_hook( 'sitefort_geoip_update' );
+            InstallationScope::wp_clear_scheduled_hook( 'sitefort_geoip_update' );
         }
     }
 
@@ -964,7 +928,7 @@ class Firewall implements Module {
             return false;
         }
 
-        $expected_signature = (string) get_option( 'sitefort_waf_policy_signature', '' );
+        $expected_signature = (string) InstallationScope::get_option( 'sitefort_waf_policy_signature', '' );
         $runtime_signature  = (string) SITEFORT_WAF_POLICY_SIGNATURE;
 
         return $expected_signature !== '' && hash_equals( $expected_signature, $runtime_signature );
@@ -1061,11 +1025,11 @@ class Firewall implements Module {
 
     private function maybe_ensure_runtime_assets_current(): void {
         if ( ! \SiteFort\Includes\RequestContext::is_privileged() ) {
-            $marker = get_transient( self::RUNTIME_ASSETS_RECONCILE_TRANSIENT );
+            $marker = InstallationScope::get_transient( self::RUNTIME_ASSETS_RECONCILE_TRANSIENT );
             if ( is_string( $marker ) && $marker === self::runtime_assets_version() ) {
                 return;
             }
-            if ( get_transient( self::RUNTIME_ASSETS_FAILURE_TRANSIENT ) ) {
+            if ( InstallationScope::get_transient( self::RUNTIME_ASSETS_FAILURE_TRANSIENT ) ) {
                 return;
             }
 
@@ -1074,23 +1038,23 @@ class Firewall implements Module {
         }
 
         if ( ExtendedProtectionConfigCoordinator::ensure_runtime_assets_current() ) {
-            set_transient(
+            InstallationScope::set_transient(
                 self::RUNTIME_ASSETS_RECONCILE_TRANSIENT,
                 self::runtime_assets_version(),
                 self::BACKGROUND_RECONCILE_TTL
             );
-            delete_transient( self::RUNTIME_ASSETS_FAILURE_TRANSIENT );
+            InstallationScope::delete_transient( self::RUNTIME_ASSETS_FAILURE_TRANSIENT );
             return;
         }
 
         if ( ! \SiteFort\Includes\RequestContext::is_privileged() ) {
-            set_transient( self::RUNTIME_ASSETS_FAILURE_TRANSIENT, 1, self::RUNTIME_ASSETS_FAILURE_TTL );
+            InstallationScope::set_transient( self::RUNTIME_ASSETS_FAILURE_TRANSIENT, 1, self::RUNTIME_ASSETS_FAILURE_TTL );
         }
     }
 
     public static function invalidate_runtime_assets_reconcile_cache(): void {
-        delete_transient( self::RUNTIME_ASSETS_RECONCILE_TRANSIENT );
-        delete_transient( self::RUNTIME_ASSETS_FAILURE_TRANSIENT );
+        InstallationScope::delete_transient( self::RUNTIME_ASSETS_RECONCILE_TRANSIENT );
+        InstallationScope::delete_transient( self::RUNTIME_ASSETS_FAILURE_TRANSIENT );
     }
 
     private static function refresh_runtime_assets(): void {
@@ -1129,6 +1093,6 @@ class Firewall implements Module {
             return true;
         }
 
-        return ! get_transient( self::BACKGROUND_RECONCILE_TRANSIENT );
+        return ! InstallationScope::get_transient( self::BACKGROUND_RECONCILE_TRANSIENT );
     }
 }

@@ -187,7 +187,7 @@ class ServerRulePluginConflictDetector {
      * @return array<int,string>
      */
     private static function get_active_plugin_files(): array {
-        $active_plugins = get_option( 'active_plugins', [] );
+        $active_plugins = \get_option( 'active_plugins', [] );
         if ( ! is_array( $active_plugins ) ) {
             $active_plugins = [];
         }

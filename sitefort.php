@@ -3,7 +3,7 @@
  * Plugin Name:       SiteFort Security - Malware Scanner, Firewall, Login Security & Hardening
  * Plugin URI:        https://securewp.net/wordpress-security-plugin/
  * Description:       Prevention-first WordPress security with malware scanning, firewall, bot protection, 2FA, vulnerability scanning, and security hardening.
- * Version:           1.8.9
+ * Version:           2.0.0
  * Author:            Securewp
  * Author URI:        https://securewp.net
  * License:           GPL v2 or later
@@ -12,6 +12,7 @@
  * Domain Path:       /languages
  * Requires at least: 6.0
  * Requires PHP:      7.4
+ * Network:           true
  */
 
 if ( ! defined( 'ABSPATH' ) ) {
@@ -20,7 +21,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 
 require_once __DIR__ . '/vendor/autoload.php';
 
-define( 'SITEFORT_VERSION', '1.8.9' );
+define( 'SITEFORT_VERSION', '2.0.0' );
 define( 'SITEFORT_PLUGIN_SLUG', 'sitefort' );
 define( 'SITEFORT_TEXT_DOMAIN', 'sitefort' );
 define( 'SITEFORT_REST_NAMESPACE', 'sitefort/v1' );
@@ -85,7 +86,6 @@ function sitefort_run_plugin(): void {
 if ( class_exists( 'SiteFort\\Core\\Installer' ) ) {
 	register_activation_hook( __FILE__, [ 'SiteFort\\Core\\Installer', 'activate' ] );
 	register_deactivation_hook( __FILE__, [ 'SiteFort\\Core\\Installer', 'deactivate' ] );
-	add_action( 'wp_initialize_site', [ 'SiteFort\\Core\\Installer', 'initialize_new_site' ], 20, 2 );
 }
 
 // WP-CLI commands.
@@ -97,6 +97,7 @@ if ( defined( 'WP_CLI' ) && WP_CLI ) {
 add_action( 'plugins_loaded', 'sitefort_run_plugin' );
 // Register the bundled catalog after WordPress has established the locale.
 add_action( 'init', static function (): void {
+	// phpcs:ignore PluginCheck.CodeAnalysis.DiscouragedFunctions.load_plugin_textdomainFound -- Loads the catalogs bundled in languages/, which translate.wordpress.org packs do not cover.
 	load_plugin_textdomain( 'sitefort', false, dirname( plugin_basename( SITEFORT_PLUGIN_FILE ) ) . '/languages' );
 }, 0 );
 add_filter( 'plugin_row_meta', 'sitefort_filter_plugin_row_meta', 10, 2 );

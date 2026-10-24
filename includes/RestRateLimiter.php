@@ -33,8 +33,8 @@ class RestRateLimiter {
 
 		self::$hooks_registered = true;
 		add_action( self::CLEANUP_HOOK, [ __CLASS__, 'cleanup' ] );
-		if ( ! wp_next_scheduled( self::CLEANUP_HOOK ) ) {
-			wp_schedule_event( time() + HOUR_IN_SECONDS, 'hourly', self::CLEANUP_HOOK );
+		if ( ! InstallationScope::wp_next_scheduled( self::CLEANUP_HOOK ) ) {
+			InstallationScope::wp_schedule_event( time() + HOUR_IN_SECONDS, 'hourly', self::CLEANUP_HOOK );
 		}
 	}
 

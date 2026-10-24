@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace SiteFort\Core\Database;
 
+use SiteFort\Includes\InstallationScope;
+
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
@@ -29,7 +31,7 @@ final class MigrationLock {
 		try {
 			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Atomic insert against the unique option_name key; duplicate-key means another runner already holds the lease.
 			$inserted = $wpdb->insert(
-				$wpdb->options,
+				InstallationScope::options_table(),
 				[
 					'option_name'  => self::OPTION_NAME,
 					'option_value' => $serialized,
@@ -58,7 +60,7 @@ final class MigrationLock {
 
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Compare-and-swap style lease renewal on a single options row.
 		$updated = $wpdb->update(
-			$wpdb->options,
+			InstallationScope::options_table(),
 			[ 'option_value' => $serialized ],
 			[
 				'option_name'  => self::OPTION_NAME,
@@ -89,7 +91,7 @@ final class MigrationLock {
 		global $wpdb;
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Releases only the lease row that still matches this runner's tokenized payload.
 		$wpdb->delete(
-			$wpdb->options,
+			InstallationScope::options_table(),
 			[
 				'option_name'  => self::OPTION_NAME,
 				'option_value' => maybe_serialize( $current ),
@@ -100,12 +102,12 @@ final class MigrationLock {
 	}
 
 	private static function read_payload(): ?array {
-		$value = get_option( self::OPTION_NAME, null );
+		$value = InstallationScope::get_option( self::OPTION_NAME, null );
 		return is_array( $value ) ? $value : null;
 	}
 
 	private static function clear_option_cache(): void {
-		wp_cache_delete( self::OPTION_NAME, 'options' );
-		wp_cache_delete( 'notoptions', 'options' );
+		InstallationScope::invalidate_option_cache( self::OPTION_NAME );
+		InstallationScope::invalidate_option_cache( 'notoptions' );
 	}
 }

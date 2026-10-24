@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace SiteFort\Modules\TwoFactor;
 
 use SiteFort\Core\Database\SchemaInspector;
+use SiteFort\Includes\InstallationScope;
 
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;
@@ -67,7 +68,7 @@ final class RecoveryCodes {
 	public static function delete_all(): void {
 		global $wpdb;
 
-		$table_name = $wpdb->prefix . self::TABLE_NAME;
+		$table_name = InstallationScope::table_prefix() . self::TABLE_NAME;
 		if ( ! SchemaInspector::table_exists( $table_name ) ) {
 			return;
 		}
@@ -88,9 +89,7 @@ final class RecoveryCodes {
 	}
 
 	public static function is_schema_current(): bool {
-		global $wpdb;
-
-		$codes_table = $wpdb->prefix . self::TABLE_NAME;
+		$codes_table = InstallationScope::table_prefix() . self::TABLE_NAME;
 
 		return SchemaInspector::has_columns(
 			$codes_table,
@@ -108,8 +107,8 @@ final class RecoveryCodes {
 	public static function has_codes_for_enabled_users(): bool {
 		global $wpdb;
 
-		$two_factor_table_name = $wpdb->prefix . 'sitefort_two_factor';
-		$codes_table_name      = $wpdb->prefix . self::TABLE_NAME;
+		$two_factor_table_name = InstallationScope::table_prefix() . 'sitefort_two_factor';
+		$codes_table_name      = InstallationScope::table_prefix() . self::TABLE_NAME;
 
 		if ( ! SchemaInspector::table_exists( $two_factor_table_name ) ) {
 			return false;
@@ -144,7 +143,7 @@ final class RecoveryCodes {
 	private static function load_hashed_codes( int $user_id ) {
 		global $wpdb;
 
-		$table_name = $wpdb->prefix . self::TABLE_NAME;
+		$table_name = InstallationScope::table_prefix() . self::TABLE_NAME;
 		if ( ! SchemaInspector::table_exists( $table_name ) ) {
 			return new \WP_Error( 'sitefort_2fa_storage_unavailable', __( 'Verification is temporarily unavailable. Try again shortly.', 'sitefort' ), [ 'status' => 503 ] );
 		}
@@ -171,7 +170,7 @@ final class RecoveryCodes {
 	private static function count_hashed_codes( int $user_id ): int {
 		global $wpdb;
 
-		$table_name = $wpdb->prefix . self::TABLE_NAME;
+		$table_name = InstallationScope::table_prefix() . self::TABLE_NAME;
 		if ( ! SchemaInspector::table_exists( $table_name ) ) {
 			return 0;
 		}
@@ -194,7 +193,7 @@ final class RecoveryCodes {
 	private static function consume_hashed_code( int $user_id, string $normalized_input, array $hashed_codes ) {
 		global $wpdb;
 
-		$table = SchemaInspector::table_identifier( $wpdb->prefix . self::TABLE_NAME );
+		$table = SchemaInspector::table_identifier( InstallationScope::table_prefix() . self::TABLE_NAME );
 
 		foreach ( $hashed_codes as $row ) {
 			$id        = (int) ( $row['id'] ?? 0 );
@@ -229,8 +228,8 @@ final class RecoveryCodes {
 	private static function persist_hashed_codes( int $user_id, array $codes, array $row = [], array $row_format = [] ): bool {
 		global $wpdb;
 
-		$two_factor_table_name = $wpdb->prefix . 'sitefort_two_factor';
-		$codes_table_name      = $wpdb->prefix . self::TABLE_NAME;
+		$two_factor_table_name = InstallationScope::table_prefix() . 'sitefort_two_factor';
+		$codes_table_name      = InstallationScope::table_prefix() . self::TABLE_NAME;
 		if ( ! SchemaInspector::table_exists( $two_factor_table_name ) || ! SchemaInspector::table_exists( $codes_table_name ) ) {
 			return false;
 		}

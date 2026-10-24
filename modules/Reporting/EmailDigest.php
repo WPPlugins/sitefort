@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace SiteFort\Modules\Reporting;
 
 use SiteFort\Modules\Notifications\NotificationService;
+use SiteFort\Includes\InstallationScope;
 
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;
@@ -69,7 +70,7 @@ class EmailDigest {
 
 		$recipient = NotificationService::normalize_mail_recipients( $this->settings['digest_recipient'] ?? '' );
 		if ( empty( $recipient ) ) {
-			$recipient = NotificationService::normalize_mail_recipients( get_option( 'admin_email' ) );
+			$recipient = NotificationService::normalize_mail_recipients( InstallationScope::admin_email() );
 		}
 		$period    = $this->settings['digest_frequency'] ?? 'weekly';
 
@@ -96,7 +97,7 @@ class EmailDigest {
 		$since  = $now - ( $ranges[ $period ] ?? 604800 );
 
 		global $wpdb;
-		$table = self::table_identifier( $wpdb->prefix . 'sitefort_audit_log' );
+		$table = self::table_identifier( InstallationScope::table_prefix() . 'sitefort_audit_log' );
 		$table_name = trim( $table, '`' );
 
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Checks existence of a plugin-owned audit table before collecting digest metrics.
@@ -168,7 +169,7 @@ class EmailDigest {
 		$hook = 'sitefort_email_digest';
 
 		if ( empty( $this->settings['digest_enabled'] ) ) {
-			wp_clear_scheduled_hook( $hook );
+			InstallationScope::wp_clear_scheduled_hook( $hook );
 			return;
 		}
 
@@ -176,7 +177,7 @@ class EmailDigest {
 		$recurrence = $frequency === 'daily' ? 'daily' : ( $frequency === 'monthly' ? 'monthly' : 'weekly' );
 
 		// Only reschedule if the event is not already scheduled with the correct recurrence.
-		$next = wp_next_scheduled( $hook );
+		$next = InstallationScope::wp_next_scheduled( $hook );
 		if ( $next ) {
 			$existing_schedule = wp_get_schedule( $hook );
 			if ( $existing_schedule === $recurrence ) {
@@ -184,9 +185,9 @@ class EmailDigest {
 				return;
 			}
 			// Frequency changed: clear old schedule and set the new one.
-			wp_clear_scheduled_hook( $hook );
+			InstallationScope::wp_clear_scheduled_hook( $hook );
 		}
 
-		wp_schedule_event( time(), $recurrence, $hook );
+		InstallationScope::wp_schedule_event( time(), $recurrence, $hook );
 	}
 }

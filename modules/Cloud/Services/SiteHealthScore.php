@@ -12,6 +12,7 @@ use SiteFort\Modules\Firewall\FirewallConfigService;
 use SiteFort\Modules\Hardening\Hardening;
 use SiteFort\Includes\ServerConfigWriter;
 use SiteFort\Core\Database\SchemaInspector;
+use SiteFort\Includes\InstallationScope;
 
 /**
  * SiteHealthScore - Computes a normalized 0-100 security posture score.
@@ -242,7 +243,7 @@ class SiteHealthScore {
 	public static function active_issue_breakdown(): array {
 		global $wpdb;
 
-		$table_name = $wpdb->prefix . 'sitefort_issues';
+		$table_name = InstallationScope::table_prefix() . 'sitefort_issues';
 		if ( ! SchemaInspector::table_exists( $table_name ) ) {
 			return [];
 		}
@@ -460,9 +461,9 @@ class SiteHealthScore {
 
 		// Check admin enrollment.
 		global $wpdb;
-		$table = self::table_identifier( $wpdb->prefix . 'sitefort_two_factor' );
-		if ( SchemaInspector::table_exists( $wpdb->prefix . 'sitefort_two_factor' ) ) {
-			$admin_ids  = get_users( [ 'role' => 'administrator', 'fields' => 'ID' ] );
+		$table = self::table_identifier( InstallationScope::table_prefix() . 'sitefort_two_factor' );
+		if ( SchemaInspector::table_exists( InstallationScope::table_prefix() . 'sitefort_two_factor' ) ) {
+			$admin_ids  = \SiteFort\Modules\TwoFactor\UserDirectory::user_ids_with_role( 'administrator' );
 			// phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.PreparedSQL.InterpolatedNotPrepared,PluginCheck.Security.DirectDB.UnescapedDBParameter
 			$enrolled   = $wpdb->get_col( $wpdb->prepare( "SELECT user_id FROM {$table} WHERE is_enabled = %d AND confirmed_at IS NOT NULL", 1 ) );
 			// phpcs:enable WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.PreparedSQL.InterpolatedNotPrepared,PluginCheck.Security.DirectDB.UnescapedDBParameter
@@ -513,7 +514,7 @@ class SiteHealthScore {
 		}
 
 		// Check for abandoned plugins (transient from abandoned checker).
-		$abandoned = get_transient( 'sitefort_abandoned_plugins' );
+		$abandoned = InstallationScope::get_transient( 'sitefort_abandoned_plugins' );
 		if ( empty( $abandoned ) || ( is_array( $abandoned ) && count( $abandoned ) === 0 ) ) {
 			$pts += 2;
 		} else {

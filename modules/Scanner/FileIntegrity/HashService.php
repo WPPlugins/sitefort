@@ -186,9 +186,6 @@ class HashService {
         $policy = \SiteFort\Modules\Scanner\Service\ScanCachePolicy::get( $scan_id );
         $repository = new \SiteFort\Modules\Scanner\Repository\VerdictCacheRepository();
         $cached = $policy && $policy['mode'] === 'enforce' ? $repository->get_bulk( $cache_files, $policy ) : [];
-        foreach ( $repository->metrics() as $reason => $count ) {
-            \SiteFort\Modules\Scanner\Service\ScanCachePolicy::record( $scan_id, $reason, $count );
-        }
         $groups = [];
         foreach ( $cache_files as $file ) {
             $receipt = $cached[ $file['file_path'] ] ?? null;
@@ -205,8 +202,7 @@ class HashService {
                     'cache_epoch' => $policy['epoch'], 'cache_signature' => $policy['signature_version'] ] ),
             ] );
         }
-        \SiteFort\Modules\Scanner\Service\ScanCachePolicy::record( $scan_id, 'local_hits', $local_hits );
-        \SiteFort\Modules\Scanner\Service\ScanCachePolicy::record( $scan_id, 'locally_hashed', count( $ok_ids ) );
+        \SiteFort\Modules\Scanner\Service\ScanCachePolicy::record( $scan_id, $repository->metrics() + [ 'local_hits' => $local_hits, 'locally_hashed' => count( $ok_ids ) ] );
 
 		// Apply binary verdicts.
 		if ( ! empty( $binary_safe_ids ) ) {

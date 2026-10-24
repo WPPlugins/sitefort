@@ -6,6 +6,7 @@ namespace SiteFort\Modules\AuditLog;
 
 use SiteFort\Includes\DataDirectoryProtection;
 use SiteFort\Includes\GuardedDataFile;
+use SiteFort\Includes\InstallationScope;
 
 if ( ! defined( 'ABSPATH' ) ) {
     exit;
@@ -59,10 +60,10 @@ class AuditFileLogger {
             return self::$log_path;
         }
 
-        $token = get_option( self::TOKEN_OPTION, '' );
+        $token = InstallationScope::get_option( self::TOKEN_OPTION, '' );
         if ( empty( $token ) || ! is_string( $token ) ) {
             $token = wp_generate_password( 16, false, false );
-            update_option( self::TOKEN_OPTION, $token, false );
+            InstallationScope::update_option( self::TOKEN_OPTION, $token, false );
         }
 
         $guarded_path = self::get_log_dir() . '/sitefort-audit-' . $token . self::FILE_SUFFIX;
@@ -176,7 +177,7 @@ class AuditFileLogger {
             wp_delete_file( GuardedDataFile::rotated_path( $log_path, '.' . $i ) );
         }
 
-        delete_option( self::TOKEN_OPTION );
+        InstallationScope::delete_option( self::TOKEN_OPTION );
         self::$log_path = null;
     }
 

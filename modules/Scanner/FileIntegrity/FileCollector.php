@@ -10,6 +10,7 @@ use SiteFort\Includes\WordPressCorePackage;
 use SiteFort\Modules\Scanner\Repository\FileStateRepository;
 use SiteFort\Modules\Scanner\Repository\FileIndexRepository;
 use SiteFort\Modules\Scanner\ScanTypes;
+use SiteFort\Includes\InstallationScope;
 
 /**
  * FileCollector - discovers files via stack-based DFS and registers them
@@ -313,6 +314,10 @@ class FileCollector {
 			}
 			// Wildcard pattern: fnmatch against full normalized path.
 			if ( strpos( $exclude, '*' ) !== false || strpos( $exclude, '?' ) !== false ) {
+				// Paths start with "/", so match relative patterns at any depth.
+				if ( $exclude[0] !== '/' && $exclude[0] !== '*' ) {
+					$exclude = '*/' . $exclude;
+				}
 				if ( fnmatch( $exclude, $normalized, FNM_CASEFOLD ) ) {
 					return true;
 				}
@@ -371,12 +376,12 @@ class FileCollector {
 	}
 
 	private function set_file_index_complete_transient( string $scan_id ): void {
-		set_transient( 'sitefort_file_index_complete_' . $scan_id, true, HOUR_IN_SECONDS );
+		InstallationScope::set_transient( 'sitefort_file_index_complete_' . $scan_id, true, HOUR_IN_SECONDS );
 	}
 
 	private function clear_legacy_discovery_transients( string $scan_id ): void {
-		delete_transient( 'sitefort_discovery_complete_' . $scan_id );
-		delete_transient( 'sitefort_discovery_stack_' . $scan_id );
+		InstallationScope::delete_transient( 'sitefort_discovery_complete_' . $scan_id );
+		InstallationScope::delete_transient( 'sitefort_discovery_stack_' . $scan_id );
 	}
 
 	private function is_nested_wp_install( string $dir_path ): bool {

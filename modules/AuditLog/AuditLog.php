@@ -14,6 +14,7 @@ use SiteFort\Includes\SafeUnserializer;
 use SiteFort\Includes\SettingsStore;
 use SiteFort\Core\Database\SchemaInspector;
 use SiteFort\Modules\Hardening\Hardening;
+use SiteFort\Includes\InstallationScope;
 
 class AuditLog implements Module {
 
@@ -27,7 +28,7 @@ class AuditLog implements Module {
         $this->plugin_name = $plugin_name;
     }
 
-    public function initialize( \SiteFort\Includes\Module_Loader $loader ) {
+    public function initialize( Module_Loader $loader ) {
         // Authentication
         $loader->add_action( 'wp_login', $this, 'log_login', 10, 2 );
         $loader->add_action( 'wp_login_failed', $this, 'log_login_failed', 10, 2 );
@@ -61,6 +62,7 @@ class AuditLog implements Module {
         $loader->add_action( 'added_user_meta', $this, 'record_privileged_user_meta_added', 10, 4 );
         $loader->add_action( 'updated_user_meta', $this, 'record_privileged_user_meta_updated', 10, 4 );
         $loader->add_action( 'granted_super_admin', $this, 'record_privileged_super_admin_granted', 10, 1 );
+        $loader->add_action( 'revoked_super_admin', $this, 'log_super_admin_revoked', 10, 1 );
         $loader->add_action( 'sitefort_admin_username_changed', $this, 'log_admin_username_changed', 10, 3 );
 
         // Password events
@@ -79,8 +81,8 @@ class AuditLog implements Module {
 
         // Retention policy: schedule daily cleanup of old audit log entries.
         $loader->add_action( 'sitefort_audit_log_cleanup', $this, 'cleanup_old_entries' );
-        if ( ! wp_next_scheduled( 'sitefort_audit_log_cleanup' ) ) {
-            wp_schedule_event( time(), 'daily', 'sitefort_audit_log_cleanup' );
+        if ( ! InstallationScope::wp_next_scheduled( 'sitefort_audit_log_cleanup' ) ) {
+            InstallationScope::wp_schedule_event( time(), 'daily', 'sitefort_audit_log_cleanup' );
         }
     }
 
@@ -92,7 +94,7 @@ class AuditLog implements Module {
      */
     public function cleanup_old_entries(): void {
         global $wpdb;
-        $table = self::table_identifier( $wpdb->prefix . self::TABLE_NAME );
+        $table = self::table_identifier( InstallationScope::table_prefix() . self::TABLE_NAME );
 
         $global_settings = SettingsStore::get( SettingsStore::COL_GLOBAL );
 
@@ -148,7 +150,7 @@ class AuditLog implements Module {
      */
     public function clear_all_logs( \WP_REST_Request $request ) {
         global $wpdb;
-        $table = self::table_identifier( $wpdb->prefix . self::TABLE_NAME );
+        $table = self::table_identifier( InstallationScope::table_prefix() . self::TABLE_NAME );
 
         // TRUNCATE is faster but may be blocked; fall back to DELETE if so.
         // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared,WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,PluginCheck.Security.DirectDB.UnescapedDBParameter -- TRUNCATE targets a validated plugin-owned audit log table.
@@ -205,7 +207,7 @@ class AuditLog implements Module {
             )
         );
 
-        $table = self::table_identifier( $wpdb->prefix . self::TABLE_NAME );
+        $table = self::table_identifier( InstallationScope::table_prefix() . self::TABLE_NAME );
         $prepared = '';
 
         if ( '' !== $category && ! empty( $events ) ) {
@@ -260,7 +262,8 @@ class AuditLog implements Module {
 
         $user_map = [];
         if ( ! empty( $user_ids ) ) {
-            $users = get_users( [ 'include' => $user_ids ] );
+            // blog_id 0 searches the whole network, not just the current site.
+            $users = get_users( [ 'include' => $user_ids, 'blog_id' => 0 ] );
             foreach ( $users as $user ) {
                 $user_map[ $user->ID ] = $user;
             }
@@ -275,7 +278,8 @@ class AuditLog implements Module {
             }
             $event         = (string) ( $log['event'] ?? '' );
             $meta          = self::normalize_details_for_response( $event, $meta );
-            $user          = $user_map[ (int) ( $log['user_id'] ?? 0 ) ] ?? null;
+            $user_id       = (int) ( $log['user_id'] ?? 0 );
+            $user          = $user_map[ $user_id ] ?? null;
             $event_time    = max( 0, (int) ( $log['created_at'] ?? 0 ) );
 
             $formatted[] = [
@@ -285,7 +289,13 @@ class AuditLog implements Module {
                 'event_time'        => $event_time,
                 'event'             => self::display_event_name( $event ),
                 'event_key'         => $event,
-                'user'              => $user ? $user->user_login : __('System', 'sitefort'),
+                'user'              => $user ? $user->user_login : ( $user_id > 0
+                    ? sprintf(
+                        /* translators: %d: ID of a user account that no longer exists. */
+                        __( 'Deleted user #%d', 'sitefort' ), $user_id
+                    )
+                    : __( 'System', 'sitefort' ) ),
+                'user_id'           => $user_id,
                 'ip'                => isset( $log['ip_address'] ) ? (string) $log['ip_address'] : '',
                 'role'              => $user instanceof \WP_User ? self::get_wordpress_role_display_for_user( $user ) : '',
                 'category'          => isset( $log['category'] ) ? (string) $log['category'] : 'general',
@@ -710,6 +720,11 @@ class AuditLog implements Module {
                 $created_by = isset( $details['created_by'] ) && is_string( $details['created_by'] ) ? $details['created_by'] : '';
                 // Identity is data; translate the complete sentence, not suffix fragments.
                 $identity = $email !== '' ? sprintf( '"%s" (%s)', $raw_username, $email ) : $u;
+                if ( 'self_registration' === $created_by ) {
+                    return $role !== ''
+                        ? sprintf( /* translators: 1: new user's identity, including email when available, 2: role name. */ __( 'New user account %1$s registered through the sign-up form with role %2$s.', 'sitefort' ), $identity, $role )
+                        : sprintf( /* translators: %s: new user's identity, including email when available. */ __( 'New user account %s registered through the sign-up form.', 'sitefort' ), $identity );
+                }
                 if ( $role !== '' && $created_by !== '' ) {
                     return sprintf( /* translators: 1: new user's identity, including email when available, 2: role name, 3: creator username. */ __( 'New user account created for %1$s with role %2$s by "%3$s".', 'sitefort' ), $identity, $role, $created_by );
                 }
@@ -741,6 +756,10 @@ class AuditLog implements Module {
                 return isset( $details['change'] ) && $details['change'] === 'email'
                     ? sprintf( /* translators: %s: user label. */ __('%s updated their email address.', 'sitefort'), $u )
                     : sprintf( /* translators: %s: user label. */ __('%s updated their profile.', 'sitefort'), $u );
+            case 'Super Admin Granted':
+                return sprintf( /* translators: %s: user label. */ __('%s was granted Super Admin access to the network.', 'sitefort'), $u );
+            case 'Super Admin Revoked':
+                return sprintf( /* translators: %s: user label. */ __('%s no longer has Super Admin access to the network.', 'sitefort'), $u );
             case 'User Role Changed': {
                 $from = isset( $details['from'] ) && is_string( $details['from'] ) ? $details['from'] : '';
                 $to   = isset( $details['to'] ) && is_string( $details['to'] ) ? $details['to'] : '';
@@ -1112,7 +1131,7 @@ class AuditLog implements Module {
      */
     private static function write_to_database( string $event, array $details, string $severity, string $category, int $user_id, string $ip ): bool {
         global $wpdb;
-        $table = $wpdb->prefix . self::TABLE_NAME;
+        $table = InstallationScope::table_prefix() . self::TABLE_NAME;
         $row = [
             'event'      => $event,
             'message'    => self::build_message( $event, $details ),
@@ -1136,9 +1155,7 @@ class AuditLog implements Module {
     }
 
     public static function is_schema_current(): bool {
-        global $wpdb;
-
-        $table = $wpdb->prefix . self::TABLE_NAME;
+        $table = InstallationScope::table_prefix() . self::TABLE_NAME;
 
         if ( ! SchemaInspector::table_exists( $table ) ) {
             return false;
@@ -1151,13 +1168,11 @@ class AuditLog implements Module {
     }
 
     public static function backfill_missing_categories(): void {
-        global $wpdb;
-
         if ( ! self::is_schema_current() ) {
             return;
         }
 
-        $table = self::table_identifier( $wpdb->prefix . self::TABLE_NAME );
+        $table = self::table_identifier( InstallationScope::table_prefix() . self::TABLE_NAME );
 
         self::backfill_category_group(
             $table,
@@ -1399,11 +1414,11 @@ class AuditLog implements Module {
             : $remote_ip;
         $key = 'sitefort_alf_' . substr( md5( $identifier . '|' . $ip ), 0, 16 );
 
-        if ( get_transient( $key ) !== false ) {
+        if ( InstallationScope::get_transient( $key ) !== false ) {
             return false;
         }
 
-        set_transient( $key, 1, 5 * MINUTE_IN_SECONDS );
+        InstallationScope::set_transient( $key, 1, 5 * MINUTE_IN_SECONDS );
         return true;
     }
 
@@ -1459,12 +1474,16 @@ class AuditLog implements Module {
         $role     = self::get_wordpress_role_display_for_user( $user, 'none' );
         $severity = in_array( 'administrator', $user->roles, true ) ? 'warning' : 'info';
         $created_by = ( $current_user && $current_user->exists() ) ? $current_user->user_login : 'self_registration';
-        $this->add_log( 'User Registered', [
+        $details    = [
             'username'   => $user->user_login,
             'email'      => $user->user_email,
             'role'       => $role,
             'created_by' => $created_by,
-        ], $severity, 'user' );
+        ];
+        if ( 'self_registration' === $created_by ) {
+            $details['_actor_user_id'] = (int) $user_id;
+        }
+        $this->add_log( 'User Registered', $details, $severity, 'user' );
 
         if ( self::user_has_privileged_role( $user ) ) {
             self::record_privileged_account_event(
@@ -1661,6 +1680,10 @@ class AuditLog implements Module {
     }
 
     public function record_privileged_super_admin_granted( $user_id ) {
+        $user = get_userdata( (int) $user_id );
+        if ( $user ) {
+            $this->add_log( 'Super Admin Granted', [ 'username' => $user->user_login ], 'warning', 'user' );
+        }
         self::record_privileged_account_event(
             'super_admin_granted',
             (int) $user_id,
@@ -1669,6 +1692,13 @@ class AuditLog implements Module {
                 'role'    => 'super_admin',
             ]
         );
+    }
+
+    public function log_super_admin_revoked( $user_id ) {
+        $user = get_userdata( (int) $user_id );
+        if ( $user ) {
+            $this->add_log( 'Super Admin Revoked', [ 'username' => $user->user_login ], 'warning', 'user' );
+        }
     }
 
     private function record_privileged_user_meta_change( string $event_type, $meta_id, $user_id, $meta_key, $meta_value ): void {
@@ -1792,8 +1822,8 @@ class AuditLog implements Module {
 
     private static function store_privileged_account_event( array $event ): void {
         $events = is_multisite()
-            ? get_site_option( self::PRIVILEGED_EVENTS_OPTION, [] )
-            : get_option( self::PRIVILEGED_EVENTS_OPTION, [] );
+            ? InstallationScope::get_option( self::PRIVILEGED_EVENTS_OPTION, [] )
+            : InstallationScope::get_option( self::PRIVILEGED_EVENTS_OPTION, [] );
 
         if ( ! is_array( $events ) ) {
             $events = [];
@@ -1815,9 +1845,9 @@ class AuditLog implements Module {
         $events = array_slice( $events, 0, self::PRIVILEGED_EVENTS_LIMIT );
 
         if ( is_multisite() ) {
-            update_site_option( self::PRIVILEGED_EVENTS_OPTION, $events );
+            InstallationScope::update_option( self::PRIVILEGED_EVENTS_OPTION, $events );
         } else {
-            update_option( self::PRIVILEGED_EVENTS_OPTION, $events, false );
+            InstallationScope::update_option( self::PRIVILEGED_EVENTS_OPTION, $events, false );
         }
     }
 

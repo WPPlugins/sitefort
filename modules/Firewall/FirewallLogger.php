@@ -8,6 +8,7 @@ use SiteFort\Core\Database\MigrationManager;
 use SiteFort\Core\Database\SchemaInspector;
 use SiteFort\Includes\GuardedDataFile;
 use SiteFort\Includes\RequestInput;
+use SiteFort\Includes\InstallationScope;
 
 if ( ! defined( 'ABSPATH' ) ) {
     exit;
@@ -97,9 +98,7 @@ class FirewallLogger {
     }
 
     private static function table_name(): string {
-        global $wpdb;
-
-        return $wpdb->prefix . 'sitefort_firewall_events';
+        return InstallationScope::table_prefix() . 'sitefort_firewall_events';
     }
 
     /**
@@ -149,13 +148,9 @@ class FirewallLogger {
         self::$table_missing_logged  = false;
     }
 
-    /**
-     * Reset memoized table state when execution switches to a different blog.
-     */
+    /** Reset table state when the installation table prefix changes. */
     private static function sync_table_context(): void {
-        global $wpdb;
-
-        $prefix = isset( $wpdb->prefix ) ? (string) $wpdb->prefix : '';
+        $prefix = InstallationScope::table_prefix();
         if ( self::$table_context_prefix === $prefix ) {
             return;
         }
@@ -347,12 +342,13 @@ class FirewallLogger {
 
         try {
             do {
-                $deleted = self::delete_event_batch( 'WHERE blog_id = %d', [ $blog_id ] );
+                $deleted = self::delete_event_batch( $blog_id === 0 && is_multisite() ? 'WHERE blog_id >= %d' : 'WHERE blog_id = %d', [ $blog_id ] );
                 $total  += $deleted;
             } while ( $deleted >= self::DELETE_BATCH_SIZE && time() < $deadline );
 
-            // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.PreparedSQL.InterpolatedNotPrepared,PluginCheck.Security.DirectDB.UnescapedDBParameter -- Row count of a plugin-owned event table.
-            $remaining = (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM $table WHERE blog_id = %d", $blog_id ) );
+            $comparison = $blog_id === 0 && is_multisite() ? '>=' : '=';
+            // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.PreparedSQL.InterpolatedNotPrepared,PluginCheck.Security.DirectDB.UnescapedDBParameter -- Row count of a plugin-owned event table; the operator is one of two literals.
+            $remaining = (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM $table WHERE blog_id {$comparison} %d", $blog_id ) );
         } finally {
             self::release_maintenance_lock();
         }
@@ -365,22 +361,22 @@ class FirewallLogger {
 
     private static function acquire_maintenance_lock(): bool {
         $now = time();
-        if ( add_option( self::MAINTENANCE_LOCK_OPTION, (string) $now, '', false ) ) {
+        if ( InstallationScope::add_option( self::MAINTENANCE_LOCK_OPTION, (string) $now, '', false ) ) {
             return true;
         }
 
-        $held = (int) get_option( self::MAINTENANCE_LOCK_OPTION );
+        $held = (int) InstallationScope::get_option( self::MAINTENANCE_LOCK_OPTION );
         if ( $held >= $now - self::MAINTENANCE_LOCK_TTL ) {
             return false;
         }
 
         // Steal locks left behind by crashed runs.
-        update_option( self::MAINTENANCE_LOCK_OPTION, (string) $now, false );
+        InstallationScope::update_option( self::MAINTENANCE_LOCK_OPTION, (string) $now, false );
         return true;
     }
 
     private static function release_maintenance_lock(): void {
-        delete_option( self::MAINTENANCE_LOCK_OPTION );
+        InstallationScope::delete_option( self::MAINTENANCE_LOCK_OPTION );
     }
 
     /**
@@ -445,7 +441,7 @@ class FirewallLogger {
             return;
         }
 
-        $stored = get_option( self::PURGED_COUNTS_OPTION, [] );
+        $stored = InstallationScope::get_option( self::PURGED_COUNTS_OPTION, [] );
         if ( ! is_array( $stored ) ) {
             $stored = [];
         }
@@ -463,7 +459,7 @@ class FirewallLogger {
             }
         }
 
-        update_option( self::PURGED_COUNTS_OPTION, $stored, false );
+        InstallationScope::update_option( self::PURGED_COUNTS_OPTION, $stored, false );
     }
 
     /**
@@ -471,7 +467,7 @@ class FirewallLogger {
      * holding its UTC-day midpoint.
      */
     public static function count_purged_between( int $start, int $end, ?int $blog_id = null ): int {
-        $stored = get_option( self::PURGED_COUNTS_OPTION, [] );
+        $stored = InstallationScope::get_option( self::PURGED_COUNTS_OPTION, [] );
         if ( ! is_array( $stored ) || empty( $stored ) ) {
             return 0;
         }
@@ -483,7 +479,7 @@ class FirewallLogger {
                 continue;
             }
 
-            if ( $blog_id === null ) {
+            if ( $blog_id === null || is_multisite() ) {
                 $total += (int) array_sum( array_map( 'intval', $blogs ) );
             } else {
                 $total += (int) ( $blogs[ $blog_id ] ?? 0 );
@@ -520,7 +516,7 @@ class FirewallLogger {
      */
     public static function ingest_waf_log(): void {
         // Runs on admin_init, so the once-a-minute throttle comes before any DB work.
-        if ( get_transient( 'sitefort_waf_log_ingested' ) ) {
+        if ( InstallationScope::get_transient( 'sitefort_waf_log_ingested' ) ) {
             return;
         }
 
@@ -529,7 +525,7 @@ class FirewallLogger {
         }
 
         // Claim the slot first so an empty log or overlapping requests skip the file scan.
-        set_transient( 'sitefort_waf_log_ingested', 1, 60 );
+        InstallationScope::set_transient( 'sitefort_waf_log_ingested', 1, 60 );
 
         $data_dir        = WP_CONTENT_DIR . '/sitefort-data';
         $log_file        = $data_dir . '/waf-blocks.php';

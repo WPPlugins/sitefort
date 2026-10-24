@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace SiteFort\Modules\Scanner\Repository;
 
 use SiteFort\Core\Database\SchemaInspector;
+use SiteFort\Includes\InstallationScope;
 
 if ( ! defined( 'ABSPATH' ) ) { exit; }
 
@@ -20,7 +21,7 @@ class QuarantineRepository {
 
         global $wpdb;
 
-        $table = $wpdb->prefix . self::TABLE_NAME;
+        $table = InstallationScope::table_prefix() . self::TABLE_NAME;
         $charset_collate = \SiteFort\Core\Database\SchemaInspector::validated_charset_collate( $wpdb );
 
         $sql = "CREATE TABLE {$table} (
@@ -103,9 +104,7 @@ class QuarantineRepository {
     }
 
     public static function get_table_name(): string {
-        global $wpdb;
-
-        return $wpdb->prefix . self::TABLE_NAME;
+        return InstallationScope::table_prefix() . self::TABLE_NAME;
     }
 
     public static function create( array $data ) {

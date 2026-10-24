@@ -11,6 +11,7 @@ use SiteFort\Modules\TwoFactor\EmailOTPProvider;
 use SiteFort\Modules\TwoFactor\LoginSessionStore;
 use SiteFort\Modules\TwoFactor\RecoveryCodes;
 use SiteFort\Modules\TwoFactor\TwoFactor;
+use SiteFort\Includes\InstallationScope;
 
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;
@@ -27,9 +28,7 @@ final class TwoFactorSchemaV6 implements Migration {
 	}
 
 	public function is_applied(): bool {
-		global $wpdb;
-
-		$table = $wpdb->prefix . 'sitefort_two_factor';
+		$table = InstallationScope::table_prefix() . 'sitefort_two_factor';
 
 		return TwoFactor::is_schema_current()
 			&& RecoveryCodes::is_schema_current()
@@ -53,7 +52,7 @@ final class TwoFactorSchemaV6 implements Migration {
 	private function clear_pending_challenge_state(): void {
 		global $wpdb;
 
-			$two_factor_table_name = $wpdb->prefix . 'sitefort_two_factor';
+			$two_factor_table_name = InstallationScope::table_prefix() . 'sitefort_two_factor';
 			if ( SchemaInspector::table_exists( $two_factor_table_name ) ) {
 				$table_identifier = SchemaInspector::table_identifier( $two_factor_table_name );
 				// phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,PluginCheck.Security.DirectDB.UnescapedDBParameter,WordPress.DB.PreparedSQL.InterpolatedNotPrepared
@@ -67,7 +66,7 @@ final class TwoFactorSchemaV6 implements Migration {
 				// phpcs:enable WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,PluginCheck.Security.DirectDB.UnescapedDBParameter,WordPress.DB.PreparedSQL.InterpolatedNotPrepared
 			}
 
-		$sessions_table_name = $wpdb->prefix . 'sitefort_two_factor_sessions';
+		$sessions_table_name = InstallationScope::table_prefix() . 'sitefort_two_factor_sessions';
 		if ( SchemaInspector::table_exists( $sessions_table_name ) ) {
 			$sessions_table = SchemaInspector::table_identifier( $sessions_table_name );
 			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,PluginCheck.Security.DirectDB.UnescapedDBParameter,WordPress.DB.PreparedSQL.InterpolatedNotPrepared
@@ -78,7 +77,7 @@ final class TwoFactorSchemaV6 implements Migration {
 	private function drop_obsolete_recovery_columns(): void {
 		global $wpdb;
 
-		$table_name = $wpdb->prefix . 'sitefort_two_factor';
+		$table_name = InstallationScope::table_prefix() . 'sitefort_two_factor';
 		if ( ! SchemaInspector::table_exists( $table_name ) ) {
 			return;
 		}

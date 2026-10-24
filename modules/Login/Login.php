@@ -701,7 +701,7 @@ class Login implements Module {
             return $html;
         }
 
-        if ( get_option( 'comment_registration' ) && ! is_user_logged_in() ) {
+        if ( \get_option( 'comment_registration' ) && ! is_user_logged_in() ) {
             return '';
         }
 
@@ -720,7 +720,7 @@ class Login implements Module {
             return $html;
         }
 
-        if ( get_option( 'comment_registration' ) && ! is_user_logged_in() ) {
+        if ( \get_option( 'comment_registration' ) && ! is_user_logged_in() ) {
             return '';
         }
 
@@ -879,7 +879,6 @@ class Login implements Module {
     }
 
     private function set_signed_handoff_cookie( string $cookie_name, string $mac_prefix ): void {
-
         if ( headers_sent() ) {
             return;
         }
@@ -1485,7 +1484,7 @@ class Login implements Module {
             return false;
         }
 
-        return '' !== (string) get_option( 'permalink_structure' );
+        return '' !== (string) \get_option( 'permalink_structure' );
     }
 
     /**
@@ -1493,7 +1492,7 @@ class Login implements Module {
      */
     private function registration_is_enabled(): bool {
         if ( ! is_multisite() ) {
-            return (bool) get_option( 'users_can_register' );
+            return (bool) \get_option( 'users_can_register' );
         }
 
         $mode = strtolower( (string) get_site_option( 'registration', 'none' ) );

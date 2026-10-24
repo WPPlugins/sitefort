@@ -291,7 +291,7 @@ class ServerConfigWriter {
      * Persist the last sync failure when a server-rule write fails.
      */
     public static function record_sync_failure( string $path, string $desired_block, string $operation, string $reason ): void {
-        set_transient(
+        InstallationScope::set_transient(
             self::LAST_SYNC_ERROR_TRANSIENT,
             [
                 'path'         => $path,
@@ -308,7 +308,7 @@ class ServerConfigWriter {
      * Clear the last sync failure marker.
      */
     public static function clear_sync_failure(): void {
-        delete_transient( self::LAST_SYNC_ERROR_TRANSIENT );
+        InstallationScope::delete_transient( self::LAST_SYNC_ERROR_TRANSIENT );
     }
 
     /**
@@ -317,7 +317,7 @@ class ServerConfigWriter {
      * @return array<string,mixed>|null
      */
     public static function get_sync_failure( string $path, string $desired_block ): ?array {
-        $failure = get_transient( self::LAST_SYNC_ERROR_TRANSIENT );
+        $failure = InstallationScope::get_transient( self::LAST_SYNC_ERROR_TRANSIENT );
         if ( ! is_array( $failure ) ) {
             return null;
         }
@@ -1087,7 +1087,7 @@ class ServerConfigWriter {
         }
 
         if ( $all_ok ) {
-            delete_transient( self::HASH_TRANSIENT );
+            InstallationScope::delete_transient( self::HASH_TRANSIENT );
             self::clear_sync_failure();
             self::clear_verification_state();
         }
@@ -1729,7 +1729,7 @@ class ServerConfigWriter {
             $target_url   = is_string( $first_errored['target_url'] ?? null ) ? (string) $first_errored['target_url'] : $target_url;
             $target_label = is_string( $first_errored['target_label'] ?? null ) ? (string) $first_errored['target_label'] : $target_label;
             $reason  = 'probe_failed';
-            $message = self::build_unavailable_verification_message( $errored_checks, $plan['unchecked_controls'] );
+            $message = self::build_unavailable_verification_message( $plan['unchecked_controls'] );
         } elseif ( ! empty( $plan['unchecked_controls'] ) ) {
             $status  = 'partial';
             $ok      = true;
@@ -3456,10 +3456,9 @@ class ServerConfigWriter {
     /**
      * Build a message when loopback verification could not complete cleanly.
      *
-     * @param array<int,array<string,mixed>> $errored_checks
      * @param array<int,string> $unchecked_controls
      */
-    private static function build_unavailable_verification_message( array $errored_checks, array $unchecked_controls ): string {
+    private static function build_unavailable_verification_message( array $unchecked_controls ): string {
         $base = __('Automatic verification could not be completed for this host. Review the hardening configuration and confirm that the generated rules are applied to your active server configuration.', 'sitefort');
         if ( ! empty( $unchecked_controls ) ) {
             return $base . ' Additionally, some enabled protections cannot be verified automatically on this host.';
@@ -3572,11 +3571,11 @@ class ServerConfigWriter {
      * Acquire a short verification lock to avoid concurrent loopback probes.
      */
     private static function acquire_verification_lock(): bool {
-        if ( get_transient( self::VERIFICATION_LOCK_TRANSIENT ) ) {
+        if ( InstallationScope::get_transient( self::VERIFICATION_LOCK_TRANSIENT ) ) {
             return false;
         }
 
-        set_transient( self::VERIFICATION_LOCK_TRANSIENT, 1, MINUTE_IN_SECONDS );
+        InstallationScope::set_transient( self::VERIFICATION_LOCK_TRANSIENT, 1, MINUTE_IN_SECONDS );
         return true;
     }
 
@@ -3584,6 +3583,6 @@ class ServerConfigWriter {
      * Release the verification lock.
      */
     private static function release_verification_lock(): void {
-        delete_transient( self::VERIFICATION_LOCK_TRANSIENT );
+        InstallationScope::delete_transient( self::VERIFICATION_LOCK_TRANSIENT );
     }
 }

@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace SiteFort\Core\Database;
 
+use SiteFort\Includes\InstallationScope;
+
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
@@ -64,11 +66,11 @@ final class MigrationManager {
 			return;
 		}
 
-		if ( wp_next_scheduled( self::CRON_HOOK ) ) {
+		if ( InstallationScope::wp_next_scheduled( self::CRON_HOOK ) ) {
 			return;
 		}
 
-		wp_schedule_single_event( time() + MINUTE_IN_SECONDS, self::CRON_HOOK );
+		InstallationScope::wp_schedule_single_event( time() + MINUTE_IN_SECONDS, self::CRON_HOOK );
 	}
 
 	public static function run_migrations( string $runner ): bool {
@@ -110,8 +112,8 @@ final class MigrationManager {
 				self::persist_schema_map( $schema_map );
 			}
 
-			delete_option( self::LAST_ERROR_OPTION );
-			update_option(
+			InstallationScope::delete_option( self::LAST_ERROR_OPTION );
+			InstallationScope::update_option(
 				self::LAST_RUN_OPTION,
 				[
 					'status'     => 'success',
@@ -121,7 +123,7 @@ final class MigrationManager {
 				],
 				false
 			);
-			wp_clear_scheduled_hook( self::CRON_HOOK );
+			InstallationScope::wp_clear_scheduled_hook( self::CRON_HOOK );
 
 			return true;
 		} catch ( \Throwable $throwable ) {
@@ -130,8 +132,8 @@ final class MigrationManager {
 				'runner'    => sanitize_key( $runner ),
 				'failed_at' => time(),
 			];
-			update_option( self::LAST_ERROR_OPTION, $error, false );
-			update_option(
+			InstallationScope::update_option( self::LAST_ERROR_OPTION, $error, false );
+			InstallationScope::update_option(
 				self::LAST_RUN_OPTION,
 				[
 					'status'    => 'failed',
@@ -211,7 +213,7 @@ final class MigrationManager {
 	 * @return array{message:string,runner:string,failed_at:int}|null
 	 */
 	public static function last_error(): ?array {
-		$error = get_option( self::LAST_ERROR_OPTION, null );
+		$error = InstallationScope::get_option( self::LAST_ERROR_OPTION, null );
 
 		return ( is_array( $error ) && ! empty( $error['message'] ) ) ? $error : null;
 	}
@@ -221,7 +223,7 @@ final class MigrationManager {
 			return;
 		}
 
-		$error = get_option( self::LAST_ERROR_OPTION, null );
+		$error = InstallationScope::get_option( self::LAST_ERROR_OPTION, null );
 		if ( ! is_array( $error ) || empty( $error['message'] ) ) {
 			return;
 		}
@@ -268,16 +270,16 @@ final class MigrationManager {
 	}
 
 	private static function has_last_error(): bool {
-		return is_array( get_option( self::LAST_ERROR_OPTION, null ) );
+		return is_array( InstallationScope::get_option( self::LAST_ERROR_OPTION, null ) );
 	}
 
 	private static function get_schema_map(): array {
-		$value = get_option( self::SCHEMA_MAP_OPTION, [] );
+		$value = InstallationScope::get_option( self::SCHEMA_MAP_OPTION, [] );
 		return self::sanitize_schema_map( is_array( $value ) ? $value : [] );
 	}
 
 	private static function persist_schema_map( array $schema_map ): void {
-		update_option( self::SCHEMA_MAP_OPTION, self::sanitize_schema_map( $schema_map ), false );
+		InstallationScope::update_option( self::SCHEMA_MAP_OPTION, self::sanitize_schema_map( $schema_map ), false );
 	}
 
 	private static function sanitize_schema_map( array $schema_map ): array {

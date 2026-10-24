@@ -7,6 +7,7 @@ namespace SiteFort\Modules\TwoFactor;
 use SiteFort\Includes\Capabilities;
 use SiteFort\Includes\SecretManager;
 use WP_Error;
+use SiteFort\Includes\InstallationScope;
 
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;
@@ -19,7 +20,7 @@ final class EnrollmentActions {
 	public const REMINDER_META      = 'sitefort_2fa_reminded_at';
 
 	public static function reminder_meta_key(): string {
-		return self::REMINDER_META . '_' . get_current_blog_id();
+		return self::REMINDER_META . '_' . InstallationScope::owner_blog_id();
 	}
 
 	/** @return string[] Allowed methods the account can use; email needs an address on file. */
@@ -48,18 +49,18 @@ final class EnrollmentActions {
 			);
 		}
 
-		$secret = null;
-		$encrypted = null;
-		if ( 'totp' === $method ) {
-			try {
-				$secret    = TOTPProvider::generate_secret();
-				$encrypted = SecretManager::encrypt( $secret, TOTPProvider::SECRET_CONTEXT );
-			} catch ( \SodiumException | \RuntimeException $e ) {
-				return new WP_Error( 'sitefort_2fa_setup_error', __( '2FA setup couldn’t start. Try again.', 'sitefort' ), [ 'status' => 500 ] );
-			}
+		$secret = 'totp' === $method ? TOTPProvider::generate_secret() : null;
+		try {
+			$saved = \SiteFort\Includes\MasterKey::encryption_scope( static fn(): bool => EnrollmentStore::start_setup(
+				$user->ID,
+				$method,
+				null === $secret ? null : SecretManager::encrypt( $secret, TOTPProvider::SECRET_CONTEXT )
+			) );
+		} catch ( \SodiumException | \RuntimeException $e ) {
+			return new WP_Error( 'sitefort_2fa_setup_error', __( '2FA setup couldn’t start. Try again.', 'sitefort' ), [ 'status' => 500 ] );
 		}
 
-		if ( ! EnrollmentStore::start_setup( $user->ID, $method, $encrypted ) ) {
+		if ( ! $saved ) {
 			return new WP_Error( 'sitefort_2fa_setup_error', __( 'Two-factor setup could not be saved. Please try again.', 'sitefort' ), [ 'status' => 500 ] );
 		}
 
@@ -127,6 +128,7 @@ final class EnrollmentActions {
 		}
 
 		EnrollmentStatus::clear_deadline( $user->ID );
+		SessionAssurance::mark_current_session( $user->ID );
 		do_action( 'sitefort_2fa_enrolled', $user->ID, [
 			'username'                 => $user->user_login,
 			'method'                   => $method,

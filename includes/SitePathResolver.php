@@ -205,6 +205,8 @@ class SitePathResolver {
                 }
 
                 return self::get_content_public_path( 'mu-plugins/' );
+            case 'blogs.dir':
+                return self::get_content_public_path( 'blogs.dir/' );
             case 'themes':
                 $url = trailingslashit( get_theme_root_uri() );
                 break;

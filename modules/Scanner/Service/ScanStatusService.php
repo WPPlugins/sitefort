@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace SiteFort\Modules\Scanner\Service;
 
 use SiteFort\Modules\Scanner\Repository\FileIndexRepository;
+use SiteFort\Includes\InstallationScope;
 
 if ( ! defined( 'ABSPATH' ) ) {
     exit;
@@ -73,15 +74,15 @@ class ScanStatusService {
                            + ($fsm_progress['by_state']['discovered'] ?? 0);
         $index_repo = new FileIndexRepository();
         $transient_key = 'sitefort_file_index_complete_' . $scan_id;
-        $file_index_complete = (bool) get_transient( $transient_key );
+        $file_index_complete = (bool) InstallationScope::get_transient( $transient_key );
         if ( ! $file_index_complete && $scan_id ) {
             $legacy_key = 'sitefort_discovery_complete_' . $scan_id;
-            if ( get_transient( $legacy_key ) ) {
-                set_transient( $transient_key, true, HOUR_IN_SECONDS );
+            if ( InstallationScope::get_transient( $legacy_key ) ) {
+                InstallationScope::set_transient( $transient_key, true, HOUR_IN_SECONDS );
                 $file_index_complete = true;
             } else {
                 if ( $index_repo->is_complete( $scan_id ) ) {
-                    set_transient( $transient_key, true, HOUR_IN_SECONDS );
+                    InstallationScope::set_transient( $transient_key, true, HOUR_IN_SECONDS );
                     $file_index_complete = true;
                 }
             }
@@ -155,7 +156,7 @@ class ScanStatusService {
      */
     private function get_fsm_progress( string $scan_id ): array {
         global $wpdb;
-        $table = $this->table_identifier( $wpdb->prefix . 'sitefort_file_states' );
+        $table = $this->table_identifier( InstallationScope::table_prefix() . 'sitefort_file_states' );
 
         // phpcs:disable WordPress.DB.PreparedSQL.InterpolatedNotPrepared,WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,PluginCheck.Security.DirectDB.UnescapedDBParameter -- Prepared repository query.
         $results = $wpdb->get_results(

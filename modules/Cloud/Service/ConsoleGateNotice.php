@@ -10,6 +10,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 
 use SiteFort\Includes\Capabilities;
 use SiteFort\Includes\SettingsStore;
+use SiteFort\Includes\InstallationScope;
 
 /**
  * wp-admin notice for a pending Console connection request.
@@ -45,7 +46,7 @@ class ConsoleGateNotice {
 		$review_url = add_query_arg(
 			'tab',
 			'integrations',
-			admin_url( 'admin.php?page=sitefort-settings' )
+			InstallationScope::admin_url( 'admin.php?page=sitefort-settings' )
 		) . '#console-connection';
 		?>
 		<div id="sitefort-console-gate-pending-notice"

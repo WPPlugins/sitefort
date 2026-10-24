@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace SiteFort\Modules\Scanner\Repository;
 
 use SiteFort\Core\Database\SchemaInspector;
+use SiteFort\Includes\InstallationScope;
 
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;
@@ -27,7 +28,7 @@ final class ReputationRepository {
 	public const CLEANUP_BATCH_ROWS = 10000;
 	private const MAX_CLEANUP_BATCHES = 64;
 	private const MAX_DESTINATIONS_PER_ENTITY = 100;
-	private const STATE_OPTION_PREFIXES = [ 'sitefort_domain_scan_', 'sitefort_reputation_index_state_' ];
+	private const STATE_OPTION_PREFIXES = [ 'sitefort_domain_scan_', 'sitefort_reputation_index_state_', 'sitefort_content_scan_' ];
 	// Candidates are stored as "<scope code><64 hex>" runs.
 	private const SCOPE_CODES = [ 'exact_host' => 'h', 'host_subtree' => 's', 'exact_url' => 'u', 'exact_path' => 'p', 'path_prefix' => 'x' ];
 	private const MATCH_FIELDS = [ 'id', 'host', 'url', 'match_scope', 'category', 'severity', 'verification', 'details_unknown' ];
@@ -46,13 +47,12 @@ final class ReputationRepository {
 		}
 		global $wpdb;
 		$this->wpdb     = $wpdb;
-		$this->table    = $wpdb->prefix . 'sitefort_reputation';
+		$this->table    = InstallationScope::table_prefix() . 'sitefort_reputation';
 		$this->scan_key = hash( 'sha256', $scan_id );
 	}
 
 	public static function is_schema_current(): bool {
-		global $wpdb;
-		$table = $wpdb->prefix . 'sitefort_reputation';
+		$table = InstallationScope::table_prefix() . 'sitefort_reputation';
 
 		return SchemaInspector::table_exists( $table )
 			&& SchemaInspector::has_columns(
@@ -99,7 +99,7 @@ final class ReputationRepository {
 			return hash( 'sha256', (string) $scan_id );
 		}, $live_scan_ids ), true );
 
-		$options = SchemaInspector::table_identifier( $wpdb->options );
+		$options = SchemaInspector::table_identifier( InstallationScope::options_table() );
 		foreach ( self::STATE_OPTION_PREFIXES as $prefix ) {
 			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.PreparedSQL.InterpolatedNotPrepared,PluginCheck.Security.DirectDB.UnescapedDBParameter -- Validated core table; the prefix is bound.
 			$names = $wpdb->get_col( $wpdb->prepare( "SELECT option_name FROM {$options} WHERE option_name LIKE %s LIMIT 500", $wpdb->esc_like( $prefix ) . '%' ) );
@@ -108,7 +108,7 @@ final class ReputationRepository {
 			}
 			foreach ( $names as $name ) {
 				if ( ! isset( $live[ substr( (string) $name, strlen( $prefix ) ) ] ) ) {
-					delete_option( (string) $name );
+					InstallationScope::delete_option( (string) $name );
 				}
 			}
 		}
@@ -116,7 +116,7 @@ final class ReputationRepository {
 		if ( ! self::is_schema_current() ) {
 			return true;
 		}
-		$table = SchemaInspector::table_identifier( $wpdb->prefix . 'sitefort_reputation' );
+		$table = SchemaInspector::table_identifier( InstallationScope::table_prefix() . 'sitefort_reputation' );
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.PreparedSQL.InterpolatedNotPrepared,PluginCheck.Security.DirectDB.UnescapedDBParameter -- Validated plugin table; scan_cleanup index serves the DISTINCT.
 		$keys = $wpdb->get_col( "SELECT DISTINCT LOWER(HEX(scan_id)) FROM {$table} LIMIT 100" );
 		if ( $wpdb->last_error !== '' ) {
@@ -421,7 +421,7 @@ final class ReputationRepository {
 	 */
 	public function reconcile_previous_page( int $after, int $match_offset, array $evidence ): array {
 		$wpdb = $this->wpdb;
-		$issues = SchemaInspector::table_identifier( $wpdb->prefix . 'sitefort_issues' );
+		$issues = SchemaInspector::table_identifier( InstallationScope::table_prefix() . 'sitefort_issues' );
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.PreparedSQL.InterpolatedNotPrepared,PluginCheck.Security.DirectDB.UnescapedDBParameter -- Validated plugin table; values are bound.
 		$rows = $wpdb->get_results( $wpdb->prepare( "SELECT id, data FROM {$issues} WHERE id > %d AND type = 'blocklist' AND resolved_at = 0 AND data LIKE %s ORDER BY id LIMIT 100", $after, '%"subtype":"database_external_domain"%' ), ARRAY_A );
 		$this->assert_read( 'read previous external findings' );
@@ -434,7 +434,7 @@ final class ReputationRepository {
 		foreach ( $rows as $row ) {
 			$data = json_decode( (string) $row['data'], true );
 			$entity = is_array( $data ) ? ( $data['entity_key'] ?? '' ) : '';
-			if ( ! is_string( $entity ) || ! preg_match( '/^(post|option):[0-9]{20}$/D', $entity ) ) {
+			if ( ! is_string( $entity ) || ! self::parse_entity( $entity ) ) {
 				$retained = false;
 				$after = (int) $row['id'];
 				$match_offset = 0;
@@ -530,7 +530,7 @@ final class ReputationRepository {
 		$this->flush();
 		$limit = max( 1, min( self::REPORT_PAGE_ENTITIES, $limit ) );
 		$after = strtolower( trim( $after ) );
-		if ( $after !== '' && ! preg_match( '/^(?:post|option):[0-9]{20}$/D', $after ) ) {
+		if ( $after !== '' && ! self::parse_entity( $after ) ) {
 			throw new \InvalidArgumentException( 'Invalid reputation report cursor.' );
 		}
 		$cursor_sql = '';
@@ -567,14 +567,19 @@ final class ReputationRepository {
 		foreach ( $entity_keys as $cursor ) {
 			$stats = $stats_by_entity[ $cursor ] ?? [];
 			$listed = $destinations_by_entity[ $cursor ] ?? [];
-			$is_post = strncmp( $cursor, 'post:', 5 ) === 0;
-			$option_id = $is_post ? 0 : (int) substr( $cursor, 7 );
+			$identity = self::parse_entity( $cursor );
+			if ( ! $identity ) {
+				throw new \RuntimeException( 'Invalid reputation entity identity.' );
+			}
+			$is_post = $identity['type'] === 'post';
+			$option_id = $is_post ? 0 : $identity['id'];
 			$items[] = [
 				'entity_key'        => $cursor,
+				'blog_id'           => $identity['blog_id'],
 				'entity_type'       => $is_post ? 'post' : 'option',
-				'post_id'           => $is_post ? (int) substr( $cursor, 5 ) : 0,
+				'post_id'           => $is_post ? $identity['id'] : 0,
 				'option_id'         => $option_id,
-				'option_name'       => $is_post ? '' : ( $option_names[ $option_id ] ?? sprintf( /* translators: %d: database option ID. */ __('Option #%d', 'sitefort'), $option_id ) ),
+				'option_name'       => $is_post ? '' : ( $option_names[ $cursor ] ?? sprintf( /* translators: %d: database option ID. */ __('Option #%d', 'sitefort'), $option_id ) ),
 				'severity'          => $severity_map[ (int) ( $stats['severity_rank'] ?? 0 ) ] ?? 'high',
 				'domains'           => array_values( array_unique( array_column( $listed, 'domain' ) ) ),
 				'matches'           => array_column( $listed, 'finding' ),
@@ -588,18 +593,20 @@ final class ReputationRepository {
 
 	private function get_option_names( array $entity_keys ): array {
 		$wpdb = $this->wpdb;
-		$ids = [];
+		$groups = [];
 		foreach ( $entity_keys as $entity_key ) {
-			if ( strncmp( $entity_key, 'option:', 7 ) === 0 ) {
-				$ids[] = (int) substr( $entity_key, 7 );
+			$identity = self::parse_entity( $entity_key );
+			if ( $identity && $identity['type'] === 'option' ) {
+				$groups[ $identity['blog_id'] ][ $identity['id'] ] = $entity_key;
 			}
 		}
-		$ids = array_values( array_unique( array_filter( $ids ) ) );
-		if ( empty( $ids ) ) {
-			return [];
+		$names = [];
+		foreach ( $groups as $blog_id => $entities ) {
+		if ( is_multisite() && ! get_site( (int) $blog_id ) ) {
+			continue;
 		}
-
-		$table = SchemaInspector::table_identifier( $wpdb->options );
+		$ids = array_keys( $entities );
+		$table = SchemaInspector::table_identifier( is_multisite() ? $wpdb->get_blog_prefix( (int) $blog_id ) . 'options' : $wpdb->options );
 		$slots = implode( ',', array_fill( 0, count( $ids ), '%d' ) );
 		// phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.PreparedSQL.InterpolatedNotPrepared,WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare,PluginCheck.Security.DirectDB.UnescapedDBParameter -- The table is validated and the IN list contains generated %d placeholders.
 		$rows = $wpdb->get_results(
@@ -608,9 +615,9 @@ final class ReputationRepository {
 		);
 		// phpcs:enable WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.PreparedSQL.InterpolatedNotPrepared,WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare,PluginCheck.Security.DirectDB.UnescapedDBParameter
 		$this->assert_read( 'read reputation option names' );
-		$names = [];
 		foreach ( is_array( $rows ) ? $rows : [] as $row ) {
-			$names[ (int) $row['option_id'] ] = (string) $row['option_name'];
+			$names[ $entities[ (int) $row['option_id'] ] ] = (string) $row['option_name'];
+		}
 		}
 		return $names;
 	}
@@ -749,6 +756,19 @@ final class ReputationRepository {
 			throw new \InvalidArgumentException( 'Invalid reputation source identifier.' );
 		}
 		$prefix = $source_type === 'posts' ? 'post:' : 'option:';
-		return $prefix . str_pad( $source_id, 20, '0', STR_PAD_LEFT );
+		$site = is_multisite() ? 'b' . str_pad( (string) get_current_blog_id(), 20, '0', STR_PAD_LEFT ) . ':' : '';
+		return $site . $prefix . str_pad( $source_id, 20, '0', STR_PAD_LEFT );
+	}
+
+	public static function parse_entity( string $key ): ?array {
+		if ( ! preg_match( '/^(?:b([0-9]{20}):)?(post|option):([0-9]{20})$/D', $key, $parts ) ) {
+			return null;
+		}
+		$id = (int) $parts[3];
+		$blog_id = ! empty( $parts[1] ) ? (int) $parts[1] : ( function_exists( 'get_current_blog_id' ) ? (int) get_current_blog_id() : 1 );
+		if ( $id <= 0 || $blog_id <= 0 ) {
+			return null;
+		}
+		return [ 'id' => $id, 'blog_id' => $blog_id, 'type' => $parts[2], 'local_key' => $parts[2] . ':' . $parts[3] ];
 	}
 }

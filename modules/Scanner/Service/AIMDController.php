@@ -7,6 +7,7 @@ namespace SiteFort\Modules\Scanner\Service;
 use SiteFort\Includes\SettingsStore;
 use SiteFort\Modules\Scanner\Repository\CloudJobRepository;
 use SiteFort\Modules\Scanner\Repository\FileStateRepository;
+use SiteFort\Includes\InstallationScope;
 
 if ( ! defined( 'ABSPATH' ) ) { exit; }
 
@@ -439,7 +440,7 @@ class AIMDController {
 	 */
 	public function record_upload_failure( bool $is_rate_limit = false ): void {
 		if ( $is_rate_limit ) {
-			set_transient( 'sitefort_rate_limit_backoff_' . $this->scan_id, time() + 65, 65 );
+			InstallationScope::set_transient( 'sitefort_rate_limit_backoff_' . $this->scan_id, time() + 65, 65 );
 			return;
 		}
 
@@ -449,13 +450,13 @@ class AIMDController {
 		// Exponential backoff: 2^failures seconds (2s, 4s, 8s, 16s, 32s...), capped at 120s.
 		// Gives transient network issues time to clear without burning the abort counter quickly.
 		$backoff_secs = min( 120, (int) pow( 2, $this->upload_failures ) );
-		set_transient( 'sitefort_upload_backoff_' . $this->scan_id, time() + $backoff_secs, $backoff_secs );
+		InstallationScope::set_transient( 'sitefort_upload_backoff_' . $this->scan_id, time() + $backoff_secs, $backoff_secs );
 	}
 
 	public function get_upload_backoff_until(): int {
 		$until = 0;
 		foreach ( [ 'sitefort_rate_limit_backoff_', 'sitefort_upload_backoff_' ] as $prefix ) {
-			$value = get_transient( $prefix . $this->scan_id );
+			$value = InstallationScope::get_transient( $prefix . $this->scan_id );
 			if ( ! $value ) {
 				continue;
 			}
@@ -478,8 +479,8 @@ class AIMDController {
 		}
 
 		SettingsStore::delete_field( SettingsStore::COL_STATE, self::STATE_KEY_PREFIX . $scan_id );
-		delete_transient( 'sitefort_upload_backoff_' . $scan_id );
-		delete_transient( 'sitefort_rate_limit_backoff_' . $scan_id );
+		InstallationScope::delete_transient( 'sitefort_upload_backoff_' . $scan_id );
+		InstallationScope::delete_transient( 'sitefort_rate_limit_backoff_' . $scan_id );
 	}
 
 	/**
@@ -487,8 +488,8 @@ class AIMDController {
 	 */
 	public function record_upload_success(): void {
 		$this->upload_failures = 0;
-		delete_transient( 'sitefort_upload_backoff_' . $this->scan_id );
-		delete_transient( 'sitefort_rate_limit_backoff_' . $this->scan_id );
+		InstallationScope::delete_transient( 'sitefort_upload_backoff_' . $this->scan_id );
+		InstallationScope::delete_transient( 'sitefort_rate_limit_backoff_' . $this->scan_id );
 		$this->save_state();
 	}
 
@@ -502,10 +503,10 @@ class AIMDController {
 
 	private function get_upload_window_for_queue( int $queue ): int {
 		// Rate-limit or exponential backoff active - pause uploads.
-		if ( get_transient( 'sitefort_rate_limit_backoff_' . $this->scan_id ) ) {
+		if ( InstallationScope::get_transient( 'sitefort_rate_limit_backoff_' . $this->scan_id ) ) {
 			return 0;
 		}
-		if ( get_transient( 'sitefort_upload_backoff_' . $this->scan_id ) ) {
+		if ( InstallationScope::get_transient( 'sitefort_upload_backoff_' . $this->scan_id ) ) {
 			return 0;
 		}
 

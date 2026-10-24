@@ -156,9 +156,7 @@ class RequestVerifier {
 	}
 
 	public static function is_table_schema_current(): bool {
-		global $wpdb;
-
-		$table = $wpdb->prefix . self::TABLE_SUFFIX;
+		$table = InstallationScope::table_prefix() . self::TABLE_SUFFIX;
 		if (
 			! \SiteFort\Core\Database\SchemaInspector::table_exists( $table )
 			|| ! \SiteFort\Core\Database\SchemaInspector::table_engine_ready( $table )
@@ -183,20 +181,20 @@ class RequestVerifier {
 			return;
 		}
 
-		if ( get_option( self::TABLE_READY_OPTION ) !== false ) {
+		if ( InstallationScope::get_option( self::TABLE_READY_OPTION ) !== false ) {
 			if ( self::table_exists() ) {
 				global $wpdb;
-				$table = $wpdb->prefix . self::TABLE_SUFFIX;
+				$table = InstallationScope::table_prefix() . self::TABLE_SUFFIX;
 				if ( self::ensure_portable_table_schema( $table ) ) {
 					self::$table_ready = true;
 					return;
 				}
 			}
-			delete_option( self::TABLE_READY_OPTION );
+			InstallationScope::delete_option( self::TABLE_READY_OPTION );
 		}
 
 		global $wpdb;
-		$table = $wpdb->prefix . self::TABLE_SUFFIX;
+		$table = InstallationScope::table_prefix() . self::TABLE_SUFFIX;
 		$charset_collate = \SiteFort\Core\Database\SchemaInspector::validated_charset_collate( $wpdb );
 
 		$sql = "CREATE TABLE IF NOT EXISTS {$table} (
@@ -217,7 +215,7 @@ class RequestVerifier {
 
 		if ( self::table_exists() ) {
 			if ( self::ensure_portable_table_schema( $table ) ) {
-				update_option( self::TABLE_READY_OPTION, 1, true );
+				InstallationScope::update_option( self::TABLE_READY_OPTION, 1, true );
 				self::$table_ready = true;
 				return;
 			}
@@ -277,7 +275,7 @@ class RequestVerifier {
 	 */
 	private static function table_exists(): bool {
 		global $wpdb;
-		$table = $wpdb->prefix . self::TABLE_SUFFIX;
+		$table = InstallationScope::table_prefix() . self::TABLE_SUFFIX;
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Runs only once per process when the ready option exists.
 		$found = $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $table ) );
 		return is_string( $found ) && strtolower( $found ) === strtolower( $table );
@@ -288,8 +286,9 @@ class RequestVerifier {
 	 */
 	private static function check_and_store_nonce( string $site_token, string $nonce, string $request_id ): bool {
 		global $wpdb;
-		$table = self::table_identifier( $wpdb->prefix . self::TABLE_SUFFIX );
-		$cutoff = time() - self::TIMEOUT_SECONDS;
+		$table = self::table_identifier( InstallationScope::table_prefix() . self::TABLE_SUFFIX );
+		// A signature first seen 300s ahead remains valid for another 600s.
+		$cutoff = time() - 2 * self::TIMEOUT_SECONDS;
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.PreparedSQL.InterpolatedNotPrepared,PluginCheck.Security.DirectDB.UnescapedDBParameter -- Deletes expired rows from a plugin-owned replay table using an escaped identifier.
 		$wpdb->query( $wpdb->prepare( "DELETE FROM {$table} WHERE created_at < %d", $cutoff ) );
 

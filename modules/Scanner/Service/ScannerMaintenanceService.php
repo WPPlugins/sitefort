@@ -11,9 +11,10 @@ use SiteFort\Modules\Scanner\Queue\TaskScheduler;
 use SiteFort\Modules\Scanner\Repository\CloudJobRepository;
 use SiteFort\Modules\Scanner\Repository\FileIndexRepository;
 use SiteFort\Modules\Scanner\Repository\FileStateRepository;
-use SiteFort\Modules\Scanner\Repository\HashCacheRepository;
+use SiteFort\Modules\Scanner\Repository\VerdictCacheRepository;
 use SiteFort\Modules\Scanner\Repository\ReputationRepository;
 use SiteFort\Modules\Scanner\Repository\TaskQueueRepository;
+use SiteFort\Includes\InstallationScope;
 
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;
@@ -32,6 +33,10 @@ final class ScannerMaintenanceService {
 	private const RETENTION_DAYS = 7;
 	private const BATCH_SIZE = 50;
 	private const LOCK_SECONDS = 5 * MINUTE_IN_SECONDS;
+	private const POST_SCAN_MODE = 'post_scan';
+	private const PURGE_BATCH_ROWS = 2000;
+	private const PURGE_SECONDS = 10.0;
+	private const SEAL_NS = 8000000000;
 
 	/** @var string */
 	private static $lock_token = '';
@@ -71,12 +76,16 @@ final class ScannerMaintenanceService {
 	/**
 	 * Run scheduled maintenance or a bounded continuation.
 	 *
-	 * @param string $mode Empty for the daily recurrence, continuation otherwise.
+	 * @param string $mode Empty for the daily recurrence, continuation or post_scan otherwise.
 	 */
 	public static function run( $mode = '' ): void {
 		$mode = sanitize_key( (string) $mode );
+		if ( self::POST_SCAN_MODE === $mode ) {
+			self::run_post_scan_purge();
+			return;
+		}
 		if ( 'continuation' !== $mode ) {
-			$last_run = (int) get_option( self::LAST_RUN_OPTION, 0 );
+			$last_run = (int) InstallationScope::get_option( self::LAST_RUN_OPTION, 0 );
 			if ( $last_run > 0 && ( time() - $last_run ) < DAY_IN_SECONDS ) {
 				return;
 			}
@@ -101,7 +110,7 @@ final class ScannerMaintenanceService {
 			if ( $result['has_more'] ) {
 				self::schedule_continuation();
 			} elseif ( 0 === $result['failures'] ) {
-				update_option( self::LAST_RUN_OPTION, time(), false );
+				InstallationScope::update_option( self::LAST_RUN_OPTION, time(), false );
 			}
 		} finally {
 			self::release_lock();
@@ -164,7 +173,7 @@ final class ScannerMaintenanceService {
 	 */
 	private static function sweep_reputation_orphans(): ?bool {
 		global $wpdb;
-		$scan_table = $wpdb->prefix . 'sitefort_scan_queue';
+		$scan_table = InstallationScope::table_prefix() . 'sitefort_scan_queue';
 		if ( ! SchemaInspector::table_exists( $scan_table ) ) {
 			return true;
 		}
@@ -185,10 +194,8 @@ final class ScannerMaintenanceService {
 
 	private static function cleanup_hash_cache(): int {
 		global $wpdb;
-		$table = $wpdb->prefix . 'sitefort_hash_cache';
 		try {
-			$cleaned = SchemaInspector::table_exists( $table ) ? ( new HashCacheRepository() )->cleanup_expired() : 0;
-            $cleaned += ( new \SiteFort\Modules\Scanner\Repository\VerdictCacheRepository() )->cleanup();
+			$cleaned = ( new VerdictCacheRepository() )->cleanup();
 			if ( '' !== $wpdb->last_error ) {
 				self::log_error( 'hash cache cleanup', $wpdb->last_error );
 				return -1;
@@ -208,7 +215,7 @@ final class ScannerMaintenanceService {
 	 */
 	private static function find_candidates( int $days_old, int $limit ): ?array {
 		global $wpdb;
-		$scan_table = $wpdb->prefix . 'sitefort_scan_queue';
+		$scan_table = InstallationScope::table_prefix() . 'sitefort_scan_queue';
 		if ( ! SchemaInspector::table_exists( $scan_table ) ) {
 			return null;
 		}
@@ -264,10 +271,10 @@ final class ScannerMaintenanceService {
 		}
 
 		$orphan_sources = [
-			[ $wpdb->prefix . 'sitefort_file_states', 'scan_id', 'updated_at' ],
-			[ $wpdb->prefix . 'sitefort_file_index', 'scan_id', 'updated_at' ],
-			[ $wpdb->prefix . 'sitefort_task_queue', 'scan_id', 'updated_at' ],
-			[ $wpdb->prefix . 'sitefort_cloud_jobs', 'scan_id', 'created_at' ],
+			[ InstallationScope::table_prefix() . 'sitefort_file_states', 'scan_id', 'updated_at' ],
+			[ InstallationScope::table_prefix() . 'sitefort_file_index', 'scan_id', 'updated_at' ],
+			[ InstallationScope::table_prefix() . 'sitefort_task_queue', 'scan_id', 'updated_at' ],
+			[ InstallationScope::table_prefix() . 'sitefort_cloud_jobs', 'scan_id', 'created_at' ],
 		];
 
 		foreach ( $orphan_sources as $source ) {
@@ -317,7 +324,7 @@ final class ScannerMaintenanceService {
 			return false;
 		}
 
-		$scan_table = $wpdb->prefix . 'sitefort_scan_queue';
+		$scan_table = InstallationScope::table_prefix() . 'sitefort_scan_queue';
 		$scan_identifier = self::table_identifier( $scan_table );
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,PluginCheck.Security.DirectDB.UnescapedDBParameter,WordPress.DB.PreparedSQL.InterpolatedNotPrepared
 		$status = $wpdb->get_var( $wpdb->prepare( "SELECT status FROM {$scan_identifier} WHERE job_id = %s", $scan_id ) );
@@ -331,16 +338,16 @@ final class ScannerMaintenanceService {
 
 		try {
 			$success = true;
-			if ( SchemaInspector::table_exists( $wpdb->prefix . 'sitefort_file_states' ) ) {
+			if ( SchemaInspector::table_exists( InstallationScope::table_prefix() . 'sitefort_file_states' ) ) {
 				$success = ( new FileStateRepository() )->delete_by_scan_id( $scan_id ) && $success;
 			}
-			if ( SchemaInspector::table_exists( $wpdb->prefix . 'sitefort_cloud_jobs' ) ) {
+			if ( SchemaInspector::table_exists( InstallationScope::table_prefix() . 'sitefort_cloud_jobs' ) ) {
 				$success = ( new CloudJobRepository() )->delete_by_scan_id( $scan_id ) && $success;
 			}
-			if ( SchemaInspector::table_exists( $wpdb->prefix . 'sitefort_task_queue' ) ) {
+			if ( SchemaInspector::table_exists( InstallationScope::table_prefix() . 'sitefort_task_queue' ) ) {
 				$success = ( new TaskQueueRepository() )->delete_by_scan_id( $scan_id ) && $success;
 			}
-			if ( SchemaInspector::table_exists( $wpdb->prefix . 'sitefort_file_index' ) ) {
+			if ( SchemaInspector::table_exists( InstallationScope::table_prefix() . 'sitefort_file_index' ) ) {
 				$deleted = ( new FileIndexRepository() )->delete_by_scan_id( $scan_id );
 				$success = false !== $deleted && '' === $wpdb->last_error && $success;
 			}
@@ -352,6 +359,7 @@ final class ScannerMaintenanceService {
 			self::clear_runtime_schedules( $scan_id );
 			DomainScanState::clear( $scan_id );
 			DatabaseDomainDiscovery::reset( $scan_id );
+			\SiteFort\Modules\Scanner\ContentScanner::clear_progress( $scan_id );
 			if ( ! ReputationRepository::cleanup_scan( $scan_id ) ) {
 				return false;
 			}
@@ -390,6 +398,116 @@ final class ScannerMaintenanceService {
 		}
 	}
 
+	/** Queue post-scan purge and hash-cache sealing off the request that finished the scan. */
+	public static function schedule_post_scan_purge( int $delay = 5 * MINUTE_IN_SECONDS ): void {
+		self::load_scheduler();
+		ScannerScheduleManager::ensure_single(
+			self::HOOK,
+			[ self::POST_SCAN_MODE ],
+			time() + $delay,
+			self::GROUP
+		);
+	}
+
+	private static function run_post_scan_purge(): void {
+		if ( ! self::acquire_lock() ) {
+			self::schedule_post_scan_purge( MINUTE_IN_SECONDS );
+			return;
+		}
+
+		try {
+			// Errors are left to the daily 7-day retention instead of retrying every minute.
+			$done = self::purge_completed_scan_rows();
+			if ( false !== $done ) {
+				$done = self::seal_hash_cache();
+			}
+			if ( false === $done ) {
+				self::schedule_post_scan_purge( MINUTE_IN_SECONDS );
+			}
+		} finally {
+			self::release_lock();
+		}
+	}
+
+	/** @return bool|null True when done, false when the time budget ran out, null on error. */
+	private static function seal_hash_cache(): ?bool {
+		global $wpdb;
+		try {
+			$done = ( new VerdictCacheRepository() )->seal_pending( self::SEAL_NS );
+			if ( null === $done ) {
+				self::log_error( 'hash cache sealing', $wpdb->last_error );
+			}
+			return $done;
+		} catch ( \Throwable $e ) {
+			self::log_error( 'hash cache sealing', $e->getMessage() );
+			return null;
+		}
+	}
+
+	/**
+	 * Remove file-state, cloud-job and file-index rows of completed scans. Failed and
+	 * stopped scans keep theirs: the status endpoint reports their progress from them.
+	 *
+	 * @return bool|null True when done, false when the time budget ran out, null on error.
+	 */
+	private static function purge_completed_scan_rows(): ?bool {
+		global $wpdb;
+		$scan_table = InstallationScope::table_prefix() . 'sitefort_scan_queue';
+		if ( ! SchemaInspector::table_exists( $scan_table ) || ! SchemaInspector::table_exists( InstallationScope::table_prefix() . 'sitefort_file_states' ) ) {
+			return true;
+		}
+
+		$scan_identifier = self::table_identifier( $scan_table );
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,PluginCheck.Security.DirectDB.UnescapedDBParameter,WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Validated plugin table; fixed statuses.
+		$completed = $wpdb->get_col( "SELECT job_id FROM {$scan_identifier} WHERE status IN ('complete', 'completed') ORDER BY id DESC LIMIT 20" );
+		if ( ! is_array( $completed ) || '' !== $wpdb->last_error ) {
+			self::log_error( 'post-scan purge discovery', $wpdb->last_error );
+			return null;
+		}
+
+		$state      = \SiteFort\Includes\SettingsStore::COL_STATE;
+		$summary    = \SiteFort\Includes\SettingsStore::get_field( $state, \SiteFort\Modules\Scanner\Queue\ScanQueue::FILE_SUMMARY_FIELD, [] );
+		$summarized = is_array( $summary ) ? (string) ( $summary['scan_id'] ?? '' ) : '';
+		$published  = (string) \SiteFort\Includes\SettingsStore::get_field( $state, 'published_scan_id', '' );
+		$files      = new FileStateRepository( false );
+		$started    = microtime( true );
+		$removed    = 0;
+
+		try {
+			foreach ( $completed as $scan_id ) {
+				$scan_id = (string) $scan_id;
+				// Scans published before the summary existed still need their rows for the credit banner.
+				if ( '' === $scan_id || ( $scan_id === $published && $scan_id !== $summarized ) ) {
+					continue;
+				}
+
+				do {
+					if ( ( microtime( true ) - $started ) >= self::PURGE_SECONDS ) {
+						return false;
+					}
+					$deleted = $files->delete_batch_by_scan_id( $scan_id, self::PURGE_BATCH_ROWS );
+					if ( false === $deleted ) {
+						self::log_error( 'post-scan file-state purge', $wpdb->last_error );
+						return null;
+					}
+					$removed += $deleted;
+				} while ( $deleted >= self::PURGE_BATCH_ROWS );
+
+				if ( ! ( new CloudJobRepository() )->delete_by_scan_id( $scan_id ) ) {
+					self::log_error( 'post-scan cloud-job purge', $wpdb->last_error );
+					return null;
+				}
+				( new FileIndexRepository() )->delete_by_scan_id( $scan_id );
+			}
+		} finally {
+			if ( $removed > 0 ) {
+				sitefort_log( sprintf( 'SiteFort scanner maintenance purged %d file-state row(s) of completed scans.', $removed ) );
+			}
+		}
+
+		return true;
+	}
+
 	private static function schedule_continuation(): void {
 		self::load_scheduler();
 		ScannerScheduleManager::ensure_single(
@@ -407,18 +525,18 @@ final class ScannerMaintenanceService {
 			'expires_at' => time() + self::LOCK_SECONDS,
 		];
 
-		if ( add_option( self::LOCK_OPTION, $value, '', false ) ) {
+		if ( InstallationScope::add_option( self::LOCK_OPTION, $value, '', false ) ) {
 			self::$lock_token = $token;
 			return true;
 		}
 
-		$current = get_option( self::LOCK_OPTION, [] );
+		$current = InstallationScope::get_option( self::LOCK_OPTION, [] );
 		if ( ! is_array( $current ) || (int) ( $current['expires_at'] ?? 0 ) >= time() ) {
 			return false;
 		}
 
-		delete_option( self::LOCK_OPTION );
-		if ( ! add_option( self::LOCK_OPTION, $value, '', false ) ) {
+		InstallationScope::delete_option( self::LOCK_OPTION );
+		if ( ! InstallationScope::add_option( self::LOCK_OPTION, $value, '', false ) ) {
 			return false;
 		}
 
@@ -431,9 +549,9 @@ final class ScannerMaintenanceService {
 			return;
 		}
 
-		$current = get_option( self::LOCK_OPTION, [] );
+		$current = InstallationScope::get_option( self::LOCK_OPTION, [] );
 		if ( is_array( $current ) && hash_equals( self::$lock_token, (string) ( $current['token'] ?? '' ) ) ) {
-			delete_option( self::LOCK_OPTION );
+			InstallationScope::delete_option( self::LOCK_OPTION );
 		}
 		self::$lock_token = '';
 	}
@@ -468,11 +586,11 @@ final class ScannerMaintenanceService {
 
 	private static function log_error( string $operation, string $message ): void {
 		$key = 'sitefort_scanner_maintenance_error_' . md5( $operation . '|' . $message );
-		if ( get_transient( $key ) ) {
+		if ( InstallationScope::get_transient( $key ) ) {
 			return;
 		}
 
-		set_transient( $key, 1, 15 * MINUTE_IN_SECONDS );
+		InstallationScope::set_transient( $key, 1, 15 * MINUTE_IN_SECONDS );
 		sitefort_log( 'SiteFort scanner ' . $operation . ' failed: ' . sanitize_text_field( $message ) );
 	}
 }

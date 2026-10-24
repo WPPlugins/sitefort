@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace SiteFort\Modules\TwoFactor;
 
 use SiteFort\Core\Database\SchemaInspector;
+use SiteFort\Includes\InstallationScope;
 
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;
@@ -58,7 +59,7 @@ final class LoginSessionStore {
 		$token_hash = self::hash_token( $token );
 		$browser_secret = bin2hex( random_bytes( 32 ) );
 		$now        = time();
-		$table      = SchemaInspector::table_identifier( $wpdb->prefix . self::TABLE_NAME );
+		$table      = SchemaInspector::table_identifier( InstallationScope::table_prefix() . self::TABLE_NAME );
 
 		self::purge_expired( $now );
 
@@ -111,7 +112,7 @@ final class LoginSessionStore {
 		}
 
 		$token_hash = self::hash_token( $token );
-		$table      = SchemaInspector::table_identifier( $wpdb->prefix . self::TABLE_NAME );
+		$table      = SchemaInspector::table_identifier( InstallationScope::table_prefix() . self::TABLE_NAME );
 
 		// phpcs:disable WordPress.DB.PreparedSQL.InterpolatedNotPrepared,WordPress.DB.PreparedSQL.NotPrepared,PluginCheck.Security.DirectDB.UnescapedDBParameter
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching
@@ -269,7 +270,7 @@ final class LoginSessionStore {
 
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Deletes pending sessions for one user through wpdb's structured delete helper.
 		return false !== $wpdb->delete(
-			$wpdb->prefix . self::TABLE_NAME,
+			InstallationScope::table_prefix() . self::TABLE_NAME,
 			[ 'user_id' => $user_id ],
 			[ '%d' ]
 		);
@@ -296,7 +297,7 @@ final class LoginSessionStore {
 		}
 
 		$token_hash = self::hash_token( $token );
-		$table      = SchemaInspector::table_identifier( $wpdb->prefix . self::TABLE_NAME );
+		$table      = SchemaInspector::table_identifier( InstallationScope::table_prefix() . self::TABLE_NAME );
 		$now        = time();
 
 		// phpcs:disable WordPress.DB.PreparedSQL.InterpolatedNotPrepared,WordPress.DB.PreparedSQL.NotPrepared,PluginCheck.Security.DirectDB.UnescapedDBParameter
@@ -364,7 +365,7 @@ final class LoginSessionStore {
 
 		$token_hash = self::hash_token( $token );
 		$lock_name  = self::session_lock_name( $token_hash );
-		$table      = SchemaInspector::table_identifier( $wpdb->prefix . self::TABLE_NAME );
+		$table      = SchemaInspector::table_identifier( InstallationScope::table_prefix() . self::TABLE_NAME );
 
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching
 		$lock = $wpdb->get_var( $wpdb->prepare( 'SELECT GET_LOCK(%s, 2)', $lock_name ) );
@@ -447,7 +448,7 @@ final class LoginSessionStore {
 
 		$token_hash = self::hash_token( $token );
 		$lock_name  = self::session_lock_name( $token_hash );
-		$table      = SchemaInspector::table_identifier( $wpdb->prefix . self::TABLE_NAME );
+		$table      = SchemaInspector::table_identifier( InstallationScope::table_prefix() . self::TABLE_NAME );
 
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching
 		$lock = $wpdb->get_var( $wpdb->prepare( 'SELECT GET_LOCK(%s, 2)', $lock_name ) );
@@ -521,7 +522,7 @@ final class LoginSessionStore {
 		}
 
 		$cutoff = max( 0, (int) ( $now ?? time() ) );
-		$table  = SchemaInspector::table_identifier( $wpdb->prefix . self::TABLE_NAME );
+		$table  = SchemaInspector::table_identifier( InstallationScope::table_prefix() . self::TABLE_NAME );
 
 		// phpcs:disable WordPress.DB.PreparedSQL.InterpolatedNotPrepared,PluginCheck.Security.DirectDB.UnescapedDBParameter
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching
@@ -537,9 +538,7 @@ final class LoginSessionStore {
 	}
 
 	public static function is_schema_current(): bool {
-		global $wpdb;
-
-		$table = $wpdb->prefix . self::TABLE_NAME;
+		$table = InstallationScope::table_prefix() . self::TABLE_NAME;
 		if ( ! SchemaInspector::table_exists( $table ) ) {
 			return false;
 		}
@@ -567,18 +566,14 @@ final class LoginSessionStore {
 	}
 
 	public static function is_hash_schema_current(): bool {
-		global $wpdb;
-
-		$table = $wpdb->prefix . self::TABLE_NAME;
+		$table = InstallationScope::table_prefix() . self::TABLE_NAME;
 
 		return self::is_schema_current()
 			&& EmailOTPProvider::column_supports_password_hash_storage( $table, 'email_code_hash' );
 	}
 
 	public static function is_auth_schema_current(): bool {
-		global $wpdb;
-
-		$table = $wpdb->prefix . self::TABLE_NAME;
+		$table = InstallationScope::table_prefix() . self::TABLE_NAME;
 		return self::is_hash_schema_current()
 			&& SchemaInspector::has_columns(
 				$table,
@@ -745,9 +740,7 @@ final class LoginSessionStore {
 	}
 
 	private static function get_raw_table_name(): string {
-		global $wpdb;
-
-		return $wpdb->prefix . self::TABLE_NAME;
+		return InstallationScope::table_prefix() . self::TABLE_NAME;
 	}
 
 	private static function get_table_identifier(): string {

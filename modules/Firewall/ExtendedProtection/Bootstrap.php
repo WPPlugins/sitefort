@@ -145,17 +145,24 @@ function sitefort_waf_is_admin_recovery_request( array $config, string $ip ): bo
         }
     }
 
-    foreach ( (array) ( $recovery['exact_paths'] ?? [] ) as $candidate ) {
-        $candidate = '/' . ltrim( strtolower( (string) $candidate ), '/' );
-        if ( $candidate !== '/' && $path === $candidate ) {
-            return true;
-        }
+    $paths = [ $path ];
+    if ( ! empty( $recovery['site_prefixed'] ) && substr_count( trim( $path, '/' ), '/' ) >= 1 ) {
+        $paths[] = '/' . explode( '/', ltrim( $path, '/' ), 2 )[1];
     }
 
-    foreach ( (array) ( $recovery['prefix_paths'] ?? [] ) as $candidate ) {
-        $candidate = '/' . ltrim( strtolower( (string) $candidate ), '/' );
-        if ( $candidate !== '/' && str_starts_with( $path, $candidate ) ) {
-            return true;
+    foreach ( $paths as $request_path ) {
+        foreach ( (array) ( $recovery['exact_paths'] ?? [] ) as $candidate ) {
+            $candidate = '/' . ltrim( strtolower( (string) $candidate ), '/' );
+            if ( $candidate !== '/' && $request_path === $candidate ) {
+                return true;
+            }
+        }
+
+        foreach ( (array) ( $recovery['prefix_paths'] ?? [] ) as $candidate ) {
+            $candidate = '/' . ltrim( strtolower( (string) $candidate ), '/' );
+            if ( $candidate !== '/' && str_starts_with( $request_path, $candidate ) ) {
+                return true;
+            }
         }
     }
 
@@ -256,6 +263,7 @@ function sitefort_waf_mark_verify_nonce_used( array $config, string $data_dir, s
         @file_put_contents( $file, $guard . json_encode( [] ), LOCK_EX );
     }
 
+    // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fopen -- Pre-WordPress bootstrap; WP_Filesystem is not loaded.
     $handle = @fopen( $file, 'c+' );
     if ( $handle === false ) {
         return false;
@@ -289,6 +297,7 @@ function sitefort_waf_mark_verify_nonce_used( array $config, string $data_dir, s
             if ( is_string( $payload ) ) {
                 rewind( $handle );
                 ftruncate( $handle, 0 );
+                // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fwrite -- Pre-WordPress bootstrap; WP_Filesystem is not loaded.
                 $written = fwrite( $handle, $payload );
                 fflush( $handle );
                 $result = is_int( $written ) && $written === strlen( $payload );
@@ -298,6 +307,7 @@ function sitefort_waf_mark_verify_nonce_used( array $config, string $data_dir, s
         flock( $handle, LOCK_UN );
     }
 
+    // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fclose -- Pre-WordPress bootstrap; WP_Filesystem is not loaded.
     fclose( $handle );
 
     return $result;
@@ -311,7 +321,13 @@ $sitefort_waf_config_file = $sitefort_waf_data_dir . '/waf-config.php';
 $sitefort_waf_config = false;
 
 if ( is_file( $sitefort_waf_config_file ) && is_readable( $sitefort_waf_config_file ) ) {
-    $sitefort_waf_config = @include $sitefort_waf_config_file;
+    // A file caught mid-copy fails open.
+    try {
+        $sitefort_waf_config = @include $sitefort_waf_config_file;
+    } catch ( \Throwable $sitefort_waf_include_error ) {
+        $sitefort_waf_config = false;
+        unset( $sitefort_waf_include_error );
+    }
 }
 
 if (
@@ -1096,6 +1112,45 @@ function sitefort_waf_write_all( $handle, string $data ): bool {
 }
 
 /**
+ * Binary search over the blocklist file's sorted, disjoint ranges: IPv4 as unsigned ints,
+ * IPv6 as 32-character hex strings.
+ */
+function sitefort_waf_ip_in_sorted_ranges( string $ip, array $blocklist ): bool {
+    $packed = @inet_pton( $ip );
+    if ( $packed === false ) {
+        return false;
+    }
+
+    $is_v4  = strlen( $packed ) === 4;
+    $needle = $is_v4 ? (int) unpack( 'N', $packed )[1] : bin2hex( $packed );
+    $ranges = $blocklist[ $is_v4 ? 'ipv4_ranges' : 'ipv6_ranges' ] ?? [];
+    if ( ! is_array( $ranges ) ) {
+        return false;
+    }
+
+    $low  = 0;
+    $high = count( $ranges ) - 1;
+    while ( $low <= $high ) {
+        $mid = ( $low + $high ) >> 1;
+        $start = $ranges[ $mid ][0] ?? null;
+        $end   = $ranges[ $mid ][1] ?? null;
+        if ( $start === null || $end === null ) {
+            return false;
+        }
+
+        if ( $is_v4 ? $needle < $start : strcmp( $needle, (string) $start ) < 0 ) {
+            $high = $mid - 1;
+        } elseif ( $is_v4 ? $needle > $end : strcmp( $needle, (string) $end ) > 0 ) {
+            $low = $mid + 1;
+        } else {
+            return true;
+        }
+    }
+
+    return false;
+}
+
+/**
  * Check whether an IP address falls within a given CIDR range.
  *
  * Supports both IPv4 and IPv6.
@@ -1348,6 +1403,7 @@ function sitefort_waf_search_rescue( array $config, string $data_dir, string $ip
 function sitefort_waf_search_trust_cache_file( string $data_dir, string $cache_key ): string {
     $cache_dir = $data_dir . '/waf-search-trust';
     if ( ! is_dir( $cache_dir ) ) {
+        // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_mkdir -- Pre-WordPress bootstrap; WP_Filesystem is not loaded.
         @mkdir( $cache_dir, 0755, true );
     }
 
@@ -1364,6 +1420,7 @@ function sitefort_waf_search_trust_cache_file( string $data_dir, string $cache_k
 function sitefort_waf_search_trust_lock_file( string $data_dir, string $cache_key ): string {
     $cache_dir = $data_dir . '/waf-search-trust';
     if ( ! is_dir( $cache_dir ) ) {
+        // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_mkdir -- Pre-WordPress bootstrap; WP_Filesystem is not loaded.
         @mkdir( $cache_dir, 0755, true );
     }
 
@@ -1581,6 +1638,7 @@ function sitefort_waf_search_trust_cache_compact( array $data, int $now ): array
 function sitefort_waf_rate_limit_file( string $data_dir, string $ip ): string {
     $rate_dir = $data_dir . '/waf-rates';
     if ( ! is_dir( $rate_dir ) ) {
+        // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_mkdir -- Pre-WordPress bootstrap; WP_Filesystem is not loaded.
         @mkdir( $rate_dir, 0755, true );
     }
 
@@ -1717,7 +1775,12 @@ if (
     && is_file( $sitefort_waf_blocklist_file )
     && is_readable( $sitefort_waf_blocklist_file )
 ) {
-    $sitefort_waf_blocklist = @include $sitefort_waf_blocklist_file;
+    try {
+        $sitefort_waf_blocklist = @include $sitefort_waf_blocklist_file;
+    } catch ( \Throwable $sitefort_waf_include_error ) {
+        $sitefort_waf_blocklist = null;
+        unset( $sitefort_waf_include_error );
+    }
 
     if (
         is_array( $sitefort_waf_blocklist )
@@ -1733,7 +1796,9 @@ if (
             $sitefort_waf_community_blocked = true;
         }
 
-        if ( ! $sitefort_waf_community_blocked && ! empty( $sitefort_waf_blocklist['cidrs'] ) && is_array( $sitefort_waf_blocklist['cidrs'] ) ) {
+        if ( ! $sitefort_waf_community_blocked && (int) ( $sitefort_waf_blocklist['format'] ?? 0 ) === 2 ) {
+            $sitefort_waf_community_blocked = sitefort_waf_ip_in_sorted_ranges( $sitefort_waf_ip, $sitefort_waf_blocklist );
+        } elseif ( ! $sitefort_waf_community_blocked && ! empty( $sitefort_waf_blocklist['cidrs'] ) && is_array( $sitefort_waf_blocklist['cidrs'] ) ) {
             foreach ( $sitefort_waf_blocklist['cidrs'] as $sitefort_waf_bl_cidr ) {
                 if ( sitefort_waf_ip_in_cidr( $sitefort_waf_ip, $sitefort_waf_bl_cidr ) ) {
                     $sitefort_waf_community_blocked = true;
@@ -1890,7 +1955,7 @@ if ( ! empty( $sitefort_waf_policy['rate_limit_enabled'] ) ) {
     $sitefort_waf_rl_max_entries_per_shard = 2048;
 
     if ( ! is_file( $sitefort_waf_rl_file ) ) {
-        // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents -- Standalone pre-WordPress bootstrap initializes its own rate-limit state file before WordPress is loaded.
+        // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents,PluginCheck.CodeAnalysis.WriteFile.PluginDirectoryWrite -- Writes to the sitefort-data copy, not the plugin folder. Standalone pre-WordPress bootstrap initializes its own rate-limit state file before WordPress is loaded.
         @file_put_contents( $sitefort_waf_rl_file, $sitefort_waf_rl_guard . json_encode( [] ), LOCK_EX );
     }
 
@@ -1986,7 +2051,7 @@ if ( ! empty( $sitefort_waf_policy['rate_limit_enabled'] ) ) {
             // Write the updated data back (with PHP guard prefix).
             ftruncate( $sitefort_waf_rl_fp, 0 );
             rewind( $sitefort_waf_rl_fp );
-            // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fwrite -- Standalone pre-WordPress bootstrap persists rate-limit state via its locked file handle.
+            // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fwrite,PluginCheck.CodeAnalysis.WriteFile.PluginDirectoryWrite -- Writes to the sitefort-data copy, not the plugin folder. Standalone pre-WordPress bootstrap persists rate-limit state via its locked file handle.
             fwrite( $sitefort_waf_rl_fp, $sitefort_waf_rl_guard . json_encode( $sitefort_waf_rl_data ) );
             fflush( $sitefort_waf_rl_fp );
             flock( $sitefort_waf_rl_fp, LOCK_UN );

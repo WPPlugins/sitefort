@@ -9,6 +9,7 @@ use SiteFort\Includes\Capabilities;
 use SiteFort\Includes\RequestInput;
 use SiteFort\Modules\Firewall\FirewallConfigService;
 use SiteFort\Modules\Hardening\Hardening;
+use SiteFort\Includes\InstallationScope;
 
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;
@@ -73,6 +74,29 @@ class Admin {
 		return $current_page === $this->plugin_name || str_starts_with( $current_page, $this->plugin_name . '-' );
 	}
 
+	/** Keep WordPress navigation tied to the registered SiteFort parent. */
+	public function menu_parent( string $parent ): string {
+		return $this->is_sitefort_admin_page() && Capabilities::can_manage_plugin() ? $this->plugin_name : $parent;
+	}
+
+	public function menu_submenu( $submenu ) {
+		return $this->is_sitefort_admin_page() && Capabilities::can_manage_plugin() ? $this->get_current_admin_page_slug() : $submenu;
+	}
+
+	/** Preserve authorized old dashboard links after moving management to Network Admin. */
+	public function redirect_site_admin_link(): void {
+		if ( ! is_multisite() || is_network_admin() || wp_doing_ajax() || ! $this->is_sitefort_admin_page() || ! Capabilities::can_manage_plugin() ) {
+			return;
+		}
+		$args = [ 'page' => $this->get_current_admin_page_slug() ];
+		$tab = sanitize_key( (string) RequestInput::scalar( INPUT_GET, 'tab' ) );
+		if ( $tab !== '' ) {
+			$args['tab'] = $tab;
+		}
+		wp_safe_redirect( add_query_arg( $args, network_admin_url( 'admin.php' ) ) );
+		exit;
+	}
+
 	/**
 	 * Enqueue assets that are needed across wp-admin while the SiteFort menu exists.
 	 *
@@ -116,16 +140,9 @@ class Admin {
 		$default_entry = isset( $build_meta['defaultEntry'] ) && is_string( $build_meta['defaultEntry'] )
 			? $build_meta['defaultEntry']
 			: 'dashboard';
-		$network_entry = isset( $build_meta['networkEntry'] ) && is_string( $build_meta['networkEntry'] )
-			? $build_meta['networkEntry']
-			: $default_entry;
 		$page_map      = isset( $build_meta['pageMap'] ) && is_array( $build_meta['pageMap'] )
 			? $build_meta['pageMap']
 			: [];
-
-		if ( is_network_admin() ) {
-			return $network_entry;
-		}
 
 		if ( isset( $page_map[ $current_page ] ) && is_string( $page_map[ $current_page ] ) ) {
 			return $page_map[ $current_page ];
@@ -250,17 +267,17 @@ class Admin {
 			'pluginName'       => $this->plugin_name,
 			'version'          => $this->version,
 			'assetsUrl'        => SITEFORT_PLUGIN_URL . 'assets/admin-app/',
-			'adminUrl'         => admin_url(),
+			'adminUrl'         => InstallationScope::admin_url(),
+			'securityScope'    => InstallationScope::describe(),
 			'locale'           => get_user_locale(),
 			'timezone'         => wp_timezone_string(),
-			'startOfWeek'      => (int) get_option( 'start_of_week', 0 ),
+			'startOfWeek'      => (int) \get_option( 'start_of_week', 0 ),
 			'ajaxUrl'          => admin_url( 'admin-ajax.php' ),
 			// Both bases matter on subdirectory installs: front-end routes (custom login
 			// slug) hang off home_url, core files (wp-signup.php) off site_url.
 			'homeUrl'          => home_url( '/' ),
 			'siteUrl'          => site_url( '/' ),
 			'networkAdminUrl'  => is_network_admin() ? network_admin_url() : admin_url(),
-			'isNetworkAdmin'   => is_network_admin(),
 			'currentPage'      => $current_page,
 			'currentUserEmail' => (string) wp_get_current_user()->user_email,
 			'branding'         => $this->get_branding_data(),
@@ -328,7 +345,7 @@ class Admin {
 			'hardeningCount'     => $hardening_count,
 			'loginProtection'    => ! empty( $harden_settings['limit_login_attempts_enabled'] ),
 			'scanned'            => (int) \SiteFort\Includes\SettingsStore::get_field( \SiteFort\Includes\SettingsStore::COL_STATE, 'scans_completed', 0 ) > 0,
-			'dismissed'          => \SiteFort\Includes\SettingsStore::get_field( \SiteFort\Includes\SettingsStore::COL_STATE, 'setup_dismissed', '' ) === '1',
+			'dismissed'          => $this->is_setup_done(),
 		];
 		$localize_data['licenseStatus'] = $effective_license_status;
 		$localize_data['licensePlan']   = (string) ( $cloud_all['license_plan'] ?? 'free' );
@@ -382,6 +399,9 @@ class Admin {
 	 * Add the admin menu and submenus.
 	 */
 	public function add_admin_menu(): void {
+		if ( is_multisite() && ! is_network_admin() ) {
+			return;
+		}
 		$cloud_all       = \SiteFort\Modules\Cloud\Service\CloudSettings::get_all();
 		$cloud_has_creds = ! empty( $cloud_all['site_token'] ) && ! empty( $cloud_all['site_secret'] );
 		$license_status  = (string) ( $cloud_all['license_status'] ?? '' );
@@ -429,7 +449,6 @@ class Admin {
 			$this->plugin_name . '-scanner',
 			array( $this, 'display_react_admin_page' )
 		);
-
 		add_submenu_page(
 			$this->plugin_name,
 			esc_html__( 'Hardening', 'sitefort' ),
@@ -523,6 +542,12 @@ class Admin {
 	 * Display the admin page container for the React application.
 	 */
 	public function display_react_admin_page(): void {
+		if ( ! Capabilities::can_manage_plugin() ) {
+			wp_die( esc_html__( 'You are not allowed to manage SiteFort.', 'sitefort' ) );
+		}
+		if ( InstallationScope::is_network_installation() ) {
+			echo '<div class="notice notice-info inline"><p>' . esc_html__( 'SiteFort protects this WordPress installation with shared security settings, account protection and one cloud connection. Changes affect every participating network and site.', 'sitefort' ) . '</p></div>';
+		}
 		$branding = class_exists( '\\SiteFort\\Modules\\WhiteLabel\\WhiteLabel' )
 			? \SiteFort\Modules\WhiteLabel\WhiteLabel::get_active_branding()
 			: [];
@@ -550,22 +575,22 @@ class Admin {
 	 * Setup is done once the wizard is finished or closed. Connecting an account no longer
 	 * counts, since the account step is optional and comes last.
 	 */
+	/** Setup is complete once the wizard is finished or a license is activated. */
 	private function is_setup_done(): bool {
 		$state = \SiteFort\Includes\SettingsStore::COL_STATE;
-
-		// Sites connected under the old flow counted as set up. Keep them that way, once.
-		if ( (string) \SiteFort\Includes\SettingsStore::get_field( $state, 'setup_flow', '' ) !== '2' ) {
-			$cloud_all = \SiteFort\Modules\Cloud\Service\CloudSettings::get_all();
-			$connected = ! empty( $cloud_all['site_token'] )
-				&& ! empty( $cloud_all['site_secret'] )
-				&& (string) ( $cloud_all['license_status'] ?? '' ) !== '';
-			if ( $connected ) {
-				\SiteFort\Includes\SettingsStore::set_field( $state, 'setup_dismissed', '1' );
-			}
-			\SiteFort\Includes\SettingsStore::set_field( $state, 'setup_flow', '2' );
+		if ( \SiteFort\Includes\SettingsStore::get_field( $state, 'setup_dismissed', '' ) === '1' ) {
+			return true;
 		}
 
-		return \SiteFort\Includes\SettingsStore::get_field( $state, 'setup_dismissed', '' ) === '1';
+		$cloud_all = \SiteFort\Modules\Cloud\Service\CloudSettings::get_all();
+		$activated = ! empty( $cloud_all['site_token'] )
+			&& ! empty( $cloud_all['site_secret'] )
+			&& (string) ( $cloud_all['license_status'] ?? '' ) === 'active';
+		if ( $activated ) {
+			\SiteFort\Includes\SettingsStore::set_field( $state, 'setup_dismissed', '1' );
+		}
+
+		return $activated;
 	}
 
 	/**
@@ -597,7 +622,7 @@ class Admin {
 
 		return [
 			'plugin_name' => ! empty( $branding['plugin_name'] ) ? sanitize_text_field( (string) $branding['plugin_name'] ) : 'SiteFort',
-			'setup_url'   => admin_url( 'admin.php?page=' . $this->plugin_name ),
+			'setup_url'   => InstallationScope::admin_url( 'admin.php?page=' . $this->plugin_name ),
 			'nonce'       => wp_create_nonce( 'sitefort_dismiss_notice' ),
 			'ajax_url'    => admin_url( 'admin-ajax.php' ),
 		];

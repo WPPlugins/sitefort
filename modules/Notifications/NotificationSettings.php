@@ -11,6 +11,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 use SiteFort\Includes\SecretManager;
 use SiteFort\Includes\SettingsStore;
 use SiteFort\Includes\Capabilities;
+use SiteFort\Includes\InstallationScope;
 
 class NotificationSettings {
 
@@ -548,7 +549,7 @@ class NotificationSettings {
 	}
 
 	public function get_fallback_recipient_email(): string {
-		$admin_email = self::normalize_email_address( (string) get_option( 'admin_email' ) );
+		$admin_email = self::normalize_email_address( (string) InstallationScope::admin_email() );
 		return '' !== $admin_email && is_email( $admin_email ) ? $admin_email : '';
 	}
 
@@ -557,8 +558,8 @@ class NotificationSettings {
 	 */
 	public function get_available_admin_contacts(): array {
 		$group_label = is_multisite()
-			? __( 'All Network Administrators', 'sitefort' )
-			: __( 'All "Administrator" Users', 'sitefort' );
+			? __( 'All network administrators', 'sitefort' )
+			: __( 'All administrators', 'sitefort' );
 		$group_description = is_multisite()
 			? __( 'Send notifications to every current network administrator with SiteFort access.', 'sitefort' )
 			: __( 'Send notifications to every current WordPress administrator account.', 'sitefort' );

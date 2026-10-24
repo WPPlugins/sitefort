@@ -7,6 +7,7 @@ namespace SiteFort\Modules\Cloud\Migrations;
 use SiteFort\Core\Database\Migration;
 use SiteFort\Core\Database\SchemaInspector;
 use SiteFort\Core\Installer;
+use SiteFort\Includes\InstallationScope;
 
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;
@@ -24,9 +25,7 @@ final class OutboundEventSchemaV2 implements Migration {
 	}
 
 	public function is_applied(): bool {
-		global $wpdb;
-
-		$table = $wpdb->prefix . 'sitefort_outbound_events';
+		$table = InstallationScope::table_prefix() . 'sitefort_outbound_events';
 		return SchemaInspector::table_exists( $table )
 			&& SchemaInspector::has_columns( $table, [ 'payload_bytes' ] )
 			&& SchemaInspector::has_indexes( $table, [ 'idx_capacity' ] )

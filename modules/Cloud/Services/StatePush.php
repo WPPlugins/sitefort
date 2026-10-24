@@ -15,6 +15,7 @@ use SiteFort\Modules\Cloud\Service\CloudSettings;
 use SiteFort\Modules\Firewall\FirewallConfigService;
 use SiteFort\Modules\Firewall\LockoutManager;
 use SiteFort\Modules\Hardening\LockoutRegistry;
+use SiteFort\Includes\InstallationScope;
 
 require_once __DIR__ . '/PeriodicSync.php';
 
@@ -105,17 +106,14 @@ class StatePush {
 		// Scan lifecycle updates.
 		add_action( 'sitefort_scan_started', [ __CLASS__, 'mark_scan_results_dirty' ] );
 		add_action( 'sitefort_scan_results_processed', [ __CLASS__, 'mark_scan_results_dirty' ] );
-		add_action( 'sitefort_scan_cancelled', [ __CLASS__, 'mark_scan_results_dirty' ] );
 		add_action( 'sitefort_scan_completed', [ __CLASS__, 'mark_scan_results_dirty' ] );
 		add_action( 'sitefort_scan_stopped', [ __CLASS__, 'mark_scan_results_dirty' ] );
 		add_action( 'sitefort_scan_failed', [ __CLASS__, 'mark_scan_results_dirty' ] );
-		add_action( 'sitefort_scan_cancelled', [ __CLASS__, 'push_terminal_scan_state' ], 20 );
 		add_action( 'sitefort_scan_completed', [ __CLASS__, 'push_terminal_scan_state' ], 20 );
 		add_action( 'sitefort_scan_stopped', [ __CLASS__, 'push_terminal_scan_state' ], 20 );
 		add_action( 'sitefort_scan_failed', [ __CLASS__, 'push_terminal_scan_state' ], 20 );
 		add_action( 'sitefort_scan_started', [ __CLASS__, 'mark_site_health_dirty' ] );
 		add_action( 'sitefort_scan_results_processed', [ __CLASS__, 'mark_site_health_dirty' ] );
-		add_action( 'sitefort_scan_cancelled', [ __CLASS__, 'mark_site_health_dirty' ] );
 		add_action( 'sitefort_scan_completed', [ __CLASS__, 'mark_site_health_dirty' ] );
 		add_action( 'sitefort_scan_stopped', [ __CLASS__, 'mark_site_health_dirty' ] );
 		add_action( 'sitefort_scan_failed', [ __CLASS__, 'mark_site_health_dirty' ] );
@@ -127,7 +125,7 @@ class StatePush {
 			'sitefort_settings_saved_twofa', 'sitefort_2fa_enrolled', 'sitefort_2fa_disabled',
 			'sitefort_2fa_reset_by_admin', 'sitefort_2fa_method_changed',
 			'user_register', 'deleted_user', 'remove_user_from_blog',
-			'set_user_role', 'add_user_role', 'remove_user_role',
+			'set_user_role', 'add_user_role', 'remove_user_role', 'granted_super_admin', 'revoked_super_admin',
 		] as $event ) {
 			add_action( $event, [ __CLASS__, 'mark_two_factor_dirty' ], 20, 0 );
 			add_action( $event, [ __CLASS__, 'mark_site_health_dirty' ], 20, 0 );
@@ -180,7 +178,7 @@ class StatePush {
 		);
 
 		if ( $next !== $dirty ) {
-			set_transient( self::DIRTY_KEY, wp_json_encode( $next ), self::DIRTY_TTL );
+			InstallationScope::set_transient( self::DIRTY_KEY, wp_json_encode( $next ), self::DIRTY_TTL );
 		}
 
 		if ( $schedule_dispatch ) {
@@ -194,7 +192,7 @@ class StatePush {
 	 * @return string[]
 	 */
 	private static function get_dirty_domains(): array {
-		$raw = get_transient( self::DIRTY_KEY );
+		$raw = InstallationScope::get_transient( self::DIRTY_KEY );
 		if ( ! is_string( $raw ) || $raw === '' ) {
 			return [];
 		}
@@ -213,9 +211,9 @@ class StatePush {
 
 		if ( count( $valid ) !== count( $decoded ) ) {
 			if ( empty( $valid ) ) {
-				delete_transient( self::DIRTY_KEY );
+				InstallationScope::delete_transient( self::DIRTY_KEY );
 			} else {
-				set_transient( self::DIRTY_KEY, wp_json_encode( $valid ), self::DIRTY_TTL );
+				InstallationScope::set_transient( self::DIRTY_KEY, wp_json_encode( $valid ), self::DIRTY_TTL );
 			}
 		}
 
@@ -234,9 +232,9 @@ class StatePush {
 
 		$remaining = array_values( array_diff( self::get_dirty_domains(), $domains ) );
 		if ( empty( $remaining ) ) {
-			delete_transient( self::DIRTY_KEY );
+			InstallationScope::delete_transient( self::DIRTY_KEY );
 		} else {
-			set_transient( self::DIRTY_KEY, wp_json_encode( $remaining ), self::DIRTY_TTL );
+			InstallationScope::set_transient( self::DIRTY_KEY, wp_json_encode( $remaining ), self::DIRTY_TTL );
 		}
 	}
 
@@ -246,7 +244,7 @@ class StatePush {
 		} else {
 			$dirty = self::get_dirty_domains();
 			if ( $dirty ) {
-				set_transient( self::DIRTY_KEY, wp_json_encode( $dirty ), self::DIRTY_TTL );
+				InstallationScope::set_transient( self::DIRTY_KEY, wp_json_encode( $dirty ), self::DIRTY_TTL );
 			}
 		}
 		return $result;
@@ -458,19 +456,19 @@ class StatePush {
 	 * Import and remove payload-bearing schedules created before the outbox upgrade.
 	 */
 	public static function retire_legacy_payload_schedules(): void {
-		if ( get_option( self::LEGACY_SCHEDULE_CLEANUP_OPTION, false ) ) {
+		if ( InstallationScope::get_option( self::LEGACY_SCHEDULE_CLEANUP_OPTION, false ) ) {
 			return;
 		}
-		if ( get_transient( self::LEGACY_SCHEDULE_CLEANUP_LOCK ) ) {
+		if ( InstallationScope::get_transient( self::LEGACY_SCHEDULE_CLEANUP_LOCK ) ) {
 			return;
 		}
 
-		set_transient( self::LEGACY_SCHEDULE_CLEANUP_LOCK, '1', 5 * MINUTE_IN_SECONDS );
+		InstallationScope::set_transient( self::LEGACY_SCHEDULE_CLEANUP_LOCK, '1', 5 * MINUTE_IN_SECONDS );
 		$remaining = self::retire_legacy_wp_cron_schedules();
 		$remaining = self::retire_legacy_action_scheduler_schedules() || $remaining;
 
 		if ( ! $remaining ) {
-			update_option( self::LEGACY_SCHEDULE_CLEANUP_OPTION, '1', false );
+			InstallationScope::update_option( self::LEGACY_SCHEDULE_CLEANUP_OPTION, '1', false );
 		}
 	}
 
@@ -547,7 +545,7 @@ class StatePush {
 						continue;
 					}
 
-					$result = wp_unschedule_event( (int) $timestamp, $hook, $args, true );
+					$result = InstallationScope::wp_unschedule_event( (int) $timestamp, $hook, $args, true );
 					if ( is_wp_error( $result ) || ! $result ) {
 						$remaining = true;
 						self::log_legacy_cleanup_error( is_wp_error( $result ) ? $result->get_error_message() : 'WP-Cron rejected the unschedule request.' );
@@ -567,7 +565,7 @@ class StatePush {
 		$remaining = false;
 		try {
 			foreach ( [ self::NOTIFICATION_DISPATCH_HOOK, self::AUDIT_DISPATCH_HOOK ] as $hook ) {
-				$actions = \as_get_scheduled_actions(
+				$actions = InstallationScope::as_get_scheduled_actions(
 					[
 						'hook'     => $hook,
 						'status'   => 'pending',
@@ -592,7 +590,7 @@ class StatePush {
 					}
 
 					$group = method_exists( $action, 'get_group' ) ? (string) $action->get_group() : '';
-					if ( null === \as_unschedule_action( $hook, $args, $group ) ) {
+					if ( null === InstallationScope::as_unschedule_action( $hook, $args, $group ) ) {
 						$remaining = true;
 						self::log_legacy_cleanup_error( 'Action Scheduler rejected the unschedule request.' );
 					}
@@ -627,6 +625,9 @@ class StatePush {
 	}
 
 	private function build_environment_payload(): array {
+		if ( ! InstallationScope::is_owner() ) {
+			return InstallationScope::on_owner( function (): array { return $this->build_environment_payload(); } );
+		}
 		global $wp_version;
 		$cloud_settings = CloudSettings::get_all();
 		$connector_plugin_file = defined( 'SITEFORT_PLUGIN_FILE' ) ? plugin_basename( SITEFORT_PLUGIN_FILE ) : '';
@@ -639,7 +640,8 @@ class StatePush {
 		$plugins_data = [];
 		if ( function_exists( 'get_plugins' ) ) {
 			$all_plugins = get_plugins();
-			$active = (array) get_option( 'active_plugins', [] );
+			$active = (array) \get_option( 'active_plugins', [] );
+			$network_active = is_multisite() ? (array) get_network_option( get_main_network_id(), 'active_sitewide_plugins', [] ) : [];
 			foreach ( $all_plugins as $file => $meta ) {
 				$update_info    = $update_responses[ $file ] ?? null;
 				$new_version    = is_object( $update_info ) ? ( $update_info->new_version ?? null ) : null;
@@ -647,7 +649,10 @@ class StatePush {
 					'file'             => $file,
 					'name'             => $meta['Name'] ?? '',
 					'version'          => $meta['Version'] ?? '',
-					'active'           => in_array( $file, $active, true ),
+					'active'           => in_array( $file, $active, true ) || isset( $network_active[ $file ] ),
+					'site_active' => in_array( $file, $active, true ),
+					'network_active' => isset( $network_active[ $file ] ),
+					'activation_scope' => isset( $network_active[ $file ] ) ? 'network' : 'site',
 					'is_connector'     => ( '' !== $connector_plugin_file && $file === $connector_plugin_file ),
 					'update_available' => $new_version !== null,
 					'new_version'      => $new_version,
@@ -681,10 +686,11 @@ class StatePush {
 			'wp_version'      => $wp_version ?? '',
 			'php_version'     => PHP_VERSION,
 			'plugin_version'  => $plugin_version,
-			'site_name'       => (string) get_option( 'blogname', '' ),
+			'site_name'       => (string) \get_option( 'blogname', '' ),
 			'console_enabled' => ! empty( $cloud_settings['console_enabled'] ),
 			'connector_plugin_file' => $connector_plugin_file,
 			'multisite'       => is_multisite(),
+			'security_scope' => InstallationScope::describe(),
 			'plugins'         => $plugins_data,
 			'themes'          => $themes_data,
 			'active_theme'    => $active_theme,
@@ -1272,7 +1278,7 @@ class StatePush {
 		// Count enrollment stats per role.
 		$enrollment = [];
 		global $wpdb;
-		$table = self::table_identifier( $wpdb->prefix . 'sitefort_two_factor' );
+		$table = self::table_identifier( InstallationScope::table_prefix() . 'sitefort_two_factor' );
 		$table_name = trim( $table, '`' );
 
 		// Check table exists before querying.
@@ -1283,7 +1289,7 @@ class StatePush {
 			// phpcs:enable WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.PreparedSQL.InterpolatedNotPrepared,PluginCheck.Security.DirectDB.UnescapedDBParameter
 			$enrolled_lookup = array_fill_keys( $enrolled_ids, true );
 
-			$admin_users      = array_map( 'intval', get_users( [ 'role' => 'administrator', 'fields' => 'ID' ] ) );
+			$admin_users      = \SiteFort\Modules\TwoFactor\UserDirectory::user_ids_with_role( 'administrator' );
 			$total_admins     = count( $admin_users );
 			$enrolled_admins  = count(
 				array_filter(
@@ -1296,7 +1302,7 @@ class StatePush {
 
 			$required_user_ids = [];
 			foreach ( $role_scope as $role ) {
-				$role_user_ids = array_values( array_unique( array_map( 'intval', get_users( [ 'role' => $role, 'fields' => 'ID' ] ) ) ) );
+				$role_user_ids = array_values( array_unique( \SiteFort\Modules\TwoFactor\UserDirectory::user_ids_with_role( (string) $role ) ) );
 				$role_enrollment[ $role ] = [
 					'total'    => count( $role_user_ids ),
 					'enrolled' => count(
@@ -1453,7 +1459,7 @@ class StatePush {
 		);
 
 		// Rate limit hits in last hour.
-		$rate_table = self::table_identifier( $wpdb->prefix . 'sitefort_rate_limits' );
+		$rate_table = self::table_identifier( InstallationScope::table_prefix() . 'sitefort_rate_limits' );
 		$rate_table_name = trim( $rate_table, '`' );
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Checks existence of a plugin-owned rate-limit table before reading aggregates.
 		if ( $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $rate_table_name ) ) === $rate_table_name ) {
@@ -1470,7 +1476,7 @@ class StatePush {
 		}
 
 		// WAF blocks in last hour (from firewall_events table).
-		$fw_table = self::table_identifier( $wpdb->prefix . 'sitefort_firewall_events' );
+		$fw_table = self::table_identifier( InstallationScope::table_prefix() . 'sitefort_firewall_events' );
 		$fw_table_name = trim( $fw_table, '`' );
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Checks existence of a plugin-owned firewall events table before reading aggregates.
 		if ( $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $wpdb->esc_like( $fw_table_name ) ) ) === $fw_table_name ) {
@@ -1599,7 +1605,7 @@ class StatePush {
 			// Authentication
 			'User Login', 'User Logout', 'Login Failed',
 			// User management
-			'User Registered', 'User Deleted', 'User Role Changed',
+			'User Registered', 'User Deleted', 'User Role Changed', 'Super Admin Granted', 'Super Admin Revoked',
 			// Password
 			'Password Changed', 'Password Reset Requested', 'Password Reset Completed',
 			'Application Password Created', 'Application Password Deleted',
@@ -1674,7 +1680,7 @@ class StatePush {
 	 * No HTTP request is made from the admin request that performs the import.
 	 */
 	public static function import_legacy_audit_buffer(): void {
-		$queued = get_option( self::AUDIT_REPORTING_BUFFER_OPTION, [] );
+		$queued = InstallationScope::get_option( self::AUDIT_REPORTING_BUFFER_OPTION, [] );
 		if ( empty( $queued ) || ! is_array( $queued ) || self::get_api_settings() === null ) {
 			return;
 		}
@@ -1765,7 +1771,7 @@ class StatePush {
 		}
 
 		try {
-			$queued = get_option( self::AUDIT_REPORTING_BUFFER_OPTION, [] );
+			$queued = InstallationScope::get_option( self::AUDIT_REPORTING_BUFFER_OPTION, [] );
 			if ( ! is_array( $queued ) ) {
 				$queued = [];
 			}
@@ -1776,14 +1782,14 @@ class StatePush {
 			if ( count( $queued ) > self::AUDIT_REPORTING_BUFFER_MAX_EVENTS ) {
 				$dropped = count( $queued ) - self::AUDIT_REPORTING_BUFFER_MAX_EVENTS;
 				$queued = array_slice( $queued, -self::AUDIT_REPORTING_BUFFER_MAX_EVENTS );
-				if ( ! get_transient( 'sitefort_audit_buffer_overflow_log' ) ) {
-					set_transient( 'sitefort_audit_buffer_overflow_log', '1', 5 * MINUTE_IN_SECONDS );
+				if ( ! InstallationScope::get_transient( 'sitefort_audit_buffer_overflow_log' ) ) {
+					InstallationScope::set_transient( 'sitefort_audit_buffer_overflow_log', '1', 5 * MINUTE_IN_SECONDS );
 					sitefort_log( sprintf( '[SiteFort] Audit delivery fallback dropped %d oldest event(s) at its 500-event safety limit.', $dropped ) );
 				}
 			}
 
-			$updated = update_option( self::AUDIT_REPORTING_BUFFER_OPTION, $queued, false );
-			if ( $updated || get_option( self::AUDIT_REPORTING_BUFFER_OPTION, [] ) === $queued ) {
+			$updated = InstallationScope::update_option( self::AUDIT_REPORTING_BUFFER_OPTION, $queued, false );
+			if ( $updated || InstallationScope::get_option( self::AUDIT_REPORTING_BUFFER_OPTION, [] ) === $queued ) {
 				OutboundEventDispatcher::schedule_audit( self::AUDIT_REPORTING_DISPATCH_DELAY );
 			} else {
 				$outbound_event = self::build_audit_reporting_event( $events );
@@ -1810,8 +1816,8 @@ class StatePush {
 		}
 
 		try {
-			$queued = get_option( self::AUDIT_REPORTING_BUFFER_OPTION, [] );
-			delete_option( self::AUDIT_REPORTING_BUFFER_OPTION );
+			$queued = InstallationScope::get_option( self::AUDIT_REPORTING_BUFFER_OPTION, [] );
+			InstallationScope::delete_option( self::AUDIT_REPORTING_BUFFER_OPTION );
 		} finally {
 			self::release_audit_reporting_buffer_lock( $lock_token );
 		}
@@ -1939,7 +1945,7 @@ class StatePush {
 
 		for ( $attempt = 0; $attempt < self::AUDIT_REPORTING_BUFFER_LOCK_ATTEMPTS; $attempt++ ) {
 			$expires_at = time() + self::AUDIT_REPORTING_BUFFER_LOCK_TTL;
-			if ( add_option(
+			if ( InstallationScope::add_option(
 				self::AUDIT_REPORTING_BUFFER_LOCK_OPTION,
 				[
 					'token'      => $token,
@@ -1951,10 +1957,10 @@ class StatePush {
 				return $token;
 			}
 
-			$lock = get_option( self::AUDIT_REPORTING_BUFFER_LOCK_OPTION, [] );
+			$lock = InstallationScope::get_option( self::AUDIT_REPORTING_BUFFER_LOCK_OPTION, [] );
 			$locked_until = is_array( $lock ) ? (int) ( $lock['expires_at'] ?? 0 ) : 0;
 			if ( $locked_until <= time() ) {
-				delete_option( self::AUDIT_REPORTING_BUFFER_LOCK_OPTION );
+				InstallationScope::delete_option( self::AUDIT_REPORTING_BUFFER_LOCK_OPTION );
 				continue;
 			}
 
@@ -1965,9 +1971,9 @@ class StatePush {
 	}
 
 	private static function release_audit_reporting_buffer_lock( string $token ): void {
-		$lock = get_option( self::AUDIT_REPORTING_BUFFER_LOCK_OPTION, [] );
+		$lock = InstallationScope::get_option( self::AUDIT_REPORTING_BUFFER_LOCK_OPTION, [] );
 		if ( is_array( $lock ) && hash_equals( $token, (string) ( $lock['token'] ?? '' ) ) ) {
-			delete_option( self::AUDIT_REPORTING_BUFFER_LOCK_OPTION );
+			InstallationScope::delete_option( self::AUDIT_REPORTING_BUFFER_LOCK_OPTION );
 		}
 	}
 
@@ -2480,12 +2486,12 @@ class StatePush {
 		if ( ! \SiteFort\Includes\RequestContext::is_privileged() ) {
 			return;
 		}
-		$stored = (int) get_option( self::SCHEMA_VERSION_OPTION, 0 );
+		$stored = (int) InstallationScope::get_option( self::SCHEMA_VERSION_OPTION, 0 );
 		if ( $stored >= self::SNAPSHOT_SCHEMA_VERSION ) {
 			return;
 		}
 
-		update_option( self::SCHEMA_VERSION_OPTION, self::SNAPSHOT_SCHEMA_VERSION, true );
+		InstallationScope::update_option( self::SCHEMA_VERSION_OPTION, self::SNAPSHOT_SCHEMA_VERSION, true );
 		self::schedule_full_push();
 	}
 }

@@ -50,5 +50,5 @@ $sitefort_preheader      = sprintf( $sitefort_summary_format, $sitefort_site_nam
 </table>
 
 <div class="btn-container">
-	<a href="<?php echo esc_url( admin_url( 'admin.php?page=sitefort' ) ); ?>" class="btn"><?php esc_html_e( 'View security dashboard', 'sitefort' ); ?></a>
+	<a href="<?php echo esc_url( \SiteFort\Includes\InstallationScope::admin_url( 'admin.php?page=sitefort' ) ); ?>" class="btn"><?php esc_html_e( 'View security dashboard', 'sitefort' ); ?></a>
 </div>

@@ -77,6 +77,9 @@
   "admin/app/src/entries/audit-log.tsx": [
     "assets/admin-app/pages/audit-log.js"
   ],
+  "admin/app/src/hooks/useUnsavedChanges.ts": [
+    "assets/admin-app/pages/settings.js"
+  ],
   "admin/app/src/components/settings/ScannerTab.tsx": [
     "assets/admin-app/pages/settings.js"
   ],
@@ -106,12 +109,6 @@
   ],
   "admin/app/src/entries/tools.tsx": [
     "assets/admin-app/pages/tools.js"
-  ],
-  "admin/app/src/components/NetworkAdmin.tsx": [
-    "assets/admin-app/pages/network.js"
-  ],
-  "admin/app/src/entries/network.tsx": [
-    "assets/admin-app/pages/network.js"
   ],
   "admin/app/src/account.css?inline": [
     "assets/admin-app/pages/account-security.js"
@@ -233,6 +230,9 @@
   "admin/app/src/components/common/Toggle.tsx": [
     "assets/admin-app/chunks/shared.js"
   ],
+  "admin/app/src/components/common/DaysInput.tsx": [
+    "assets/admin-app/chunks/shared.js"
+  ],
   "admin/app/src/components/skeletons/TabContentSkeleton.tsx": [
     "assets/admin-app/chunks/shared.js"
   ],
@@ -248,16 +248,16 @@
   "admin/app/src/components/common/SaveButton.tsx": [
     "assets/admin-app/chunks/shared.js"
   ],
-  "admin/app/src/components/common/SettingRow.tsx": [
+  "admin/app/src/components/skeletons/HardeningSkeleton.tsx": [
+    "assets/admin-app/chunks/shared.js"
+  ],
+  "admin/app/src/components/common/Badge.tsx": [
     "assets/admin-app/chunks/shared.js"
   ],
   "admin/app/src/components/common/SettingDetail.tsx": [
     "assets/admin-app/chunks/shared.js"
   ],
-  "admin/app/src/components/skeletons/HardeningSkeleton.tsx": [
-    "assets/admin-app/chunks/shared.js"
-  ],
-  "admin/app/src/components/common/Badge.tsx": [
+  "admin/app/src/components/common/SettingRow.tsx": [
     "assets/admin-app/chunks/shared.js"
   ],
   "admin/app/src/components/common/RoleScopeSelector.tsx": [

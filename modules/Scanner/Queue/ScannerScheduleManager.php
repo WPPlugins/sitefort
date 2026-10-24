@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace SiteFort\Modules\Scanner\Queue;
 
+use SiteFort\Includes\InstallationScope;
+
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
@@ -50,8 +52,8 @@ final class ScannerScheduleManager {
 
 		if ( self::action_scheduler_ready() ) {
 			try {
-				if ( ! \as_has_scheduled_action( $hook, $args, $group ) ) {
-					$action_id = \as_schedule_recurring_action(
+				if ( ! InstallationScope::as_has_scheduled_action( $hook, $args, $group ) ) {
+					$action_id = InstallationScope::as_schedule_recurring_action(
 						$first_run,
 						$interval,
 						$hook,
@@ -64,7 +66,7 @@ final class ScannerScheduleManager {
 					}
 				}
 
-				if ( \as_has_scheduled_action( $hook, $args, $group ) ) {
+				if ( InstallationScope::as_has_scheduled_action( $hook, $args, $group ) ) {
 					self::clear_wp_exact( $hook, $args );
 					return true;
 				}
@@ -73,17 +75,17 @@ final class ScannerScheduleManager {
 			}
 		}
 
-		if ( wp_next_scheduled( $hook, $args ) ) {
+		if ( InstallationScope::wp_next_scheduled( $hook, $args ) ) {
 			return true;
 		}
 
-		$result = wp_schedule_event( $first_run, $wp_recurrence, $hook, $args, true );
+		$result = InstallationScope::wp_schedule_event( $first_run, $wp_recurrence, $hook, $args, true );
 		if ( is_wp_error( $result ) ) {
 			self::log_failure( $hook, $result->get_error_message() );
 			return false;
 		}
 
-		if ( true !== $result || ! wp_next_scheduled( $hook, $args ) ) {
+		if ( true !== $result || ! InstallationScope::wp_next_scheduled( $hook, $args ) ) {
 			self::log_failure( $hook, 'WordPress did not persist the recurring event.' );
 			return false;
 		}
@@ -106,7 +108,7 @@ final class ScannerScheduleManager {
 			try {
 				// Ignore the running callback; only pending actions count as successors.
 				if ( ! self::action_scheduler_has_pending( $hook, $args, $group ) ) {
-					$action_id = \as_schedule_single_action( $timestamp, $hook, $args, $group, false );
+					$action_id = InstallationScope::as_schedule_single_action( $timestamp, $hook, $args, $group, false );
 					if ( ! $action_id ) {
 						throw new \RuntimeException( 'Action Scheduler rejected the single action.' );
 					}
@@ -121,17 +123,17 @@ final class ScannerScheduleManager {
 			}
 		}
 
-		if ( wp_next_scheduled( $hook, $args ) ) {
+		if ( InstallationScope::wp_next_scheduled( $hook, $args ) ) {
 			return true;
 		}
 
-		$result = wp_schedule_single_event( $timestamp, $hook, $args, true );
+		$result = InstallationScope::wp_schedule_single_event( $timestamp, $hook, $args, true );
 		if ( is_wp_error( $result ) ) {
 			self::log_failure( $hook, $result->get_error_message() );
 			return false;
 		}
 
-		if ( true !== $result || ! wp_next_scheduled( $hook, $args ) ) {
+		if ( true !== $result || ! InstallationScope::wp_next_scheduled( $hook, $args ) ) {
 			self::log_failure( $hook, 'WordPress did not persist the single event.' );
 			return false;
 		}
@@ -152,12 +154,12 @@ final class ScannerScheduleManager {
 
 		if ( self::action_scheduler_ready() ) {
 			try {
-				\as_unschedule_all_actions( $hook, $args, $group );
+				InstallationScope::as_unschedule_all_actions( $hook, $args, $group );
 				if ( self::action_scheduler_has_pending( $hook, $args, $group ) ) {
 					throw new \RuntimeException( 'Action Scheduler did not clear the pending action.' );
 				}
 
-				$action_id = \as_schedule_single_action( $timestamp, $hook, $args, $group, false );
+				$action_id = InstallationScope::as_schedule_single_action( $timestamp, $hook, $args, $group, false );
 				if ( ! $action_id || ! self::action_scheduler_has_pending( $hook, $args, $group ) ) {
 					throw new \RuntimeException( 'Action Scheduler rejected the replacement action.' );
 				}
@@ -182,13 +184,13 @@ final class ScannerScheduleManager {
 			return false;
 		}
 
-		$result = wp_schedule_single_event( $timestamp, $hook, $args, true );
+		$result = InstallationScope::wp_schedule_single_event( $timestamp, $hook, $args, true );
 		if ( is_wp_error( $result ) ) {
 			self::log_failure( $hook, $result->get_error_message() );
 			return false;
 		}
 
-		if ( true !== $result || ! wp_next_scheduled( $hook, $args ) ) {
+		if ( true !== $result || ! InstallationScope::wp_next_scheduled( $hook, $args ) ) {
 			self::log_failure( $hook, 'WordPress did not persist the replacement event.' );
 			return false;
 		}
@@ -204,7 +206,7 @@ final class ScannerScheduleManager {
 			return false;
 		}
 
-		$action_ids = \as_get_scheduled_actions(
+		$action_ids = InstallationScope::as_get_scheduled_actions(
 			[
 				'hook'     => $hook,
 				'args'     => $args,
@@ -226,8 +228,8 @@ final class ScannerScheduleManager {
 
 		if ( self::action_scheduler_ready() ) {
 			try {
-				\as_unschedule_all_actions( $hook, $args, $group );
-				if ( \as_has_scheduled_action( $hook, $args, $group ) ) {
+				InstallationScope::as_unschedule_all_actions( $hook, $args, $group );
+				if ( InstallationScope::as_has_scheduled_action( $hook, $args, $group ) ) {
 					$success = false;
 				}
 			} catch ( \Throwable $e ) {
@@ -254,7 +256,7 @@ final class ScannerScheduleManager {
 
 				foreach ( $cron_hooks[ $hook ] as $event ) {
 					$args   = is_array( $event ) && isset( $event['args'] ) && is_array( $event['args'] ) ? $event['args'] : [];
-					$result = wp_unschedule_event( (int) $timestamp, $hook, $args, true );
+					$result = InstallationScope::wp_unschedule_event( (int) $timestamp, $hook, $args, true );
 					if ( is_wp_error( $result ) || false === $result ) {
 						$success = false;
 					}
@@ -264,7 +266,7 @@ final class ScannerScheduleManager {
 
 		if ( self::action_scheduler_ready() ) {
 			try {
-				\as_unschedule_all_actions( $hook );
+				InstallationScope::as_unschedule_all_actions( $hook );
 			} catch ( \Throwable $e ) {
 				self::log_failure( $hook, $e->getMessage() );
 				$success = false;
@@ -305,7 +307,7 @@ final class ScannerScheduleManager {
 		try {
 			$statuses = [ 'pending', 'in-progress' ];
 			foreach ( $statuses as $status ) {
-				$actions = \as_get_scheduled_actions(
+				$actions = InstallationScope::as_get_scheduled_actions(
 					[
 						'hook'     => $hook,
 						'status'   => $status,
@@ -326,7 +328,7 @@ final class ScannerScheduleManager {
 	}
 
 	private static function clear_wp_exact( string $hook, array $args ): bool {
-		$result = wp_clear_scheduled_hook( $hook, $args, true );
+		$result = InstallationScope::wp_clear_scheduled_hook( $hook, $args, true );
 		if ( is_wp_error( $result ) || false === $result ) {
 			if ( is_wp_error( $result ) ) {
 				self::log_failure( $hook, $result->get_error_message() );
@@ -334,16 +336,16 @@ final class ScannerScheduleManager {
 			return false;
 		}
 
-		return ! wp_next_scheduled( $hook, $args );
+		return ! InstallationScope::wp_next_scheduled( $hook, $args );
 	}
 
 	private static function log_failure( string $hook, string $message ): void {
 		$key = 'sitefort_scanner_schedule_error_' . md5( $hook . '|' . $message );
-		if ( get_transient( $key ) ) {
+		if ( InstallationScope::get_transient( $key ) ) {
 			return;
 		}
 
-		set_transient( $key, 1, 15 * MINUTE_IN_SECONDS );
+		InstallationScope::set_transient( $key, 1, 15 * MINUTE_IN_SECONDS );
 		sitefort_log( 'SiteFort scanner scheduling failed for ' . $hook . ': ' . sanitize_text_field( $message ) );
 	}
 }

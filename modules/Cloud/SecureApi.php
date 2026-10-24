@@ -9,6 +9,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 use SiteFort\Modules\Cloud\Service\CloudSettings;
+use SiteFort\Includes\InstallationScope;
 
 /**
  * Signed HTTP client for Console and Intel.
@@ -20,6 +21,8 @@ class SecureApi {
     private const CLOUD_API_URL = 'https://intel.securewp.net/v1';
 
     private const REQUEST_TIMEOUT_SECONDS = 15;
+    // Status polling recovers ACKs that time out.
+    private const CONTROL_PLANE_TIMEOUT_SECONDS = 2;
     public const SCANNER_WORKER_TIMEOUT_SECONDS = 10;
     public const SCANNER_WORKER_MAX_ATTEMPTS = 1;
 
@@ -66,6 +69,8 @@ class SecureApi {
         'services/intelligence/db-patterns'        => '/scan/db-patterns',
         'repair/file'                              => '/repair/file',
         'services/intelligence/threat-blocklist'   => '/threats/blocklist',
+        'services/intelligence/community-reports'  => '/threats/reports',
+        'services/intelligence/threat-manifest'    => '/threats/intel/manifest',
         'services/ip-detect/init'                  => '/ip-detect/init',
     ];
 
@@ -126,7 +131,7 @@ class SecureApi {
     private function generate_correlation_id(): string {
         return sprintf(
             '%s-%s-%s',
-            substr( md5( home_url() ), 0, 8 ),
+            substr( md5( InstallationScope::home_url() ), 0, 8 ),
             time(),
             wp_generate_password( 8, false )
         );
@@ -323,7 +328,7 @@ class SecureApi {
         $url = $this->with_console_site_url( $url );
 
         $backoff_key   = $this->get_backoff_transient_key( 'POST', $url );
-        $backoff_until = (int) get_transient( $backoff_key );
+        $backoff_until = (int) InstallationScope::get_transient( $backoff_key );
         if ( ! $ignore_local_backoff && $backoff_until > time() ) {
             $failure['retryable']   = true;
             $failure['error_code']  = 'local_backoff';
@@ -361,7 +366,7 @@ class SecureApi {
             $failure['retryable']  = true;
             $failure['error_code'] = sanitize_key( $response->get_error_code() );
             $failure['error']      = sanitize_text_field( $response->get_error_message() );
-            set_transient( $backoff_key, time() + 1, 1 );
+            InstallationScope::set_transient( $backoff_key, time() + 1, 1 );
             return $failure;
         }
 
@@ -401,7 +406,7 @@ class SecureApi {
             || $code >= 500;
         if ( $retryable ) {
             $route_backoff = max( 1, $retry_after );
-            set_transient( $backoff_key, time() + $route_backoff, $route_backoff );
+            InstallationScope::set_transient( $backoff_key, time() + $route_backoff, $route_backoff );
         }
 
         $failure['retryable']   = $retryable;
@@ -412,13 +417,8 @@ class SecureApi {
     }
 
     /**
-     * Reliable POST for control-plane events that must converge quickly.
-     *
-     * Unlike post_background(), this path does not honor the shared
-     * non-blocking backoff transient because terminal lifecycle state must not
-     * be skipped behind unrelated telemetry/cloud retry windows.
-     *
-     * Uses the normal request timeout and retries server/network failures once.
+     * Send control-plane events independently of state-push backoff.
+     * Retry server/network failures once, with a two-second timeout per attempt.
      *
      * @param string $endpoint API endpoint.
      * @param array  $body     Request body.
@@ -443,13 +443,18 @@ class SecureApi {
         $max_attempts = 2;
         for ( $attempt = 1; $attempt <= $max_attempts; $attempt++ ) {
             $headers  = $this->get_signed_headers( 'POST', $url, $json_body );
-            $response = wp_remote_post( $url, [
-                'body'      => $json_body,
-                'headers'   => $headers,
-                'timeout'   => self::REQUEST_TIMEOUT_SECONDS,
-                'sslverify' => true,
-                'redirection' => 0,
-            ] );
+            try {
+                $response = wp_remote_post( $url, [
+                    'body'                => $json_body,
+                    'headers'             => $headers,
+                    'timeout'             => self::CONTROL_PLANE_TIMEOUT_SECONDS,
+                    'limit_response_size' => 65536,
+                    'sslverify'           => true,
+                    'redirection'         => 0,
+                ] );
+            } catch ( \Throwable $error ) {
+                $response = new \WP_Error( 'http_exception', $error->getMessage() );
+            }
 
             if ( ! is_wp_error( $response ) ) {
                 $code = wp_remote_retrieve_response_code( $response );
@@ -468,7 +473,7 @@ class SecureApi {
 
     private function request_with_retry( string $method, string $url, array $args, string $body, ?int $max_attempts_override = null ) {
         $backoff_key = $this->get_backoff_transient_key( $method, $url );
-        $backoff_until = (int) get_transient( $backoff_key );
+        $backoff_until = (int) InstallationScope::get_transient( $backoff_key );
         if ( $backoff_until > 0 && time() < $backoff_until ) {
             return new \WP_Error(
                 'rate_limited',
@@ -501,7 +506,7 @@ class SecureApi {
                     $error_data = is_wp_error( $processed ) ? (array) $processed->get_error_data() : [];
                     $retry_after = (int) ( $error_data['retry_after'] ?? 0 );
                     if ( $retry_after > 0 && ( $code === 429 || $code >= 500 ) ) {
-                        set_transient( $backoff_key, time() + $retry_after, $retry_after );
+                        InstallationScope::set_transient( $backoff_key, time() + $retry_after, $retry_after );
                         return $processed;
                     }
                     if ( $code < 500 ) {
@@ -514,14 +519,14 @@ class SecureApi {
             
             if ( $attempts < $max_attempts ) {
                 $backoff_seconds = (int) pow( 2, $attempts - 1 );
-                set_transient( $backoff_key, time() + $backoff_seconds, $backoff_seconds );
+                InstallationScope::set_transient( $backoff_key, time() + $backoff_seconds, $backoff_seconds );
             }
 
         } while ( $attempts < $max_attempts );
 
         // Slow subsequent calls after repeated failure.
         $retry_after = 4;
-        set_transient( $backoff_key, time() + $retry_after, $retry_after );
+        InstallationScope::set_transient( $backoff_key, time() + $retry_after, $retry_after );
 
         $processed = $this->process_response( $response );
         if ( is_wp_error( $processed ) ) {
@@ -576,7 +581,7 @@ class SecureApi {
             return $url;
         }
 
-        return add_query_arg( [ 'site_url' => (string) home_url() ], $url );
+        return add_query_arg( [ 'site_url' => (string) InstallationScope::home_url() ], $url );
     }
 
     /**
@@ -615,7 +620,7 @@ class SecureApi {
 
         $pending_url = esc_url_raw( (string) ( $detail['migration_pending_url'] ?? '' ) );
         if ( $pending_url === '' ) {
-            $pending_url = esc_url_raw( (string) home_url() );
+            $pending_url = esc_url_raw( (string) InstallationScope::home_url() );
         }
         $linked_url = esc_url_raw( (string) ( $detail['linked_site_url'] ?? '' ) );
         $replace_allowed = ! array_key_exists( 'migration_replace_allowed', $detail ) || (bool) $detail['migration_replace_allowed'];
@@ -636,6 +641,11 @@ class SecureApi {
         return is_string( $version ) && $version !== '' ? $version : 'dev';
     }
 
+    /** For requests the caller sends itself. */
+    public function signed_headers( string $method, string $url, string $body = '' ): array {
+        return $this->get_signed_headers( $method, $url, $body );
+    }
+
     private function get_signed_headers( string $method, string $url, string $body ): array {
         $timestamp = (string) time();
         $nonce = $this->generate_nonce();
@@ -643,7 +653,7 @@ class SecureApi {
         $body_hash = hash( 'sha256', $body );
         $signature = $this->sign_request( $method, $url, $timestamp, $nonce, $request_id, $body_hash );
         $plugin_version = $this->get_plugin_version();
-        $home_url = str_replace( [ "\r", "\n" ], '', (string) home_url() );
+        $home_url = str_replace( [ "\r", "\n" ], '', (string) InstallationScope::home_url() );
 
         $headers = [
             'X-Site-Token'        => $this->site_token,

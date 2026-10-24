@@ -22,6 +22,18 @@ final class SiteIdentity {
 		return '' !== $name ? $name : (string) wp_parse_url( home_url(), PHP_URL_HOST );
 	}
 
+	/** The network name on multisite, where one enrollment or alert covers every site. */
+	public static function installation_name(): string {
+		if ( is_multisite() ) {
+			$network = get_network( get_main_network_id() );
+			$name    = $network ? wp_specialchars_decode( (string) $network->site_name, ENT_QUOTES ) : '';
+			if ( '' !== $name ) {
+				return $name;
+			}
+		}
+		return self::name();
+	}
+
 	/**
 	 * Custom logo scaled to fit the requested bounds, or null.
 	 * SVG is allowed only on web screens and may have no intrinsic dimensions.

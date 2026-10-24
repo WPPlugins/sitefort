@@ -11,6 +11,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 require_once __DIR__ . '/ImportExport.php';
 require_once __DIR__ . '/ImportExportApi.php';
 
+use SiteFort\Core\Installer;
 use SiteFort\Core\Module;
 use SiteFort\Includes\RequestInput;
 use SiteFort\Includes\SettingsStore;
@@ -19,6 +20,7 @@ use SiteFort\Modules\Firewall\ExtendedProtection\Manager as ExtendedProtectionMa
 use SiteFort\Modules\Hardening\Hardening;
 use SiteFort\Modules\Scanner\Queue\ScanCron;
 use SiteFort\Modules\Settings\SettingsService;
+use SiteFort\Includes\InstallationScope;
 
 /**
  * Registers REST and AJAX handlers for plugin settings.
@@ -190,36 +192,18 @@ class Settings extends Module {
 
 		SettingsStore::reset_cache();
 
-		// Truncate scan, audit, and cache tables (preserve schema, remove data).
+		// Truncate every registered table except the ones a reset keeps (preserve schema, remove data).
 		global $wpdb;
-		$options_table = $this->table_identifier( $wpdb->options );
-		$truncate_tables = [
-			'sitefort_audit_log',
-			'sitefort_scan_queue',
-			'sitefort_task_queue',
-			'sitefort_file_states',
-			'sitefort_cloud_jobs',
-			'sitefort_file_index',
-			'sitefort_hash_cache',
-            'sitefort_verdict_cache_v2',
-			'sitefort_discovery_state',
-			'sitefort_discovery_stack',
-			'sitefort_issues',
-			'sitefort_issue_instances',
-			'sitefort_ignored_issues',
-			'sitefort_scan_runs',
-			'sitefort_scan_status',
-			'sitefort_request_nonces',
-			'sitefort_two_factor',
-			'sitefort_captcha_stats',
-			'sitefort_rate_limits',
-			'sitefort_blocklist',
-			'sitefort_blocklist_ranges',
-			'sitefort_waf_runtime',
-		];
+		$options_table = $this->table_identifier( InstallationScope::options_table() );
+		$truncate_tables = array_map(
+			static function ( string $suffix ): string {
+				return 'sitefort_' . $suffix;
+			},
+			array_diff( Installer::TABLE_SUFFIXES, Installer::RESET_PRESERVED_TABLES )
+		);
 
 		foreach ( $truncate_tables as $table ) {
-			$full = $wpdb->prefix . $table;
+			$full = InstallationScope::table_prefix() . $table;
 			if ( ! $this->clear_table_data( $full ) ) {
 
 				wp_send_json_error( [ 'message' => sprintf( /* translators: %s: database table name. */ __( 'Failed to clear table: %s.', 'sitefort' ), $full ) ] );
@@ -237,7 +221,7 @@ class Settings extends Module {
 		];
 
 		foreach ( $options_to_delete as $option ) {
-			delete_option( $option );
+			InstallationScope::delete_option( $option );
 		}
 
 		// Clear wildcard options: IP bans, lockouts, encrypted values, AIMD/pressure state.
@@ -317,7 +301,7 @@ class Settings extends Module {
 	 */
 	private function clear_table_data( string $table_name ): bool {
 		global $wpdb;
-		$plugin_table_prefix = $wpdb->prefix . 'sitefort_';
+		$plugin_table_prefix = InstallationScope::table_prefix() . 'sitefort_';
 
 		if ( ! str_starts_with( $table_name, $plugin_table_prefix ) ) {
 			return false;

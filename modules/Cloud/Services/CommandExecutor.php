@@ -8,10 +8,10 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-use SiteFort\Includes\SettingsStore;
 use SiteFort\Modules\Firewall\FirewallConfigService;
 use SiteFort\Modules\Firewall\FirewallSettings;
 use SiteFort\Modules\Firewall\LockoutManager;
+use SiteFort\Includes\InstallationScope;
 
 /**
  * CommandExecutor - Executes allowlisted Console commands.
@@ -53,7 +53,6 @@ class CommandExecutor {
 			'cloudflare.policy_update',
 			'cloudflare.verify',
 			'integration_secret.apply',
-			'multisite.propagate',
 			'settings.export',
 			'settings.import',
 			'audit.query',
@@ -201,8 +200,6 @@ class CommandExecutor {
 				return $this->cloudflare_verify();
 			case 'integration_secret.apply':
 				return $this->integration_secret_apply( $params );
-			case 'multisite.propagate':
-				return $this->multisite_propagate( $params );
 			case 'settings.export':
 				return $this->settings_export();
 			case 'settings.import':
@@ -473,6 +470,9 @@ class CommandExecutor {
 	 * @return array<string,mixed>
 	 */
 	private function plugin_toggle( array $params ): array {
+		if ( is_multisite() && ( ( $params['scope'] ?? '' ) !== 'network' || (int) ( $params['network_id'] ?? 0 ) !== (int) get_current_network_id() ) ) {
+			return [ 'ok' => false, 'error' => 'explicit_network_target_required', 'error_code' => 'CMD_PARAM_INVALID' ];
+		}
 		$plugin_file = sanitize_text_field( (string) ( $params['plugin'] ?? '' ) );
 		$action = sanitize_text_field( (string) ( $params['action'] ?? '' ) );
 
@@ -497,16 +497,25 @@ class CommandExecutor {
 			return [ 'ok' => false, 'error' => 'connector_plugin_protected', 'error_code' => 'CMD_FORBIDDEN' ];
 		}
 
+		if ( is_multisite() ) {
+			if ( $action === 'activate' ) {
+				return [ 'ok' => false, 'error' => 'network_activation_unsupported', 'error_code' => 'CMD_NETWORK_UNSUPPORTED' ];
+			}
+			if ( ! is_plugin_active_for_network( $plugin_file ) ) {
+				return [ 'ok' => false, 'error' => 'plugin_not_network_active', 'error_code' => 'CMD_NETWORK_UNSUPPORTED' ];
+			}
+		}
+
 		if ( $action === 'activate' ) {
 			$result = activate_plugin( $plugin_file );
 			if ( is_wp_error( $result ) ) {
 				return [ 'ok' => false, 'error' => $result->get_error_message() ];
 			}
-			return [ 'ok' => true, 'status' => 'activated' ];
+			return [ 'ok' => true, 'status' => 'activated', 'scope' => 'site', 'network_id' => null ];
 		}
 
-		deactivate_plugins( $plugin_file );
-		return [ 'ok' => true, 'status' => 'deactivated' ];
+		deactivate_plugins( $plugin_file, false, is_multisite() ? true : null );
+		return [ 'ok' => true, 'status' => 'deactivated', 'scope' => is_multisite() ? 'network' : 'site', 'network_id' => is_multisite() ? get_current_network_id() : null ];
 	}
 
 
@@ -565,6 +574,10 @@ class CommandExecutor {
 		$theme_slug = sanitize_text_field( (string) ( $params['theme'] ?? '' ) );
 		if ( $theme_slug === '' ) {
 			return [ 'ok' => false, 'error' => 'no_theme_specified', 'error_code' => 'CMD_PARAM_INVALID' ];
+		}
+
+		if ( is_multisite() ) {
+			return [ 'ok' => false, 'error' => 'network_theme_switch_unsupported', 'error_code' => 'CMD_NETWORK_UNSUPPORTED' ];
 		}
 
 		$theme = wp_get_theme( $theme_slug );
@@ -701,7 +714,7 @@ class CommandExecutor {
 			];
 		}
 
-		if ( ! empty( $candidate['rename_login_url_enabled'] ) && '' === get_option( 'permalink_structure' ) ) {
+		if ( ! empty( $candidate['rename_login_url_enabled'] ) && '' === \get_option( 'permalink_structure' ) ) {
 			return [ 'ok' => false, 'error' => 'rename_login_requires_pretty_permalinks', 'error_code' => 'CMD_PRECONDITION' ];
 		}
 
@@ -787,21 +800,13 @@ class CommandExecutor {
 			'success'   => true,
 		];
 		if ( ! $previous_blocklist_enabled && ! empty( $merged['blocklist_enabled'] ) ) {
-			try {
-				$service = new \SiteFort\Modules\Firewall\Blocklist\BlocklistService( $merged );
-				$stats = $service->sync();
-				$blocklist_sync = [
-					'triggered' => true,
-					'success'   => true,
-					'stats'     => is_array( $stats ) ? $stats : [],
-				];
-			} catch ( \Throwable $throwable ) {
-				$blocklist_sync = [
-					'triggered' => true,
-					'success'   => false,
-					'error'     => sanitize_text_field( $throwable->getMessage() ),
-				];
-			}
+			// An empty list downloads in the background; an existing one follows the regular schedule.
+			$queued = ( new \SiteFort\Modules\Firewall\Blocklist\BlocklistService( $merged ) )->on_enabled();
+			$blocklist_sync = [
+				'triggered' => $queued,
+				'queued'    => $queued,
+				'success'   => true,
+			];
 		}
 
 		$applied = [];
@@ -1397,26 +1402,6 @@ class CommandExecutor {
 
 
 	/**
-	 * Propagate network settings to subsites.
-	 * params: { "module": "firewall"|"hardening"|"all" }
-	 */
-	private function multisite_propagate( array $params ): array {
-		$result = \SiteFort\Modules\Multisite\NetworkSettingsService::propagate( (string) ( $params['module'] ?? 'all' ) );
-		if ( is_wp_error( $result ) ) {
-			$error_code = (string) $result->get_error_code();
-			return [
-				'ok'         => false,
-				'error'      => $error_code,
-				'error_code' => ( 'invalid_module' === $error_code ) ? 'CMD_PARAM_INVALID' : 'CMD_PRECONDITION',
-				'message'    => $result->get_error_message(),
-			];
-		}
-
-		return $result;
-	}
-
-
-	/**
 	 * Export all plugin settings as JSON.
 	 */
 	private function settings_export(): array {
@@ -1435,14 +1420,14 @@ class CommandExecutor {
 			'notification' => $notification,
 		];
 
+		$export = ( new \SiteFort\Modules\Settings\ImportExport() )->strip_secrets( $export );
 		return [ 'ok' => true, 'data' => $export, 'exported_at' => time() ];
 	}
 
 	/**
 	 * Import settings from a Console template.
 	 *
-	 * Returns a truthful batch result contract with per-module outcomes and an
-	 * aggregate status of success, partial, or failed.
+	 * Return per-module results and an aggregate success, partial, or failed status.
 	 *
 	 * params: { "data": { "hardening": {...}, "firewall": {...}, ... } }
 	 */
@@ -1528,7 +1513,7 @@ class CommandExecutor {
 	 */
 	private function audit_query( array $params ): array {
 		global $wpdb;
-		$table = self::table_identifier( $wpdb->prefix . 'sitefort_audit_log' );
+		$table = self::table_identifier( InstallationScope::table_prefix() . 'sitefort_audit_log' );
 		$table_name = trim( $table, '`' );
 
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Checks existence of a plugin-owned audit table before querying it.

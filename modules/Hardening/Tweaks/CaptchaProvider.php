@@ -506,6 +506,32 @@ class CaptchaProvider {
 		return $errors;
 	}
 
+	public function render_multisite_signup_field( $errors = null ): void {
+		if ( empty( $this->settings['captcha_wordpress_registration'] ) ) {
+			return;
+		}
+		$message = $errors instanceof \WP_Error ? $errors->get_error_message( 'sitefort_captcha' ) : '';
+		if ( '' !== $message ) {
+			echo '<p class="error">' . esc_html( $message ) . '</p>';
+		}
+		$this->render_for_surface( 'register', 'core_registration' );
+	}
+
+	/** Only the visitor signup step; admin user creation and the later blog step reuse this filter. */
+	public function check_multisite_signup( $result ) {
+		// phpcs:ignore WordPress.Security.NonceVerification.Missing -- Core signup carries its own nonce; this only reads the step name.
+		$stage = isset( $_POST['stage'] ) && is_scalar( $_POST['stage'] ) ? sanitize_key( wp_unslash( (string) $_POST['stage'] ) ) : '';
+		if ( empty( $this->settings['captcha_wordpress_registration'] ) || is_admin() || 'validate-user-signup' !== $stage
+			|| ! is_array( $result ) || ! ( ( $result['errors'] ?? null ) instanceof \WP_Error ) ) {
+			return $result;
+		}
+		$error = $this->validate_current_request( 'register', 'core_registration' );
+		if ( $error instanceof \WP_Error ) {
+			$result['errors']->add( 'sitefort_captcha', $error->get_error_message() );
+		}
+		return $result;
+	}
+
 	public function check_woocommerce_registration( $errors ) {
 		if ( empty( $this->settings['captcha_woocommerce_registration'] ) || ! ( $errors instanceof \WP_Error ) ) {
 			return $errors;

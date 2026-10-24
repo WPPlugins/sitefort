@@ -64,8 +64,8 @@ final class VerdictReceipt {
         return hash( 'sha256', self::packed_fields( $values ) );
     }
 
-    /** Null means a cache miss, never permission to substitute an unverified cache value. */
-    public static function verify( string $encoded, ?int $now = null, ?array $keys = null, bool $check_time = true ): ?array {
+    /** Null means a cache miss. Pass $check_signature = false only for sealed cache rows. */
+    public static function verify( string $encoded, ?int $now = null, ?array $keys = null, bool $check_time = true, bool $check_signature = true ): ?array {
         try {
             if ( strlen( $encoded ) > 5500 ) { return null; }
             $raw = base64_decode( $encoded, true );
@@ -106,10 +106,9 @@ final class VerdictReceipt {
             }
             $now = $now ?? time();
             if ( $times['issued'] <= 0 || $times['expires'] <= $times['issued'] || $times['expires'] - $times['issued'] > $ttl || ( $check_time && ( $times['issued'] > $now + 300 || $times['expires'] <= $now ) ) ) { return null; }
-            // Only memoize the cryptographic operation for this complete proof
-            // and key, within this request. Parse and time checks still run above.
+            // Memoize only the signature check, per proof and key, for this request.
             $signature_key = hash( 'sha256', $public . $raw );
-            if ( ! isset( self::$verified_signatures[ $signature_key ] ) ) {
+            if ( $check_signature && ! isset( self::$verified_signatures[ $signature_key ] ) ) {
                 if ( ! sodium_crypto_sign_verify_detached( substr( $raw, -64 ), substr( $raw, 0, -64 ), $public ) ) { return null; }
                 if ( count( self::$verified_signatures ) >= 1024 ) { self::$verified_signatures = []; }
                 self::$verified_signatures[ $signature_key ] = true;

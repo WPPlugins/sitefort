@@ -9,6 +9,7 @@ use SiteFort\Core\Database\SchemaInspector;
 use SiteFort\Modules\Scanner\Repository\IgnoredIssueRepository;
 use SiteFort\Modules\Scanner\Schema\IssueStoreSchema;
 use SiteFort\Modules\Scanner\Service\FindingFingerprint;
+use SiteFort\Includes\InstallationScope;
 
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;
@@ -31,7 +32,7 @@ final class IssueStoreSchemaV2 implements Migration {
 
 	public function is_applied(): bool {
 		return IssueStoreSchema::is_current()
-			&& (int) get_option( self::BACKFILL_OPTION, 0 ) >= self::BACKFILL_REVISION;
+			&& (int) InstallationScope::get_option( self::BACKFILL_OPTION, 0 ) >= self::BACKFILL_REVISION;
 	}
 
 	public function apply(): bool {
@@ -39,11 +40,11 @@ final class IssueStoreSchemaV2 implements Migration {
 			return false;
 		}
 
-		if ( (int) get_option( self::BACKFILL_OPTION, 0 ) < self::BACKFILL_REVISION ) {
+		if ( (int) InstallationScope::get_option( self::BACKFILL_OPTION, 0 ) < self::BACKFILL_REVISION ) {
 			if ( ! $this->backfill_suppression_aliases() ) {
 				return false;
 			}
-			update_option( self::BACKFILL_OPTION, self::BACKFILL_REVISION, false );
+			InstallationScope::update_option( self::BACKFILL_OPTION, self::BACKFILL_REVISION, false );
 		}
 
 		return IgnoredIssueRepository::reconcile_flags() && $this->is_applied();

@@ -18,6 +18,7 @@ use SiteFort\Includes\SettingsStore;
 use SiteFort\Modules\AuditLog\AuditLog;
 use SiteFort\Modules\Firewall\IpBlocking;
 use SiteFort\Modules\Hardening\Tweaks\CaptchaProvider;
+use SiteFort\Includes\InstallationScope;
 
 /**
  * Hardening module REST API routes.
@@ -197,7 +198,7 @@ class HardeningApi {
         if ( 'captcha' === $context ) {
             return $this->filter_response_settings( $settings, self::CAPTCHA_CONTEXT_KEYS );
         }
-        $settings['_permalink_structure'] = get_option( 'permalink_structure' );
+        $settings['_permalink_structure'] = \get_option( 'permalink_structure' );
         $settings['_server_type'] = \SiteFort\Includes\ServerConfigWriter::detect_server();
         $settings['_available_roles'] = \SiteFort\Includes\Capabilities::get_selectable_roles();
         if ( $this->response_context_includes_server_rule_state( $context ) ) {
@@ -413,7 +414,7 @@ class HardeningApi {
 
 	private function issue_captcha_verification_proof( string $fingerprint ): ?string {
 		$proof = wp_generate_password( 64, false, false );
-		$saved = set_transient(
+		$saved = InstallationScope::set_transient(
 			$this->captcha_verification_transient_key( $proof ),
 			[
 				'user_id'     => get_current_user_id(),
@@ -429,8 +430,8 @@ class HardeningApi {
 			return false;
 		}
 		$key = $this->captcha_verification_transient_key( $proof );
-		$stored = get_transient( $key );
-		delete_transient( $key );
+		$stored = InstallationScope::get_transient( $key );
+		InstallationScope::delete_transient( $key );
 		if ( ! is_array( $stored ) ) {
 			return false;
 		}
@@ -503,7 +504,7 @@ class HardeningApi {
         }
 
         // Reject enabling rename login URL when plain permalinks are active.
-        if ( ! empty( $sanitized['rename_login_url_enabled'] ) && '' === get_option( 'permalink_structure' ) ) {
+        if ( ! empty( $sanitized['rename_login_url_enabled'] ) && '' === \get_option( 'permalink_structure' ) ) {
             return new WP_REST_Response( [
                 'success' => false,
                 'error'   => __( 'Login URL renaming requires pretty permalinks. Go to Settings → Permalinks and select any structure other than "Plain".', 'sitefort' ),
@@ -584,7 +585,7 @@ class HardeningApi {
                 ], 400 );
             }
         }
-        if ( ! empty( $candidate_settings['rename_login_url_enabled'] ) && '' === get_option( 'permalink_structure' ) ) {
+        if ( ! empty( $candidate_settings['rename_login_url_enabled'] ) && '' === \get_option( 'permalink_structure' ) ) {
             return new WP_REST_Response( [
                 'success' => false,
                 'error'   => __( 'Login URL renaming requires pretty permalinks. Go to Settings → Permalinks and select any structure other than "Plain".', 'sitefort' ),

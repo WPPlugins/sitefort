@@ -11,6 +11,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 use SiteFort\Includes\IpDetector;
 use SiteFort\Includes\SiteFortKeyManager;
 use SiteFort\Modules\Hardening\Hardening;
+use SiteFort\Includes\InstallationScope;
 
 /**
  * Centralized firewall bypass logic.
@@ -203,7 +204,7 @@ class FirewallBypass {
 		// Purge expired entries while we are here.
 		$whitelist = self::purge_expired( $whitelist, $now );
 
-		update_option( self::ADMIN_WHITELIST_OPTION, $whitelist, false );
+		InstallationScope::update_option( self::ADMIN_WHITELIST_OPTION, $whitelist, false );
 
 		// Rebuild the WAF config so a first-seen admin IP reaches the pre-WP layer.
 		if ( ! $was_present ) {
@@ -328,11 +329,11 @@ class FirewallBypass {
 	 */
 	private static function mark_server_verification_nonce_used( string $nonce, string $signature, int $timestamp ): bool {
 		$key = self::SERVER_VERIFY_NONCE_PREFIX . hash( 'sha256', $nonce . '|' . $signature . '|' . $timestamp );
-		if ( get_transient( $key ) ) {
+		if ( InstallationScope::get_transient( $key ) ) {
 			return false;
 		}
 
-		set_transient( $key, 1, self::SERVER_VERIFY_WINDOW );
+		InstallationScope::set_transient( $key, 1, self::SERVER_VERIFY_WINDOW );
 		return true;
 	}
 
@@ -502,7 +503,7 @@ class FirewallBypass {
 	 * @return array<string, int> Map of IP => timestamp.
 	 */
 	private static function get_admin_whitelist(): array {
-		$whitelist = get_option( self::ADMIN_WHITELIST_OPTION, [] );
+		$whitelist = InstallationScope::get_option( self::ADMIN_WHITELIST_OPTION, [] );
 		if ( ! is_array( $whitelist ) ) {
 			return [];
 		}

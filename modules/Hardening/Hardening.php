@@ -22,6 +22,7 @@ use SiteFort\Modules\Hardening\Tweaks\PasswordChangeInterstitial;
 use SiteFort\Modules\Hardening\Tweaks\CaptchaEmailInterstitial;
 use SiteFort\Modules\Hardening\Tweaks\CaptchaProvider;
 use SiteFort\Modules\Tools\ConfigFilePolicy;
+use SiteFort\Includes\InstallationScope;
 
 /**
  * The Hardening module class.
@@ -163,7 +164,7 @@ class Hardening implements Module {
         if ( self::validate_login_slug_configuration( $final_settings ) !== null ) {
             return false;
         }
-        if ( ! empty( $final_settings['rename_login_url_enabled'] ) && '' === get_option( 'permalink_structure' ) ) {
+        if ( ! empty( $final_settings['rename_login_url_enabled'] ) && '' === \get_option( 'permalink_structure' ) ) {
             return false;
         }
 		if ( $captcha_configuration_touched && ! empty( $final_settings['captcha_enabled'] ) ) {
@@ -228,7 +229,7 @@ class Hardening implements Module {
         if ( self::validate_login_slug_configuration( $candidate ) !== null ) {
             return false;
         }
-        if ( ! empty( $candidate['rename_login_url_enabled'] ) && '' === get_option( 'permalink_structure' ) ) {
+        if ( ! empty( $candidate['rename_login_url_enabled'] ) && '' === \get_option( 'permalink_structure' ) ) {
             return false;
         }
 
@@ -356,7 +357,7 @@ class Hardening implements Module {
         $current_hash = \SiteFort\Includes\ServerConfigWriter::build_sync_hash();
         $hash_key     = \SiteFort\Includes\ServerConfigWriter::get_hash_transient_key();
 
-        if ( get_transient( $hash_key ) === $current_hash ) {
+        if ( InstallationScope::get_transient( $hash_key ) === $current_hash ) {
             return;
         }
 
@@ -367,8 +368,8 @@ class Hardening implements Module {
      * Ensure unattended server-rule maintenance is scheduled.
      */
     public function ensure_server_rule_background_jobs(): void {
-        if ( ! wp_next_scheduled( self::SERVER_RULE_MAINTENANCE_HOOK ) ) {
-            wp_schedule_event( time() + HOUR_IN_SECONDS, 'hourly', self::SERVER_RULE_MAINTENANCE_HOOK );
+        if ( ! InstallationScope::wp_next_scheduled( self::SERVER_RULE_MAINTENANCE_HOOK ) ) {
+            InstallationScope::wp_schedule_event( time() + HOUR_IN_SECONDS, 'hourly', self::SERVER_RULE_MAINTENANCE_HOOK );
         }
     }
 
@@ -378,7 +379,7 @@ class Hardening implements Module {
      * @param array<string,mixed> $settings
      */
     public function handle_global_settings_saved( array $settings = [] ): void {
-        delete_transient( \SiteFort\Includes\ServerConfigWriter::get_hash_transient_key() );
+        InstallationScope::delete_transient( \SiteFort\Includes\ServerConfigWriter::get_hash_transient_key() );
         \SiteFort\Includes\ServerConfigWriter::mark_verification_pending();
         $this->schedule_server_rule_reconcile( MINUTE_IN_SECONDS );
     }
@@ -387,8 +388,8 @@ class Hardening implements Module {
      * Schedule a single unattended reconciliation pass.
      */
     private function schedule_server_rule_reconcile( int $delay_seconds = MINUTE_IN_SECONDS ): void {
-        if ( ! wp_next_scheduled( self::SERVER_RULE_RECONCILE_HOOK ) ) {
-            wp_schedule_single_event( time() + max( 1, $delay_seconds ), self::SERVER_RULE_RECONCILE_HOOK );
+        if ( ! InstallationScope::wp_next_scheduled( self::SERVER_RULE_RECONCILE_HOOK ) ) {
+            InstallationScope::wp_schedule_single_event( time() + max( 1, $delay_seconds ), self::SERVER_RULE_RECONCILE_HOOK );
         }
     }
 
@@ -397,17 +398,17 @@ class Hardening implements Module {
      */
     private function schedule_server_rule_verification( int $delay_seconds = MINUTE_IN_SECONDS ): void {
         $run_at   = time() + max( 1, $delay_seconds );
-        $existing = wp_next_scheduled( self::SERVER_RULE_VERIFY_HOOK );
+        $existing = InstallationScope::wp_next_scheduled( self::SERVER_RULE_VERIFY_HOOK );
 
         if ( $existing && $existing <= $run_at ) {
             return;
         }
 
         if ( $existing ) {
-            wp_unschedule_event( $existing, self::SERVER_RULE_VERIFY_HOOK );
+            InstallationScope::wp_unschedule_event( $existing, self::SERVER_RULE_VERIFY_HOOK );
         }
 
-        wp_schedule_single_event( $run_at, self::SERVER_RULE_VERIFY_HOOK );
+        InstallationScope::wp_schedule_single_event( $run_at, self::SERVER_RULE_VERIFY_HOOK );
     }
 
     /**
@@ -415,12 +416,12 @@ class Hardening implements Module {
      */
     public function clear_scheduled_server_rule_verification(): void {
         while ( true ) {
-            $timestamp = wp_next_scheduled( self::SERVER_RULE_VERIFY_HOOK );
+            $timestamp = InstallationScope::wp_next_scheduled( self::SERVER_RULE_VERIFY_HOOK );
             if ( ! $timestamp ) {
                 break;
             }
 
-            wp_unschedule_event( $timestamp, self::SERVER_RULE_VERIFY_HOOK );
+            InstallationScope::wp_unschedule_event( $timestamp, self::SERVER_RULE_VERIFY_HOOK );
         }
     }
 
@@ -429,15 +430,15 @@ class Hardening implements Module {
      */
     private function schedule_user_nicename_remediation( bool $reset_cursor = false, int $delay_seconds = MINUTE_IN_SECONDS ): void {
         if ( $reset_cursor ) {
-            update_option( self::USER_NICENAME_REMEDIATION_CURSOR_OPTION, 0, false );
-            update_option( self::USER_NICENAME_REMEDIATION_COMPLETED_OPTION, '0', false );
-        } elseif ( get_option( self::USER_NICENAME_REMEDIATION_CURSOR_OPTION, null ) === null ) {
-            update_option( self::USER_NICENAME_REMEDIATION_CURSOR_OPTION, 0, false );
-            update_option( self::USER_NICENAME_REMEDIATION_COMPLETED_OPTION, '0', false );
+            InstallationScope::update_option( self::USER_NICENAME_REMEDIATION_CURSOR_OPTION, 0, false );
+            InstallationScope::update_option( self::USER_NICENAME_REMEDIATION_COMPLETED_OPTION, '0', false );
+        } elseif ( InstallationScope::get_option( self::USER_NICENAME_REMEDIATION_CURSOR_OPTION, null ) === null ) {
+            InstallationScope::update_option( self::USER_NICENAME_REMEDIATION_CURSOR_OPTION, 0, false );
+            InstallationScope::update_option( self::USER_NICENAME_REMEDIATION_COMPLETED_OPTION, '0', false );
         }
 
-        if ( ! wp_next_scheduled( self::USER_NICENAME_REMEDIATION_HOOK ) ) {
-            wp_schedule_single_event( time() + max( 1, $delay_seconds ), self::USER_NICENAME_REMEDIATION_HOOK );
+        if ( ! InstallationScope::wp_next_scheduled( self::USER_NICENAME_REMEDIATION_HOOK ) ) {
+            InstallationScope::wp_schedule_single_event( time() + max( 1, $delay_seconds ), self::USER_NICENAME_REMEDIATION_HOOK );
         }
     }
 
@@ -445,15 +446,15 @@ class Hardening implements Module {
      * Clear any queued nicename remediation batches and reset progress.
      */
     private function clear_user_nicename_remediation(): void {
-        delete_option( self::USER_NICENAME_REMEDIATION_CURSOR_OPTION );
+        InstallationScope::delete_option( self::USER_NICENAME_REMEDIATION_CURSOR_OPTION );
 
         while ( true ) {
-            $timestamp = wp_next_scheduled( self::USER_NICENAME_REMEDIATION_HOOK );
+            $timestamp = InstallationScope::wp_next_scheduled( self::USER_NICENAME_REMEDIATION_HOOK );
             if ( ! $timestamp ) {
                 break;
             }
 
-            wp_unschedule_event( $timestamp, self::USER_NICENAME_REMEDIATION_HOOK );
+            InstallationScope::wp_unschedule_event( $timestamp, self::USER_NICENAME_REMEDIATION_HOOK );
         }
     }
 
@@ -466,16 +467,16 @@ class Hardening implements Module {
             return;
         }
 
-        $cursor      = (int) get_option( self::USER_NICENAME_REMEDIATION_CURSOR_OPTION, 0 );
+        $cursor      = (int) InstallationScope::get_option( self::USER_NICENAME_REMEDIATION_CURSOR_OPTION, 0 );
         $next_cursor = $this->wp_tweaks->remediate_user_nicenames_batch( $cursor, self::USER_NICENAME_REMEDIATION_BATCH_SIZE );
 
         if ( $next_cursor === null || $next_cursor <= $cursor ) {
-            update_option( self::USER_NICENAME_REMEDIATION_COMPLETED_OPTION, '1', false );
+            InstallationScope::update_option( self::USER_NICENAME_REMEDIATION_COMPLETED_OPTION, '1', false );
             $this->clear_user_nicename_remediation();
             return;
         }
 
-        update_option( self::USER_NICENAME_REMEDIATION_CURSOR_OPTION, $next_cursor, false );
+        InstallationScope::update_option( self::USER_NICENAME_REMEDIATION_CURSOR_OPTION, $next_cursor, false );
         $this->schedule_user_nicename_remediation( false, 15 );
     }
 
@@ -506,23 +507,23 @@ class Hardening implements Module {
      * Reconcile server rules in unattended contexts.
      */
     public function run_scheduled_server_rule_reconcile(): void {
-        if ( get_transient( self::SERVER_RULE_RECONCILE_LOCK ) ) {
+        if ( InstallationScope::get_transient( self::SERVER_RULE_RECONCILE_LOCK ) ) {
             return;
         }
 
-        set_transient( self::SERVER_RULE_RECONCILE_LOCK, 1, 5 * MINUTE_IN_SECONDS );
+        InstallationScope::set_transient( self::SERVER_RULE_RECONCILE_LOCK, 1, 5 * MINUTE_IN_SECONDS );
 
         try {
             $hash_key      = \SiteFort\Includes\ServerConfigWriter::get_hash_transient_key();
             $current_hash  = \SiteFort\Includes\ServerConfigWriter::build_sync_hash();
 
-            if ( get_transient( $hash_key ) !== $current_hash ) {
+            if ( InstallationScope::get_transient( $hash_key ) !== $current_hash ) {
                 $this->sync_server_rules_for_settings( false );
             }
 
             $this->maybe_schedule_server_rule_verification();
         } finally {
-            delete_transient( self::SERVER_RULE_RECONCILE_LOCK );
+            InstallationScope::delete_transient( self::SERVER_RULE_RECONCILE_LOCK );
         }
     }
 
@@ -620,21 +621,7 @@ class Hardening implements Module {
             $this->persist_hardening_normalization_once();
         }
 
-        // Multisite: network admin can enforce a minimum hardening baseline on all subsites.
-        // Individual per-site settings are preserved for everything above this baseline.
-        if ( is_multisite() ) {
-            $network = get_site_option( 'sitefort_network_settings', [] );
-            if ( ! empty( $network['enforce_hardening'] ) ) {
-                $this->settings['hide_wp_version']              = true;
-                $this->settings['hide_login_errors']            = true;
-                $this->settings['block_user_enumeration']       = true;
-                $this->settings['limit_login_attempts_enabled'] = true;
-                // Escalate XML-RPC to at least disable pingbacks; never downgrade 'disable'.
-                if ( ( $this->settings['disable_xmlrpc'] ?? self::get_default_settings()['disable_xmlrpc'] ) === 'enable' ) {
-                    $this->settings['disable_xmlrpc'] = 'disable_pingbacks';
-                }
-            }
-        }
+
     }
 
     /** State-column marker recording the version the stored hardening row was normalized at. */
@@ -1620,14 +1607,14 @@ class Hardening implements Module {
 
         if ( empty( $state['drifted'] ) ) {
             \SiteFort\Includes\ServerConfigWriter::clear_sync_failure();
-            set_transient( $hash_key, $hash, DAY_IN_SECONDS );
+            InstallationScope::set_transient( $hash_key, $hash, DAY_IN_SECONDS );
             $this->maybe_schedule_server_rule_verification( $state );
             return;
         }
 
         if ( ! empty( $state['conflict_detected'] ) ) {
             \SiteFort\Includes\ServerConfigWriter::clear_sync_failure();
-            set_transient( $hash_key, $hash, DAY_IN_SECONDS );
+            InstallationScope::set_transient( $hash_key, $hash, DAY_IN_SECONDS );
 
             if ( $log_failure ) {
                 AuditLog::add_log(
@@ -1646,7 +1633,7 @@ class Hardening implements Module {
         }
 
         if ( empty( $state['write_enabled'] ) || empty( $state['writable'] ) ) {
-            delete_transient( $hash_key );
+            InstallationScope::delete_transient( $hash_key );
             return;
         }
 
@@ -1654,13 +1641,13 @@ class Hardening implements Module {
         if ( $written ) {
             \SiteFort\Includes\ServerConfigWriter::clear_sync_failure();
             $next_state = \SiteFort\Includes\ServerConfigWriter::get_state();
-            set_transient( $hash_key, (string) ( $next_state['sync_hash'] ?? \SiteFort\Includes\ServerConfigWriter::build_sync_hash() ), DAY_IN_SECONDS );
+            InstallationScope::set_transient( $hash_key, (string) ( $next_state['sync_hash'] ?? \SiteFort\Includes\ServerConfigWriter::build_sync_hash() ), DAY_IN_SECONDS );
             $this->maybe_schedule_server_rule_verification( $next_state );
             return;
         }
 
         // Write failed: keep hash unset so admin_init retries on next load.
-        delete_transient( $hash_key );
+        InstallationScope::delete_transient( $hash_key );
 
         $reason = \SiteFort\Includes\ServerConfigWriter::get_last_write_error_reason();
         \SiteFort\Includes\ServerConfigWriter::record_sync_failure( $config_path, $desired_block, $operation, $reason !== '' ? $reason : 'unknown' );
@@ -1710,7 +1697,7 @@ class Hardening implements Module {
         }
 
         $current_hash = $this->build_wp_config_rules_hash( $this->settings );
-        if ( get_transient( self::WP_CONFIG_RULES_HASH_TRANSIENT ) === $current_hash ) {
+        if ( InstallationScope::get_transient( self::WP_CONFIG_RULES_HASH_TRANSIENT ) === $current_hash ) {
             return;
         }
 
@@ -1743,13 +1730,13 @@ class Hardening implements Module {
         $is_drifted    = trim( $current_block ) !== trim( $wrapped_rules );
 
         if ( '' === $path ) {
-            delete_transient( self::WP_CONFIG_RULES_HASH_TRANSIENT );
+            InstallationScope::delete_transient( self::WP_CONFIG_RULES_HASH_TRANSIENT );
             $this->clear_wp_config_sync_failure();
             return;
         }
 
         if ( ! $is_drifted ) {
-            set_transient( self::WP_CONFIG_RULES_HASH_TRANSIENT, $hash, DAY_IN_SECONDS );
+            InstallationScope::set_transient( self::WP_CONFIG_RULES_HASH_TRANSIENT, $hash, DAY_IN_SECONDS );
             $this->clear_wp_config_sync_failure();
             return;
         }
@@ -1758,7 +1745,7 @@ class Hardening implements Module {
             && ( ! empty( $status['writable'] ) || FilesystemMutation::has_configured_write_transport() );
 
         if ( ! $write_available ) {
-            delete_transient( self::WP_CONFIG_RULES_HASH_TRANSIENT );
+            InstallationScope::delete_transient( self::WP_CONFIG_RULES_HASH_TRANSIENT );
 
             if ( $log_failure ) {
                 AuditLog::add_log(
@@ -1775,19 +1762,19 @@ class Hardening implements Module {
         }
 
         if ( ! $this->acquire_wp_config_sync_lock() ) {
-            delete_transient( self::WP_CONFIG_RULES_HASH_TRANSIENT );
+            InstallationScope::delete_transient( self::WP_CONFIG_RULES_HASH_TRANSIENT );
             return;
         }
 
         try {
             $result = $this->write_wp_config_rules( $path, $wrapped_rules );
             if ( true === $result ) {
-                set_transient( self::WP_CONFIG_RULES_HASH_TRANSIENT, $hash, DAY_IN_SECONDS );
+                InstallationScope::set_transient( self::WP_CONFIG_RULES_HASH_TRANSIENT, $hash, DAY_IN_SECONDS );
                 $this->clear_wp_config_sync_failure();
                 return;
             }
 
-            delete_transient( self::WP_CONFIG_RULES_HASH_TRANSIENT );
+            InstallationScope::delete_transient( self::WP_CONFIG_RULES_HASH_TRANSIENT );
             $reason = is_string( $result ) ? $result : 'unknown';
             $this->record_wp_config_sync_failure( $path, $wrapped_rules, $operation, $reason );
 
@@ -1814,7 +1801,7 @@ class Hardening implements Module {
         $status = ConfigFilePolicy::get_wp_config_status();
         $path   = is_string( $status['path'] ?? null ) ? (string) $status['path'] : '';
         if ( '' === $path || '' === $this->get_current_wp_config_managed_block( $path ) ) {
-            delete_transient( self::WP_CONFIG_RULES_HASH_TRANSIENT );
+            InstallationScope::delete_transient( self::WP_CONFIG_RULES_HASH_TRANSIENT );
             $this->clear_wp_config_sync_failure();
             return true;
         }
@@ -1824,7 +1811,7 @@ class Hardening implements Module {
         $write_available = ! empty( $status['file_exists'] )
             && ( ! empty( $status['dir_writable'] ) || FilesystemMutation::has_configured_write_transport() );
         if ( ! $write_available || ! $this->acquire_wp_config_sync_lock() ) {
-            delete_transient( self::WP_CONFIG_RULES_HASH_TRANSIENT );
+            InstallationScope::delete_transient( self::WP_CONFIG_RULES_HASH_TRANSIENT );
             $this->record_wp_config_sync_failure( $path, '', 'remove', ! $write_available ? 'writes_unavailable' : 'lock_unavailable' );
             $this->log_wp_config_rule_cleanup_failure( $runner, $path, ! $write_available ? 'writes_unavailable' : 'lock_unavailable' );
             return false;
@@ -1833,13 +1820,13 @@ class Hardening implements Module {
         try {
             $result = $this->write_wp_config_rules( $path, '' );
             if ( true === $result ) {
-                delete_transient( self::WP_CONFIG_RULES_HASH_TRANSIENT );
+                InstallationScope::delete_transient( self::WP_CONFIG_RULES_HASH_TRANSIENT );
                 $this->clear_wp_config_sync_failure();
                 return true;
             }
 
             $reason = is_string( $result ) ? $result : 'unknown';
-            delete_transient( self::WP_CONFIG_RULES_HASH_TRANSIENT );
+            InstallationScope::delete_transient( self::WP_CONFIG_RULES_HASH_TRANSIENT );
             $this->record_wp_config_sync_failure( $path, '', 'remove', $reason );
             $this->log_wp_config_rule_cleanup_failure( $runner, $path, $reason );
             return false;
@@ -1957,7 +1944,7 @@ class Hardening implements Module {
      * Persist the last concrete wp-config sync failure for UI/reporting.
      */
     private function record_wp_config_sync_failure( string $path, string $wrapped_rules, string $operation, string $reason ): void {
-        set_transient(
+        InstallationScope::set_transient(
             self::WP_CONFIG_LAST_SYNC_ERROR_TRANSIENT,
             [
                 'path'         => $path,
@@ -1974,7 +1961,7 @@ class Hardening implements Module {
      * Clear the cached wp-config sync failure once the file is reconciled.
      */
     private function clear_wp_config_sync_failure(): void {
-        delete_transient( self::WP_CONFIG_LAST_SYNC_ERROR_TRANSIENT );
+        InstallationScope::delete_transient( self::WP_CONFIG_LAST_SYNC_ERROR_TRANSIENT );
     }
 
     private function log_wp_config_rule_cleanup_failure( string $runner, string $path, string $reason ): void {
@@ -1989,7 +1976,7 @@ class Hardening implements Module {
      * @return array<string,mixed>|null
      */
     private function get_wp_config_sync_failure( string $path, string $desired_block ): ?array {
-        $failure = get_transient( self::WP_CONFIG_LAST_SYNC_ERROR_TRANSIENT );
+        $failure = InstallationScope::get_transient( self::WP_CONFIG_LAST_SYNC_ERROR_TRANSIENT );
         if ( ! is_array( $failure ) ) {
             return null;
         }
@@ -2244,7 +2231,7 @@ class Hardening implements Module {
      */
     private function acquire_wp_config_sync_lock( int $expires = 180 ): bool {
         global $wpdb;
-        $options_table = $this->table_identifier( $wpdb->options );
+        $options_table = $this->table_identifier( InstallationScope::options_table() );
         $lock_option   = 'sitefort_lock_' . self::WP_CONFIG_SYNC_LOCK;
         $now           = time();
         $release_at    = $now + $expires;
@@ -2291,7 +2278,7 @@ class Hardening implements Module {
      * Release the wp-config sync mutex.
      */
     private function release_wp_config_sync_lock(): void {
-        delete_option( 'sitefort_lock_' . self::WP_CONFIG_SYNC_LOCK );
+        InstallationScope::delete_option( 'sitefort_lock_' . self::WP_CONFIG_SYNC_LOCK );
     }
 
     /**
@@ -2305,7 +2292,7 @@ class Hardening implements Module {
         return '`' . $table_name . '`';
     }
 
-    public function initialize( \SiteFort\Includes\Module_Loader $loader ) {
+    public function initialize( Module_Loader $loader ) {
         $this->system_tweaks = new SystemTweaks( $this->settings );
         $this->wp_tweaks = new WordPressTweaks( $this->settings, $loader );
 
@@ -2328,8 +2315,8 @@ class Hardening implements Module {
         }
 
         if ( ! empty( $this->settings['force_unique_nicename'] ) && \SiteFort\Includes\RequestContext::is_privileged() ) {
-            $cursor_exists           = get_option( self::USER_NICENAME_REMEDIATION_CURSOR_OPTION, null ) !== null;
-            $remediation_has_run     = get_option( self::USER_NICENAME_REMEDIATION_COMPLETED_OPTION, null ) === '1';
+            $cursor_exists           = InstallationScope::get_option( self::USER_NICENAME_REMEDIATION_CURSOR_OPTION, null ) !== null;
+            $remediation_has_run     = InstallationScope::get_option( self::USER_NICENAME_REMEDIATION_COMPLETED_OPTION, null ) === '1';
             if ( $cursor_exists || ! $remediation_has_run ) {
                 $this->schedule_user_nicename_remediation( ! $cursor_exists && ! $remediation_has_run, 30 );
             }
@@ -2350,12 +2337,12 @@ class Hardening implements Module {
 		}
 
         $loader->add_action( self::LOGIN_ATTEMPT_CLEANUP_HOOK, $this, 'cleanup_expired_login_attempts', 10, 0 );
-        if ( ! wp_next_scheduled( self::LOGIN_ATTEMPT_CLEANUP_HOOK ) ) {
-            wp_schedule_event( time() + HOUR_IN_SECONDS, 'hourly', self::LOGIN_ATTEMPT_CLEANUP_HOOK );
+        if ( ! InstallationScope::wp_next_scheduled( self::LOGIN_ATTEMPT_CLEANUP_HOOK ) ) {
+            InstallationScope::wp_schedule_event( time() + HOUR_IN_SECONDS, 'hourly', self::LOGIN_ATTEMPT_CLEANUP_HOOK );
         }
 		$loader->add_action( self::CAPTCHA_STATS_CLEANUP_HOOK, $this, 'cleanup_captcha_stats', 10, 0 );
-		if ( ! wp_next_scheduled( self::CAPTCHA_STATS_CLEANUP_HOOK ) ) {
-			wp_schedule_event( time() + DAY_IN_SECONDS, 'daily', self::CAPTCHA_STATS_CLEANUP_HOOK );
+		if ( ! InstallationScope::wp_next_scheduled( self::CAPTCHA_STATS_CLEANUP_HOOK ) ) {
+			InstallationScope::wp_schedule_event( time() + DAY_IN_SECONDS, 'daily', self::CAPTCHA_STATS_CLEANUP_HOOK );
 		}
 
 		// Preserve in-flight recovery challenges across configuration changes.
@@ -2406,6 +2393,10 @@ class Hardening implements Module {
 				if ( $protects_wordpress_registration ) {
 					$loader->add_action( 'register_form', $captcha, 'render_wordpress_registration_field', 10, 0 );
 					$loader->add_filter( 'registration_errors', $captcha, 'check_wordpress_registration', 5, 1 );
+					if ( is_multisite() ) {
+						$loader->add_action( 'signup_extra_fields', $captcha, 'render_multisite_signup_field', 10, 1 );
+						$loader->add_filter( 'wpmu_validate_user_signup', $captcha, 'check_multisite_signup', 5, 1 );
+					}
 				}
                 $loader->add_action( 'wp_enqueue_scripts', $captcha, 'enqueue_woocommerce_scripts', 20, 0 );
 				if ( $protects_woocommerce_login ) {
@@ -3035,7 +3026,7 @@ class Hardening implements Module {
         ) {
             $locked_at = time();
             $lockout_key = 'sitefort_lockout_' . md5( $ip );
-            set_transient( $lockout_key, $locked_at, $lockout_duration );
+            InstallationScope::set_transient( $lockout_key, $locked_at, $lockout_duration );
             LockoutRegistry::add_ip_lockout( $ip, $locked_at );
             do_action( 'sitefort_lockout_activated', $ip, 'ip', $lockout_context + [ 'reason' => 'admin_username_attempt' ] );
             AuditLog::add_log(
@@ -3070,7 +3061,7 @@ class Hardening implements Module {
                 if ( ( time() - $attempts_data['first_attempt'] ) <= $time_window ) {
                     $locked_at = time();
                     $lockout_key = 'sitefort_lockout_' . md5( $ip );
-                    set_transient( $lockout_key, $locked_at, $lockout_duration );
+                    InstallationScope::set_transient( $lockout_key, $locked_at, $lockout_duration );
                     LockoutRegistry::add_ip_lockout( $ip, $locked_at );
                     do_action( 'sitefort_lockout_activated', $ip, 'ip', $lockout_context );
                     AuditLog::add_log(
@@ -3101,7 +3092,7 @@ class Hardening implements Module {
                  if ( ( time() - $user_attempts['first_attempt'] ) <= $time_window ) {
                     $locked_at = time();
                     $user_lockout_key = 'sitefort_lockout_user_' . md5( (string) $lockout_subject['key'] );
-                    set_transient( $user_lockout_key, $locked_at, $lockout_duration );
+                    InstallationScope::set_transient( $user_lockout_key, $locked_at, $lockout_duration );
                     LockoutRegistry::add_user_lockout( (string) $lockout_subject['key'], $display_identifier, $locked_at );
                     do_action( 'sitefort_lockout_activated', $display_identifier, 'user', $lockout_context );
                     AuditLog::add_log(
@@ -3214,7 +3205,7 @@ class Hardening implements Module {
         $ip = $this->get_ip_address();
         if ( $ip !== '' ) {
             $lockout_key        = 'sitefort_lockout_' . md5( $ip );
-            $lockout_start_time = get_transient( $lockout_key );
+            $lockout_start_time = InstallationScope::get_transient( $lockout_key );
             if ( false !== $lockout_start_time ) {
                 $lockout_duration = absint( $this->settings['limit_login_attempts_lockout'] );
                 $time_remaining   = ( (int) $lockout_start_time + $lockout_duration ) - time();
@@ -3227,7 +3218,7 @@ class Hardening implements Module {
                     ];
                 }
 
-                delete_transient( $lockout_key );
+                InstallationScope::delete_transient( $lockout_key );
                 LockoutRegistry::clear_ip_lockout( $ip );
                 do_action( 'sitefort_lockout_cleared', $ip, 'ip' );
             }
@@ -3241,7 +3232,7 @@ class Hardening implements Module {
         $lockout_duration = absint( $this->settings['limit_login_attempts_lockout'] );
         foreach ( $candidates as $identifier ) {
             $user_lockout_key   = 'sitefort_lockout_user_' . md5( $identifier );
-            $lockout_start_time = get_transient( $user_lockout_key );
+            $lockout_start_time = InstallationScope::get_transient( $user_lockout_key );
             if ( false === $lockout_start_time ) {
                 continue;
             }
@@ -3255,7 +3246,7 @@ class Hardening implements Module {
                 ];
             }
 
-            delete_transient( $user_lockout_key );
+            InstallationScope::delete_transient( $user_lockout_key );
             LockoutRegistry::clear_user_lockouts( [ $identifier ] );
             do_action( 'sitefort_lockout_cleared', $identifier, 'user' );
         }
@@ -3496,7 +3487,7 @@ class Hardening implements Module {
     public static function clear_user_lockout( $value ): void {
         $cleared_identifiers = [];
         foreach ( self::get_user_lockout_key_candidates( $value ) as $identifier ) {
-            delete_transient( 'sitefort_lockout_user_' . md5( $identifier ) );
+            InstallationScope::delete_transient( 'sitefort_lockout_user_' . md5( $identifier ) );
             $cleared_identifiers[] = $identifier;
         }
 
@@ -3514,7 +3505,7 @@ class Hardening implements Module {
             return;
         }
 
-        delete_transient( 'sitefort_lockout_' . md5( $ip ) );
+        InstallationScope::delete_transient( 'sitefort_lockout_' . md5( $ip ) );
         LockoutRegistry::clear_ip_lockout( $ip );
     }
 

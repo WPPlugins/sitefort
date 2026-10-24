@@ -14,6 +14,7 @@ use SiteFort\Modules\Cloud\Service\KeyBackupService;
 use SiteFort\Modules\Cloud\Services\StatePush;
 use SiteFort\Modules\WhiteLabel\WhiteLabel;
 use SiteFort\Includes\SiteFortKeyManager;
+use SiteFort\Includes\InstallationScope;
 
 class LicenseManager {
 
@@ -169,7 +170,7 @@ class LicenseManager {
             'site_url'  => $site_url,
             'site_uuid' => (string) ( $settings['site_uuid'] ?? '' ),
             'rest_url'  => (string) ( $settings['rest_url'] ?? '' ),
-            'site_name' => (string) get_option( 'blogname', '' ),
+            'site_name' => (string) \get_option( 'blogname', '' ),
         ];
         if ( $email !== '' ) {
             $payload['email'] = sanitize_email( $email );
@@ -203,10 +204,10 @@ class LicenseManager {
         return strtolower( $scheme . '://' . $netloc . $path );
     }
 
-    // Canonical site URL for the cloud record. home_url() can report http behind a proxy or in
+    // Canonical site URL for the cloud record. \SiteFort\Includes\InstallationScope::home_url() can report http behind a proxy or in
     // cron even when the site runs on TLS, so upgrade to https when the site is served over TLS.
     private function canonical_site_url(): string {
-        $url = $this->normalize_site_url( (string) home_url() );
+        $url = $this->normalize_site_url( (string) InstallationScope::home_url() );
         if ( strpos( $url, 'http://' ) === 0 && $this->site_is_https() ) {
             return 'https://' . substr( $url, 7 );
         }
@@ -218,7 +219,7 @@ class LicenseManager {
     // (the standard wp-config snippet), which flips is_ssl() and fixes WordPress's own URLs too.
     private function site_is_https(): bool {
         return is_ssl()
-            || strpos( (string) get_option( 'siteurl' ), 'https://' ) === 0
+            || strpos( (string) \get_option( 'siteurl' ), 'https://' ) === 0
             || ( defined( 'FORCE_SSL_ADMIN' ) && FORCE_SSL_ADMIN );
     }
 
@@ -228,7 +229,7 @@ class LicenseManager {
      * @return array{host:string,path:string}
      */
     private function get_site_identity(): array {
-        $site_url = $this->normalize_site_url( (string) home_url() );
+        $site_url = $this->normalize_site_url( (string) InstallationScope::home_url() );
         $parts = wp_parse_url( $site_url );
         $host = is_array( $parts ) ? strtolower( (string) ( $parts['host'] ?? '' ) ) : '';
         $path = is_array( $parts ) ? (string) ( $parts['path'] ?? '' ) : '';
@@ -627,6 +628,15 @@ class LicenseManager {
         // A fresh activation can raise entitlements, so converge immediately: an upgrade should
         // restore scheduled scans without waiting for the next cron pass.
         \SiteFort\Modules\Cloud\Service\Entitlements::reconcile();
+
+        // Fill an empty threat list now that the site has credentials.
+        $firewall_settings = \SiteFort\Modules\Firewall\FirewallSettings::get();
+        if ( ! empty( $firewall_settings['blocklist_enabled'] ) ) {
+            $blocklist = new \SiteFort\Modules\Firewall\Blocklist\BlocklistService( $firewall_settings );
+            if ( $blocklist->count_entries() === 0 ) {
+                $blocklist->queue_sync_now();
+            }
+        }
 
         $this->schedule_console_state_sync_if_needed( $previous_console_enabled );
 

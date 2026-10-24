@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace SiteFort\Modules\TwoFactor;
 
+use SiteFort\Includes\AccountRoles;
 use SiteFort\Includes\SettingsStore;
+use SiteFort\Includes\InstallationScope;
 
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;
@@ -39,7 +41,12 @@ final class EnrollmentStatus {
 	}
 
 	public static function is_role_enforced( \WP_User $user, array $settings ): bool {
-		return ! empty( array_intersect( (array) $user->roles, self::enforced_roles( $settings ) ) );
+		$enforced = self::enforced_roles( $settings );
+		if ( empty( $settings['enabled'] ) ) {
+			return false;
+		}
+		$roles = AccountRoles::roles( $user );
+		return ! empty( array_intersect( $roles, $enforced ) );
 	}
 
 	public static function grace_seconds( array $settings ): int {
@@ -81,7 +88,7 @@ final class EnrollmentStatus {
 	}
 
 	public static function deadline_meta_key(): string {
-		return self::DEADLINE_META . '_' . get_current_blog_id();
+		return self::DEADLINE_META . '_' . InstallationScope::storage_blog_id();
 	}
 
 	/**
@@ -90,7 +97,7 @@ final class EnrollmentStatus {
 	 * @return string[]
 	 */
 	public static function legacy_start_meta_keys(): array {
-		$keys = [ self::LEGACY_START_META . '_' . get_current_blog_id() ];
+		$keys = [ self::LEGACY_START_META . '_' . InstallationScope::storage_blog_id() ];
 		if ( ! is_multisite() || 1 === get_current_blog_id() ) {
 			$keys[] = self::LEGACY_START_META;
 		}
@@ -159,7 +166,7 @@ final class EnrollmentStatus {
 
 	/** Drop deadlines held by accounts the current policy no longer covers. */
 	public static function prune_deadlines( array $settings ): void {
-		$users = get_users( [ 'blog_id' => get_current_blog_id(), 'meta_key' => self::deadline_meta_key(), 'fields' => 'all' ] ); // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_key -- Only accounts that still owe setup carry this key.
+		$users = get_users( [ 'blog_id' => InstallationScope::uses_shared_storage() ? 0 : get_current_blog_id(), 'meta_key' => self::deadline_meta_key(), 'fields' => 'all' ] ); // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_key -- Only accounts that still owe setup carry this key.
 		foreach ( $users as $user ) {
 			if ( ! self::is_role_enforced( $user, $settings ) ) {
 				self::clear_deadline( $user->ID );

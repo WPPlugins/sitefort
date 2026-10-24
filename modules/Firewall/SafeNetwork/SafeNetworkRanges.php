@@ -8,6 +8,7 @@ use SiteFort\Includes\GuardedDataFile;
 use SiteFort\Includes\IpUtils;
 use SiteFort\Modules\Firewall\ExtendedProtection\Manager;
 use SiteFort\Modules\Firewall\RuleEngine;
+use SiteFort\Includes\InstallationScope;
 
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;
@@ -264,7 +265,7 @@ final class SafeNetworkRanges {
 		$generated_at = is_array( $payload ) && ! empty( $payload['_signed_source_verified'] )
 			? self::normalize_feed_generated_at( $payload['generated_at'] ?? null )
 			: (int) ( $status['last_generated_at'] ?? 0 );
-		update_option(
+		InstallationScope::update_option(
 			self::STATUS_OPTION,
 			[
 				'last_attempt_at'      => $now,
@@ -294,7 +295,7 @@ final class SafeNetworkRanges {
 			$message = __( 'Unknown safe network range update failure.', 'sitefort' );
 		}
 
-		update_option(
+		InstallationScope::update_option(
 			self::STATUS_OPTION,
 			[
 				'last_attempt_at'      => $now,
@@ -697,7 +698,7 @@ final class SafeNetworkRanges {
 	}
 
 	private static function read_update_status(): array {
-		$status = get_option( self::STATUS_OPTION, [] );
+		$status = InstallationScope::get_option( self::STATUS_OPTION, [] );
 		return is_array( $status ) ? $status : [];
 	}
 

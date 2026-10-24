@@ -105,10 +105,10 @@ $sitefort_preheader      = sprintf( $sitefort_summary_format, number_format_i18n
 <p><?php esc_html_e( 'These requests were blocked by the firewall. Review the activity if users report access problems or you notice unusual patterns.', 'sitefort' ); ?></p>
 
 <div class="btn-container">
-	<a href="<?php echo esc_url( admin_url( 'admin.php?page=sitefort-firewall' ) ); ?>" class="btn"><?php esc_html_e( 'View firewall activity', 'sitefort' ); ?></a>
+	<a href="<?php echo esc_url( \SiteFort\Includes\InstallationScope::admin_url( 'admin.php?page=sitefort-firewall' ) ); ?>" class="btn"><?php esc_html_e( 'View firewall activity', 'sitefort' ); ?></a>
 </div>
 
 <p style="text-align: center; color: #6b7280; font-size: 13px; margin-bottom: 0;">
 	<?php echo esc_html( $sitefort_frequency ); ?>
-	<a href="<?php echo esc_url( admin_url( 'admin.php?page=sitefort-settings&tab=notifications' ) ); ?>"><?php esc_html_e( 'Change notification settings', 'sitefort' ); ?></a>
+	<a href="<?php echo esc_url( \SiteFort\Includes\InstallationScope::admin_url( 'admin.php?page=sitefort-settings&tab=notifications' ) ); ?>"><?php esc_html_e( 'Change notification settings', 'sitefort' ); ?></a>
 </p>

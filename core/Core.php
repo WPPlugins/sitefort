@@ -10,6 +10,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 
 use SiteFort\Core\Database\MigrationManager;
 use SiteFort\Includes\Module_Loader;
+use SiteFort\Includes\InstallationScope;
 
 /**
  * Coordinates runtime bootstrap, schema readiness, admin hooks, and modules.
@@ -39,6 +40,26 @@ class Core {
 		$this->version     = defined( 'SITEFORT_VERSION' ) ? SITEFORT_VERSION : '';
 
 		$this->load_dependencies();
+		Installer::maybe_upgrade_network_installation();
+		if ( is_multisite() && ! InstallationScope::is_network_installation() ) {
+			InstallationScope::use_legacy_storage();
+			add_action( 'network_admin_notices', static function (): void {
+				if ( current_user_can( 'manage_network_plugins' ) ) {
+					$state = get_blog_option( InstallationScope::owner_blog_id(), Installer::UPGRADE_STATE_OPTION, [] );
+					$message = is_array( $state ) && ! empty( $state['message'] )
+						? (string) $state['message']
+						: __( 'Activate SiteFort on the primary network to complete the shared storage upgrade.', 'sitefort' );
+					echo '<div class="notice notice-warning"><p>' . esc_html__( 'SiteFort is using existing per-site protection while its shared storage upgrade is pending.', 'sitefort' ) . ' ' . esc_html( $message ) . '</p></div>';
+				}
+			} );
+		} elseif ( is_multisite() && (int) get_current_network_id() !== (int) get_main_network_id()
+			&& ! isset( get_network_option( get_main_network_id(), 'active_sitewide_plugins', [] )[ plugin_basename( SITEFORT_PLUGIN_FILE ) ] ) ) {
+			add_action( 'network_admin_notices', static function (): void {
+				if ( current_user_can( 'manage_network_plugins' ) ) {
+					echo '<div class="notice notice-warning"><p>' . esc_html__( 'SiteFort is not active on the primary network. Scans, cloud sync and scheduled maintenance are paused until it is reactivated there.', 'sitefort' ) . '</p></div>';
+				}
+			} );
+		}
 
 		\SiteFort\Core\Installer::ensure_runtime_directories();
 		MigrationManager::bootstrap();
@@ -66,8 +87,11 @@ class Core {
 		$this->loader->add_action( 'admin_enqueue_scripts', $plugin_admin, 'enqueue_styles', 10, 1 );
 		$this->loader->add_action( 'admin_enqueue_scripts', $plugin_admin, 'enqueue_scripts', 10, 1 );
 		$this->loader->add_filter( 'admin_body_class', $plugin_admin, 'add_admin_body_class', 10, 1 );
-		$this->loader->add_action( 'admin_menu', $plugin_admin, 'add_admin_menu', 10, 0 );
-		$this->loader->add_action( 'admin_notices', $plugin_admin, 'render_setup_notice', 10, 0 );
+		$this->loader->add_action( is_multisite() ? 'network_admin_menu' : 'admin_menu', $plugin_admin, 'add_admin_menu', 10, 0 );
+		$this->loader->add_action( 'admin_init', $plugin_admin, 'redirect_site_admin_link', 0, 0 );
+		$this->loader->add_filter( 'parent_file', $plugin_admin, 'menu_parent', 100, 1 );
+		$this->loader->add_filter( 'submenu_file', $plugin_admin, 'menu_submenu', 100, 1 );
+		$this->loader->add_action( is_multisite() ? 'network_admin_notices' : 'admin_notices', $plugin_admin, 'render_setup_notice', 10, 0 );
 		$this->loader->add_action( 'wp_ajax_sitefort_dismiss_setup_notice', $plugin_admin, 'dismiss_setup_notice_ajax', 10, 0 );
 	}
 

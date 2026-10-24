@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace SiteFort\Modules\Firewall\RateLimiter;
 
+use SiteFort\Includes\InstallationScope;
+
 if ( ! defined( 'ABSPATH' ) ) {
     exit;
 }
@@ -62,7 +64,7 @@ class SlidingWindowStore {
     private function increment_db( string $ip_hash, string $hit_type ): void {
         global $wpdb;
 
-        $table         = self::table_identifier( $wpdb->prefix . 'sitefort_rate_limits' );
+        $table         = self::table_identifier( InstallationScope::table_prefix() . 'sitefort_rate_limits' );
         $minute_bucket = (int) floor( time() / 60 );
 
         // Wrapped in try/catch for graceful degradation. If the rate limit
@@ -172,7 +174,7 @@ class SlidingWindowStore {
         global $wpdb;
 
         $minutes        = max( 1, $minutes );
-        $table          = self::table_identifier( $wpdb->prefix . 'sitefort_rate_limits' );
+        $table          = self::table_identifier( InstallationScope::table_prefix() . 'sitefort_rate_limits' );
         $now            = time();
         $current_bucket = (int) floor( $now / 60 );
         $boundary_bucket = $current_bucket - $minutes;
@@ -285,7 +287,7 @@ class SlidingWindowStore {
     public function purge_old( int $older_than_minutes = 5 ): int {
         global $wpdb;
 
-        $table     = self::table_identifier( $wpdb->prefix . 'sitefort_rate_limits' );
+        $table     = self::table_identifier( InstallationScope::table_prefix() . 'sitefort_rate_limits' );
         $threshold = (int) floor( time() / 60 ) - $older_than_minutes;
 
         try {
@@ -326,7 +328,7 @@ class SlidingWindowStore {
             return 0;
         }
 
-        $table        = self::table_identifier( $wpdb->prefix . 'sitefort_rate_limits' );
+        $table        = self::table_identifier( InstallationScope::table_prefix() . 'sitefort_rate_limits' );
         $threshold    = (int) floor( time() / 60 ) - max( 1, $older_than_minutes );
         $placeholders = implode( ', ', array_fill( 0, count( $hit_types ), '%s' ) );
         $params       = array_merge( $hit_types, [ $threshold ] );

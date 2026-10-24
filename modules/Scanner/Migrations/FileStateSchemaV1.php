@@ -18,7 +18,7 @@ final class FileStateSchemaV1 implements Migration {
 	}
 
 	public function target_version(): int {
-		return 4;
+		return 5;
 	}
 
 	public function is_applied(): bool {

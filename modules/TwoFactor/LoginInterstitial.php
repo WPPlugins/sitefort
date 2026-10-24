@@ -13,6 +13,7 @@ use SiteFort\Includes\RequestInput;
 use SiteFort\Includes\SecretManager;
 use SiteFort\Includes\SiteIdentity;
 use SiteFort\Modules\Auth\Auth;
+use SiteFort\Includes\InstallationScope;
 
 /** Sign-in 2FA challenge and remember-device cookies. */
 class LoginInterstitial {
@@ -313,7 +314,7 @@ class LoginInterstitial {
 		}
 
 		global $wpdb;
-		$table = $wpdb->prefix . 'sitefort_two_factor';
+		$table = InstallationScope::table_prefix() . 'sitefort_two_factor';
 
 			// phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,PluginCheck.Security.DirectDB.UnescapedDBParameter,WordPress.DB.PreparedSQL.InterpolatedNotPrepared
 			$row = $wpdb->get_row(
@@ -362,7 +363,7 @@ class LoginInterstitial {
 
 		// The stored hash lets the server revoke trust.
 		global $wpdb;
-		$table = $wpdb->prefix . 'sitefort_two_factor';
+		$table = InstallationScope::table_prefix() . 'sitefort_two_factor';
 
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery
 		$wpdb->update(
@@ -394,7 +395,7 @@ class LoginInterstitial {
 	/** Revoke server-side trust and clear this browser's trusted-device cookie. */
 	public function revoke_remembered_device( int $user_id ): bool {
 		global $wpdb;
-		$table = $wpdb->prefix . 'sitefort_two_factor';
+		$table = InstallationScope::table_prefix() . 'sitefort_two_factor';
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Revokes trust for one user.
 		$updated = $wpdb->update(
 			$table,
@@ -419,7 +420,7 @@ class LoginInterstitial {
 	public static function read_enrollment( int $user_id ) {
 		global $wpdb;
 
-		$table = $wpdb->prefix . 'sitefort_two_factor';
+		$table = InstallationScope::table_prefix() . 'sitefort_two_factor';
 
 		// phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,PluginCheck.Security.DirectDB.UnescapedDBParameter,WordPress.DB.PreparedSQL.InterpolatedNotPrepared
 		$row = $wpdb->get_row( $wpdb->prepare( "SELECT is_enabled, confirmed_at FROM {$table} WHERE user_id = %d", $user_id ) );
@@ -440,7 +441,7 @@ class LoginInterstitial {
 	private static function get_user_secret( int $user_id ): ?string {
 		global $wpdb;
 
-		$table = $wpdb->prefix . 'sitefort_two_factor';
+		$table = InstallationScope::table_prefix() . 'sitefort_two_factor';
 
 			// phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,PluginCheck.Security.DirectDB.UnescapedDBParameter,WordPress.DB.PreparedSQL.InterpolatedNotPrepared
 			$encrypted = $wpdb->get_var(
@@ -463,7 +464,7 @@ class LoginInterstitial {
 	public static function get_user_method( int $user_id ): string {
 		global $wpdb;
 
-		$table = $wpdb->prefix . 'sitefort_two_factor';
+		$table = InstallationScope::table_prefix() . 'sitefort_two_factor';
 
 			// phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,PluginCheck.Security.DirectDB.UnescapedDBParameter,WordPress.DB.PreparedSQL.InterpolatedNotPrepared
 			$method = $wpdb->get_var(
@@ -480,7 +481,7 @@ class LoginInterstitial {
 	private static function update_last_used( int $user_id ): void {
 		global $wpdb;
 
-		$table = $wpdb->prefix . 'sitefort_two_factor';
+		$table = InstallationScope::table_prefix() . 'sitefort_two_factor';
 
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery
 		$wpdb->update(

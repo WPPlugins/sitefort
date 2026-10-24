@@ -9,6 +9,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 use SiteFort\Modules\Cloud\SecureApi;
+use SiteFort\Includes\InstallationScope;
 
 /**
  * Local copies of the global Intel feeds (DB patterns, suspicious usernames, weak passwords).
@@ -163,7 +164,7 @@ final class IntelFeedStore {
 	 */
 	private static function load( string $feed ): array {
 		if ( ! isset( self::$records[ $feed ] ) ) {
-			$stored = get_option( self::OPTION_PREFIX . $feed, [] );
+			$stored = InstallationScope::get_option( self::OPTION_PREFIX . $feed, [] );
 			self::$records[ $feed ] = is_array( $stored ) ? $stored : [];
 		}
 
@@ -175,6 +176,6 @@ final class IntelFeedStore {
 	 */
 	private static function save( string $feed, array $record ): void {
 		self::$records[ $feed ] = $record;
-		update_option( self::OPTION_PREFIX . $feed, $record, false );
+		InstallationScope::update_option( self::OPTION_PREFIX . $feed, $record, false );
 	}
 }

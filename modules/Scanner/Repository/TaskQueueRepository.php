@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace SiteFort\Modules\Scanner\Repository;
 
+use SiteFort\Includes\InstallationScope;
+
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
@@ -36,7 +38,7 @@ class TaskQueueRepository {
 	public function __construct() {
 		global $wpdb;
 		$this->wpdb = $wpdb;
-		$this->table_name = $wpdb->prefix . self::TABLE_NAME;
+		$this->table_name = InstallationScope::table_prefix() . self::TABLE_NAME;
 	}
 
 	/**
@@ -47,7 +49,7 @@ class TaskQueueRepository {
 	public static function ensure_table(): void {
 		global $wpdb;
 
-		$table = $wpdb->prefix . self::TABLE_NAME;
+		$table = InstallationScope::table_prefix() . self::TABLE_NAME;
 		$table_identifier = self::quote_table_identifier( $table );
 		$charset_collate = \SiteFort\Core\Database\SchemaInspector::validated_charset_collate( $wpdb );
 
@@ -336,8 +338,7 @@ class TaskQueueRepository {
 	 * @return bool
 	 */
 	public function acquire_scan_lease( string $scan_id, string $token, int $lease_seconds ): bool {
-		global $wpdb;
-		$scan_table = $wpdb->prefix . 'sitefort_scan_queue';
+		$scan_table = InstallationScope::table_prefix() . 'sitefort_scan_queue';
 		$now = time();
 
 		$scan_table_identifier = self::quote_table_identifier( $scan_table );
@@ -370,8 +371,7 @@ class TaskQueueRepository {
 	 * @return bool
 	 */
 	public function extend_scan_lease( string $scan_id, string $token, int $lease_seconds ): bool {
-		global $wpdb;
-		$scan_table = $wpdb->prefix . 'sitefort_scan_queue';
+		$scan_table = InstallationScope::table_prefix() . 'sitefort_scan_queue';
 		$now = time();
 
 		$scan_table_identifier = self::quote_table_identifier( $scan_table );
@@ -400,8 +400,7 @@ class TaskQueueRepository {
 	 * @return bool
 	 */
 	public function release_scan_lease( string $scan_id, string $token ): bool {
-		global $wpdb;
-		$scan_table = $wpdb->prefix . 'sitefort_scan_queue';
+		$scan_table = InstallationScope::table_prefix() . 'sitefort_scan_queue';
 
 		$scan_table_identifier = self::quote_table_identifier( $scan_table );
 		$result = $this->query_prepared(
@@ -593,8 +592,7 @@ class TaskQueueRepository {
 	 * @return int Number of task rows changed.
 	 */
 	public function release_expired_leases( string $scan_id = '' ): int {
-		global $wpdb;
-		$scan_table = $wpdb->prefix . 'sitefort_scan_queue';
+		$scan_table = InstallationScope::table_prefix() . 'sitefort_scan_queue';
 		$now = time();
 		$scope_sql = '';
 

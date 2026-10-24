@@ -6,6 +6,8 @@ namespace SiteFort\Modules\Scanner;
 
 use SiteFort\Modules\Cloud\Services\CloudScanner;
 use SiteFort\Modules\Scanner\Repository\IssueRepository;
+use SiteFort\Includes\InstallationScope;
+use SiteFort\Includes\AccountRoles;
 
 if ( ! defined( 'ABSPATH' ) ) { exit; }
 
@@ -116,7 +118,7 @@ class UserScanner  {
     }
 
     private function load_cursor( string $scan_id ): array {
-        $raw = get_option( $this->get_cursor_option_key( $scan_id ), [] );
+        $raw = InstallationScope::get_option( $this->get_cursor_option_key( $scan_id ), [] );
         if ( ! is_array( $raw ) ) {
             $raw = [];
         }
@@ -212,11 +214,11 @@ class UserScanner  {
             'updated_at'          => time(),
         ];
 
-        update_option( $this->get_cursor_option_key( $scan_id ), $payload, false );
+        InstallationScope::update_option( $this->get_cursor_option_key( $scan_id ), $payload, false );
     }
 
     private function clear_cursor( string $scan_id ): void {
-        delete_option( $this->get_cursor_option_key( $scan_id ) );
+        InstallationScope::delete_option( $this->get_cursor_option_key( $scan_id ) );
     }
 
     private function get_time_limit_seconds(): int {
@@ -541,7 +543,7 @@ class UserScanner  {
     }
 
     private function should_use_full_dictionary( \WP_User $user ): bool {
-        $roles = is_array( $user->roles ) ? $user->roles : [];
+        $roles = AccountRoles::roles( $user );
         return in_array( 'administrator', $roles, true )
             || in_array( 'editor', $roles, true )
             || ( function_exists( 'is_super_admin' ) && is_super_admin( (int) $user->ID ) );
@@ -764,10 +766,10 @@ class UserScanner  {
                     continue;
                 }
 
-                $is_admin = in_array( 'administrator', (array) $user_obj->roles, true );
+                $user_roles = AccountRoles::roles( $user_obj );
+                $is_admin = in_array( 'administrator', $user_roles, true );
                 $use_full_dictionary = $this->should_use_full_dictionary( $user_obj );
 
-                $user_roles = ( $user_obj && is_array( $user_obj->roles ) ) ? array_values( $user_obj->roles ) : [];
                 $user_issue_blog_id = $this->get_user_issue_blog_id();
                 $missing_profile_meta = PrivilegedAccountInspector::get_missing_profile_meta( $user_id );
                 $user_meta = $this->build_user_issue_context(

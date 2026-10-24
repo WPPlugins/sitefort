@@ -7,6 +7,7 @@ namespace SiteFort\Modules\Cloud\Migrations;
 use SiteFort\Core\Database\Migration;
 use SiteFort\Modules\Cloud\Service\CloudSettings;
 use SiteFort\Modules\Cloud\Service\ConsoleGate;
+use SiteFort\Includes\InstallationScope;
 
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;
@@ -28,7 +29,7 @@ final class ConsoleGateMigration implements Migration {
 	}
 
 	public function is_applied(): bool {
-		return get_option( self::MIGRATED_OPTION ) === '1';
+		return InstallationScope::get_option( self::MIGRATED_OPTION ) === '1';
 	}
 
 	public function apply(): bool {
@@ -38,7 +39,7 @@ final class ConsoleGateMigration implements Migration {
 			ConsoleGate::mark_grandfathered();
 		}
 
-		update_option( self::MIGRATED_OPTION, '1', false );
+		InstallationScope::update_option( self::MIGRATED_OPTION, '1', false );
 
 		return true;
 	}

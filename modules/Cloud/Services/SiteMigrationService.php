@@ -12,7 +12,7 @@ use SiteFort\Modules\Cloud\Service\CloudSettings;
 
 class SiteMigrationService {
     public static function render_admin_notice(): void {
-        if ( ! function_exists( 'current_user_can' ) || ! current_user_can( 'manage_options' ) ) {
+        if ( ! \SiteFort\Includes\Capabilities::can_manage_plugin() ) {
             return;
         }
 

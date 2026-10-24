@@ -14,6 +14,7 @@ use SiteFort\Includes\Capabilities;
 use SiteFort\Includes\Interfaces\Module;
 use SiteFort\Includes\Module_Loader;
 use SiteFort\Includes\RequestInput;
+use SiteFort\Includes\InstallationScope;
 
 /** Two-factor authentication module controller. */
 class TwoFactor implements Module {
@@ -32,8 +33,9 @@ class TwoFactor implements Module {
 	public function initialize( Module_Loader $loader ): void {
 		// Registered while disabled too, so deleted accounts never keep 2FA rows.
 		$loader->add_action( 'delete_user', $this, 'on_delete_user' );
-		$loader->add_action( 'remove_user_from_blog', $this, 'on_delete_user' );
-		foreach ( [ 'set_user_role', 'add_user_role', 'remove_user_role' ] as $role_event ) {
+		// Removing membership must never delete a shared account's credentials.
+		$loader->add_action( 'wpmu_delete_user', $this, 'on_delete_user' );
+		foreach ( [ 'set_user_role', 'add_user_role', 'remove_user_role', 'granted_super_admin', 'revoked_super_admin' ] as $role_event ) {
 			$loader->add_action( $role_event, $this, 'sync_enforcement_deadline', 20, 1 );
 		}
 		$loader->add_action( 'sitefort_password_changed', $this, 'revoke_user_trust', 10, 1 );
@@ -42,7 +44,7 @@ class TwoFactor implements Module {
 		$this->login_interstitial = new LoginInterstitial( $this->settings );
 		$loader->add_action( 'rest_api_init', new TwoFactorApi(), 'register_routes' );
 		$loader->add_action( 'rest_api_init', new TwoFactorUsersApi(), 'register_routes' );
-		foreach ( [ 'sitefort_2fa_enrolled', 'sitefort_2fa_disabled', 'sitefort_2fa_reset_by_admin', 'sitefort_2fa_method_changed', 'sitefort_2fa_grace_extended', 'set_user_role', 'add_user_role', 'remove_user_role', 'user_register', 'deleted_user' ] as $coverage_event ) {
+		foreach ( [ 'sitefort_2fa_enrolled', 'sitefort_2fa_disabled', 'sitefort_2fa_reset_by_admin', 'sitefort_2fa_method_changed', 'sitefort_2fa_grace_extended', 'set_user_role', 'add_user_role', 'remove_user_role', 'granted_super_admin', 'revoked_super_admin', 'user_register', 'deleted_user', 'remove_user_from_blog', 'add_user_to_blog' ] as $coverage_event ) {
 			$loader->add_action( $coverage_event, $this, 'flush_coverage', 10, 0 );
 		}
 		$loader->add_action( 'login_form_sitefort_2fa', $this->login_interstitial, 'render_2fa_form' );
@@ -61,6 +63,7 @@ class TwoFactor implements Module {
 		$loader->add_action( 'edit_user_profile', $this, 'render_user_edit_section' );
 		$loader->add_action( 'admin_enqueue_scripts', $this, 'enqueue_profile_script' );
 		$loader->add_action( 'admin_notices', $this, 'render_enforcement_notice' );
+		$loader->add_action( 'network_admin_notices', $this, 'render_enforcement_notice' );
 		$loader->add_action( 'admin_init', $this, 'enforce_2fa_setup' );
 
 		$loader->add_action( 'init', $this, 'register_woocommerce_endpoint', 20, 0 );
@@ -123,10 +126,18 @@ class TwoFactor implements Module {
 			return;
 		}
 		add_rewrite_endpoint( 'sitefort-2fa', EP_ROOT | EP_PAGES );
-		if ( '1' !== get_option( 'sitefort_woo_2fa_endpoint_v1', '' ) ) {
-			flush_rewrite_rules( false );
-			update_option( 'sitefort_woo_2fa_endpoint_v1', '1', false );
+		if ( '2' !== get_option( 'sitefort_woo_2fa_endpoint_v1', '' ) ) {
+			if ( did_action( 'wp_loaded' ) ) {
+				$this->flush_woocommerce_endpoint_rules();
+			} else {
+				add_action( 'wp_loaded', [ $this, 'flush_woocommerce_endpoint_rules' ], 20 );
+			}
 		}
+	}
+
+	public function flush_woocommerce_endpoint_rules(): void {
+		flush_rewrite_rules( false );
+		update_option( 'sitefort_woo_2fa_endpoint_v1', '2', false );
 	}
 
 	public function add_woocommerce_account_menu_item( array $items ): array {
@@ -248,13 +259,13 @@ class TwoFactor implements Module {
 
 	public function on_delete_user( int $user_id ): void {
 		global $wpdb;
-		$table = $wpdb->prefix . 'sitefort_two_factor';
+		$table = InstallationScope::table_prefix() . 'sitefort_two_factor';
 
 		RecoveryCodes::clear_codes( $user_id );
 		LoginSessionStore::delete_for_user( $user_id );
 		EnrollmentStatus::clear_deadline( $user_id );
 		delete_user_meta( $user_id, EnrollmentActions::reminder_meta_key() );
-		delete_user_meta( $user_id, '_sitefort_2fa_last_step_' . get_current_blog_id() );
+		delete_user_meta( $user_id, '_sitefort_2fa_last_step_' . InstallationScope::owner_blog_id() );
 		UserDirectory::flush_coverage();
 
 		if ( SchemaInspector::table_exists( $table ) ) {
@@ -490,7 +501,7 @@ class TwoFactor implements Module {
 	public static function clear_all_remembered_devices(): bool {
 		global $wpdb;
 
-		$table_name = $wpdb->prefix . 'sitefort_two_factor';
+		$table_name = InstallationScope::table_prefix() . 'sitefort_two_factor';
 		if ( ! SchemaInspector::table_exists( $table_name ) ) {
 			return false;
 		}
@@ -516,9 +527,7 @@ class TwoFactor implements Module {
 	}
 
 	public static function is_schema_current(): bool {
-		global $wpdb;
-
-		$table = $wpdb->prefix . 'sitefort_two_factor';
+		$table = InstallationScope::table_prefix() . 'sitefort_two_factor';
 		$method = SchemaInspector::get_column( $table, 'method' );
 		if ( ! is_array( $method ) ) {
 			return false;
@@ -571,10 +580,10 @@ class TwoFactor implements Module {
 		if ( ! \SiteFort\Includes\RequestContext::is_privileged() ) {
 			return;
 		}
-		if ( get_option( self::DEFAULT_ROLES_SEED_OPTION ) ) {
+		if ( InstallationScope::get_option( self::DEFAULT_ROLES_SEED_OPTION ) ) {
 			return;
 		}
-		update_option( self::DEFAULT_ROLES_SEED_OPTION, '1', false );
+		InstallationScope::update_option( self::DEFAULT_ROLES_SEED_OPTION, '1', false );
 
 		if ( empty( $this->settings['enforce_for_roles'] ) ) {
 			$this->settings['enforce_for_roles'] = [ 'administrator' ];

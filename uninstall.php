@@ -55,6 +55,8 @@ function sitefort_delete_blog_options_by_prefixes( array $prefixes ): void {
 	global $wpdb;
 
 	foreach ( $prefixes as $prefix ) {
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Cache keys are needed before deleting the matching rows.
+		$names = $wpdb->get_col( $wpdb->prepare( "SELECT option_name FROM {$wpdb->options} WHERE option_name LIKE %s", $wpdb->esc_like( $prefix ) . '%' ) );
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Removes this plugin's option rows during an explicit uninstall cleanup.
 		$wpdb->query(
 			$wpdb->prepare(
@@ -62,7 +64,12 @@ function sitefort_delete_blog_options_by_prefixes( array $prefixes ): void {
 				$wpdb->esc_like( $prefix ) . '%'
 			)
 		);
+		foreach ( $names as $name ) {
+			wp_cache_delete( $name, 'options' );
+		}
 	}
+	wp_cache_delete( 'alloptions', 'options' );
+	wp_cache_delete( 'notoptions', 'options' );
 }
 
 /**
@@ -70,11 +77,12 @@ function sitefort_delete_blog_options_by_prefixes( array $prefixes ): void {
  *
  * @param array<int,string> $tables Table suffixes without $wpdb->prefix.
  */
-function sitefort_drop_blog_tables( array $tables ): void {
+function sitefort_drop_blog_tables( array $tables, ?string $prefix = null ): void {
 	global $wpdb;
+	global $sitefort_installation_storage;
 
 	foreach ( $tables as $table ) {
-		$full_name = $wpdb->prefix . $table;
+		$full_name = ( $prefix ?? ( $sitefort_installation_storage ? $wpdb->base_prefix : $wpdb->prefix ) ) . $table;
 		if ( $full_name === '' || strlen( $full_name ) > 64 || ! preg_match( '/^[A-Za-z0-9_]+$/', $full_name ) ) {
 			continue;
 		}
@@ -603,6 +611,7 @@ function sitefort_cleanup_current_blog( array $option_prefixes, array $tables ):
 
 $sitefort_blog_option_prefixes = [
 	'sitefort_',
+	'_sitefort_',
 	'_transient_sitefort_',
 	'_transient_timeout_sitefort_',
 ];
@@ -613,39 +622,7 @@ $sitefort_network_option_prefixes = [
 	'_site_transient_timeout_sitefort_',
 ];
 
-$sitefort_table_suffixes = [
-	'scan_queue',
-	'task_queue',
-	'commands',
-	'outbound_events',
-	'audit_log',
-	'file_states',
-	'cloud_jobs',
-	'file_index',
-	'hash_cache',
-    'verdict_cache_v2',
-	'reputation',
-	'discovery_state',
-	'discovery_stack',
-	'issues',
-	'issue_instances',
-	'ignored_issues',
-	'quarantine_items',
-	'scan_runs',
-	'scan_status',
-	'settings',
-	'request_nonces',
-	'two_factor',
-	'two_factor_recovery_codes',
-	'two_factor_sessions',
-	'login_attempts',
-	'captcha_stats',
-	'rate_limits',
-	'blocklist',
-	'blocklist_ranges',
-	'waf_runtime',
-	'firewall_events',
-];
+$sitefort_table_suffixes = \SiteFort\Core\Installer::TABLE_SUFFIXES;
 
 $sitefort_tables = [];
 foreach ( $sitefort_table_suffixes as $sitefort_table_suffix ) {
@@ -702,13 +679,58 @@ $sitefort_cron_hooks = class_exists( '\SiteFort\Core\Installer' )
 		'sitefort_user_nicename_remediation',
 	];
 
-sitefort_cleanup_current_blog( $sitefort_blog_option_prefixes, $sitefort_tables );
+$sitefort_installation_storage = \SiteFort\Includes\InstallationScope::is_network_installation();
+$sitefort_legacy_sites = [];
+if ( $sitefort_installation_storage ) {
+	global $wpdb;
+	$sitefort_legacy_sites = (array) get_blog_option( \SiteFort\Includes\InstallationScope::owner_blog_id(), \SiteFort\Core\Installer::LEGACY_SITES_OPTION, [] );
+	// Also discover stores accepted by earlier shared-storage releases that did not record an inventory.
+	// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Enumerates only plugin table candidates, independent of the number of registered sites.
+	$sitefort_legacy_tables = $wpdb->get_col( $wpdb->prepare( 'SELECT TABLE_NAME FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME LIKE %s', $wpdb->esc_like( $wpdb->base_prefix ) . '%sitefort_%' ) );
+	foreach ( (array) $sitefort_legacy_tables as $sitefort_legacy_table ) {
+		if ( preg_match( '/^' . preg_quote( $wpdb->base_prefix, '/' ) . '([0-9]+)_sitefort_([a-z0-9_]+)$/D', $sitefort_legacy_table, $sitefort_match )
+			&& in_array( $sitefort_match[2], $sitefort_table_suffixes, true ) ) {
+			$sitefort_legacy_sites[] = (int) $sitefort_match[1];
+		}
+	}
+}
+if ( $sitefort_installation_storage ) {
+	\SiteFort\Includes\InstallationScope::on_owner( static function () use ( $sitefort_blog_option_prefixes, $sitefort_tables ): void {
+		sitefort_cleanup_current_blog( $sitefort_blog_option_prefixes, $sitefort_tables );
+	} );
+	foreach ( array_unique( array_map( 'intval', $sitefort_legacy_sites ) ) as $sitefort_legacy_blog ) {
+		if ( $sitefort_legacy_blog <= 1 ) {
+			continue;
+		}
+		$sitefort_legacy_prefix = $wpdb->base_prefix . $sitefort_legacy_blog . '_';
+		sitefort_drop_blog_tables( $sitefort_tables, $sitefort_legacy_prefix );
+		$sitefort_legacy_options = $sitefort_legacy_prefix . 'options';
+		if ( strlen( $sitefort_legacy_options ) > 64 || ! preg_match( '/^[A-Za-z0-9_]+$/D', $sitefort_legacy_options ) ) {
+			continue;
+		}
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Legacy registry entries may refer to a deleted site.
+		if ( $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $wpdb->esc_like( $sitefort_legacy_options ) ) ) !== $sitefort_legacy_options ) {
+			continue;
+		}
+		switch_to_blog( $sitefort_legacy_blog );
+		try {
+			sitefort_delete_blog_options_by_prefixes( $sitefort_blog_option_prefixes );
+			foreach ( $sitefort_cron_hooks as $sitefort_hook ) {
+				sitefort_clear_scheduled_hook_everywhere( $sitefort_hook );
+			}
+		} finally {
+			restore_current_blog();
+		}
+	}
+} else {
+	sitefort_cleanup_current_blog( $sitefort_blog_option_prefixes, $sitefort_tables );
+}
 
 if ( is_multisite() ) {
 	global $wpdb;
 
 	// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Enumerates multisite blogs once during uninstall cleanup.
-	$sitefort_blog_ids = $wpdb->get_col( "SELECT blog_id FROM {$wpdb->blogs}" );
+	$sitefort_blog_ids = $sitefort_installation_storage ? [] : $wpdb->get_col( "SELECT blog_id FROM {$wpdb->blogs}" );
 	if ( is_array( $sitefort_blog_ids ) ) {
 		foreach ( $sitefort_blog_ids as $sitefort_blog_id ) {
 			$blog_id = (int) $sitefort_blog_id;
@@ -723,6 +745,8 @@ if ( is_multisite() ) {
 	}
 
 	foreach ( $sitefort_network_option_prefixes as $sitefort_prefix ) {
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Enumerates cache keys before removing plugin-owned network options.
+		$sitefort_network_options = $wpdb->get_results( $wpdb->prepare( "SELECT site_id, meta_key FROM {$wpdb->sitemeta} WHERE meta_key LIKE %s", $wpdb->esc_like( $sitefort_prefix ) . '%' ) );
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Removes this plugin's network option rows during multisite uninstall cleanup.
 		$wpdb->query(
 			$wpdb->prepare(
@@ -730,12 +754,18 @@ if ( is_multisite() ) {
 				$wpdb->esc_like( $sitefort_prefix ) . '%'
 			)
 		);
+		foreach ( $sitefort_network_options as $sitefort_network_option ) {
+			wp_cache_delete( $sitefort_network_option->site_id . ':' . $sitefort_network_option->meta_key, 'site-options' );
+			wp_cache_delete( $sitefort_network_option->site_id . ':notoptions', 'site-options' );
+		}
 	}
 }
 
 global $wpdb;
 
 foreach ( [ 'sitefort_', '_sitefort_' ] as $sitefort_usermeta_prefix ) {
+	// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Enumerates only users whose plugin metadata is being removed.
+	$sitefort_meta_users = $wpdb->get_col( $wpdb->prepare( "SELECT DISTINCT user_id FROM {$wpdb->usermeta} WHERE meta_key LIKE %s", $wpdb->esc_like( $sitefort_usermeta_prefix ) . '%' ) );
 	// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Removes this plugin's usermeta rows during uninstall cleanup.
 	$wpdb->query(
 		$wpdb->prepare(
@@ -743,6 +773,9 @@ foreach ( [ 'sitefort_', '_sitefort_' ] as $sitefort_usermeta_prefix ) {
 			$wpdb->esc_like( $sitefort_usermeta_prefix ) . '%'
 		)
 	);
+	foreach ( $sitefort_meta_users as $sitefort_meta_user ) {
+		wp_cache_delete( (int) $sitefort_meta_user, 'user_meta' );
+	}
 }
 
 foreach ( $sitefort_cron_hooks as $sitefort_hook ) {

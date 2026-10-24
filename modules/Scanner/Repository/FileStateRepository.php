@@ -6,6 +6,7 @@ namespace SiteFort\Modules\Scanner\Repository;
 
 use SiteFort\Core\Database\SchemaInspector;
 use SiteFort\Core\Installer;
+use SiteFort\Includes\InstallationScope;
 
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;
@@ -16,6 +17,21 @@ if ( ! defined( 'ABSPATH' ) ) {
  */
 class FileStateRepository {
 	public const SKIP_REASON_DEEP_ANALYSIS_CREDIT_EXHAUSTED = 'deep_analysis_credit_exhausted';
+
+	private const HOT_PATH_INDEXES = [
+		'idx_scan_state_created'       => '(scan_id, state, created_at)',
+		'idx_scan_state_available'     => '(scan_id, state, available_at, created_at)',
+		'idx_scan_state_manifest_wait' => '(scan_id, state, error_code, available_at)',
+		'idx_scan_state_upload_ready'  => '(scan_id, state, upload_attempt, updated_at, created_at)',
+		'idx_scan_created'             => '(scan_id, created_at)',
+		'idx_scan_skip_reason'         => '(scan_id, skip_reason)',
+	];
+
+	/**
+	 * No query filters on these columns first; every lookup leads with scan_id, id or
+	 * cloud_job_id, which the hot-path indexes and uk_scan_file already cover.
+	 */
+	private const OBSOLETE_INDEXES = [ 'idx_scan_id', 'idx_state', 'idx_file_hash', 'idx_hash_status', 'idx_signature' ];
 
 	/**
 	 * Guard to avoid repeated index checks in the same request.
@@ -49,21 +65,19 @@ class FileStateRepository {
 	public function __construct( bool $ensure_schema = true ) {
 		global $wpdb;
 		$this->wpdb       = $wpdb;
-		$this->table_name = $wpdb->prefix . 'sitefort_file_states';
+		$this->table_name = InstallationScope::table_prefix() . 'sitefort_file_states';
 		if ( $ensure_schema ) {
 			$this->maybe_upgrade_table();
 		}
 	}
 
 	public static function ensure_schema(): void {
-		global $wpdb;
-
 		Installer::ensure_file_states_table_schema();
 
 		// If provisioning could not create the table (restrictive DB, unsupported
 		// index length, etc.), running ALTERs against a missing table only masks the
 		// real CREATE error. Installer already logged the underlying failure.
-		if ( ! SchemaInspector::table_exists( $wpdb->prefix . 'sitefort_file_states' ) ) {
+		if ( ! SchemaInspector::table_exists( InstallationScope::table_prefix() . 'sitefort_file_states' ) ) {
 			return;
 		}
 
@@ -72,9 +86,7 @@ class FileStateRepository {
 	}
 
 	public static function is_schema_current(): bool {
-		global $wpdb;
-
-		$table = $wpdb->prefix . 'sitefort_file_states';
+		$table = InstallationScope::table_prefix() . 'sitefort_file_states';
 		if ( ! SchemaInspector::table_engine_ready( $table ) ) {
 			return false;
 		}
@@ -201,6 +213,7 @@ class FileStateRepository {
 		$this->ensure_scan_file_unique_index();
 		SchemaInspector::ensure_table_uses_innodb( $this->table_name );
 		$this->ensure_hot_path_indexes();
+		$this->drop_obsolete_indexes();
 
 		self::$schema_synced = true;
 	}
@@ -405,16 +418,7 @@ class FileStateRepository {
 
 		self::$indexes_checked = true;
 
-		$required_indexes = [
-			'idx_scan_state_created'       => 'ALTER TABLE %s ADD INDEX idx_scan_state_created (scan_id, state, created_at)',
-			'idx_scan_state_available'     => 'ALTER TABLE %s ADD INDEX idx_scan_state_available (scan_id, state, available_at, created_at)',
-			'idx_scan_state_manifest_wait' => 'ALTER TABLE %s ADD INDEX idx_scan_state_manifest_wait (scan_id, state, error_code, available_at)',
-			'idx_scan_state_upload_ready'  => 'ALTER TABLE %s ADD INDEX idx_scan_state_upload_ready (scan_id, state, upload_attempt, updated_at, created_at)',
-			'idx_scan_created'             => 'ALTER TABLE %s ADD INDEX idx_scan_created (scan_id, created_at)',
-			'idx_scan_skip_reason'         => 'ALTER TABLE %s ADD INDEX idx_scan_skip_reason (scan_id, skip_reason)',
-		];
-
-		foreach ( $required_indexes as $index_name => $statement_template ) {
+		foreach ( self::HOT_PATH_INDEXES as $index_name => $columns ) {
 			$index = $this->get_var_prepared(
 				"SELECT INDEX_NAME
 				FROM information_schema.statistics
@@ -430,11 +434,37 @@ class FileStateRepository {
 				continue;
 			}
 
-			$statement = sprintf( $statement_template, $this->table_identifier() );
+			$statement = "ALTER TABLE {$this->table_identifier()} ADD INDEX {$index_name} {$columns}";
 			if ( false === $this->query_prepared( $statement ) ) {
 				sitefort_log( '[SiteFort] DB error adding file_states index ' . $index_name . ': ' . $this->wpdb->last_error );
 			}
 		}
+	}
+
+	/**
+	 * Best effort: a failed drop only leaves unused indexes behind, so it never blocks the upgrade.
+	 */
+	private function drop_obsolete_indexes(): void {
+		SchemaInspector::flush_cache( $this->table_name );
+		// idx_scan_id and idx_state are only redundant once their replacements exist.
+		if ( ! SchemaInspector::has_indexes( $this->table_name, array_merge( [ 'uk_scan_file' ], array_keys( self::HOT_PATH_INDEXES ) ) ) ) {
+			return;
+		}
+
+		$drops = [];
+		foreach ( self::OBSOLETE_INDEXES as $index_name ) {
+			if ( SchemaInspector::has_indexes( $this->table_name, [ $index_name ] ) ) {
+				$drops[] = 'DROP INDEX ' . $index_name;
+			}
+		}
+		if ( ! $drops ) {
+			return;
+		}
+
+		if ( false === $this->query_prepared( "ALTER TABLE {$this->table_identifier()} " . implode( ', ', $drops ) ) ) {
+			sitefort_log( '[SiteFort] DB error dropping obsolete file_states indexes: ' . $this->wpdb->last_error );
+		}
+		SchemaInspector::flush_cache( $this->table_name );
 	}
 
 	/**
@@ -627,6 +657,34 @@ class FileStateRepository {
 		);
 
 		return false !== $result;
+	}
+
+	/**
+	 * Delete up to $limit rows of one scan, keeping each transaction small.
+	 *
+	 * @return int|false Rows deleted, or false on a database error.
+	 */
+	public function delete_batch_by_scan_id( string $scan_id, int $limit = 2000 ) {
+		$result = $this->query_prepared(
+			"DELETE FROM {$this->table_identifier()} WHERE scan_id = %s LIMIT %d",
+			$scan_id,
+			max( 1, $limit )
+		);
+
+		return false === $result ? false : (int) $result;
+	}
+
+	/**
+	 * Counts the status endpoint still needs once a completed scan's rows are purged.
+	 *
+	 * @return array{scan_id:string,deep_analysis_skipped:int,pending_upload:int}
+	 */
+	public function completion_summary( string $scan_id ): array {
+		return [
+			'scan_id'               => $scan_id,
+			'deep_analysis_skipped' => $this->count_by_scan_and_skip_reason( $scan_id, self::SKIP_REASON_DEEP_ANALYSIS_CREDIT_EXHAUSTED ),
+			'pending_upload'        => $this->count_by_scan_and_state( $scan_id, 'pending_upload' ),
+		];
 	}
 
 	/**

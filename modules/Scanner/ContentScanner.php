@@ -7,6 +7,7 @@ namespace SiteFort\Modules\Scanner;
 use SiteFort\Modules\Cloud\Services\IntelFeedStore;
 use SiteFort\Modules\Scanner\Queue\ScanQueue;
 use SiteFort\Modules\Scanner\Repository\IssueRepository;
+use SiteFort\Includes\InstallationScope;
 
 if ( ! defined( 'ABSPATH' ) ) { exit; }
 
@@ -49,6 +50,17 @@ class ContentScanner {
 
 	/** @var bool */
 	private $intelligence_unavailable = false;
+	private $execution_guard;
+	private const PROGRESS_PREFIX = 'sitefort_content_scan_';
+	private const INSTALLATION_TIME_LIMIT = 8.0;
+
+	public function set_execution_guard( callable $guard ): void {
+		$this->execution_guard = $guard;
+	}
+
+	public static function clear_progress( string $scan_id ): void {
+		InstallationScope::delete_option( self::PROGRESS_PREFIX . hash( 'sha256', $scan_id ) );
+	}
 
 	public function set_scan_context( $scan_id = null ): void {
 		$this->scan_id = (string) $scan_id;
@@ -59,6 +71,9 @@ class ContentScanner {
 	}
 
 	public function run(): array {
+		if ( InstallationScope::is_network_installation() ) {
+			return $this->run_installation();
+		}
 		if ( ! class_exists( 'SiteFort\\Modules\\Scanner\\Repository\\IssueRepository' ) ) {
 			require_once __DIR__ . '/Repository/IssueRepository.php';
 		}
@@ -66,6 +81,154 @@ class ContentScanner {
 		$this->intelligence_unavailable = false;
 		$issues = $this->scan_database();
 		return [ 'issues' => $issues, 'failed' => $this->intelligence_unavailable ];
+	}
+
+	/** Resumable content batches; file scanning and account storage stay shared. */
+	private function run_installation(): array {
+		if ( $this->scan_id === '' ) {
+			return [ 'issues' => [], 'complete' => true, 'failed' => true ];
+		}
+		global $wpdb;
+		$lock = 'sf_content_' . substr( hash( 'sha256', DB_NAME . '|' . $this->scan_id ), 0, 40 );
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- MySQL named lock for the content scan.
+		if ( (string) $wpdb->get_var( $wpdb->prepare( 'SELECT GET_LOCK(%s, 0)', $lock ) ) !== '1' ) {
+			return [ 'issues' => [], 'complete' => false, 'retry_at' => time() + 2 ];
+		}
+		try {
+			$feed = IntelFeedStore::resolve( IntelFeedStore::DB_PATTERNS, ScanQueue::get_pinned_feed_version( $this->scan_id, IntelFeedStore::DB_PATTERNS ) );
+			if ( is_wp_error( $feed ) ) {
+				return [ 'issues' => [], 'complete' => true, 'failed' => true ];
+			}
+			$this->feed_version = (string) $feed['version'];
+			$work = [];
+			foreach ( $feed['data'] as $signature ) {
+				foreach ( (array) ( $signature['tables'] ?? [ 'options' ] ) as $table ) {
+					if ( isset( self::TABLE_MAP[ $table ] ) ) {
+						$work[] = [ $table, $signature ];
+					}
+				}
+			}
+			$key = self::PROGRESS_PREFIX . hash( 'sha256', $this->scan_id );
+			InstallationScope::invalidate_option_cache( $key );
+			$state = InstallationScope::get_option( $key, null );
+			if ( ! is_array( $state ) ) {
+				$window = InstallationScope::content_site_window();
+				$state = [ 'version' => $this->feed_version, 'watermark' => $window['watermark'], 'total' => $window['total'], 'completed' => 0, 'after_site' => 0, 'site' => 0, 'signature' => 0, 'after_row' => 0, 'through_row' => null, 'limited' => false, 'done' => false ];
+			}
+			if ( $state['version'] !== $this->feed_version ) {
+				return [ 'issues' => [], 'complete' => true, 'failed' => true ];
+			}
+			$issues = [];
+			$deadline = microtime( true ) + self::INSTALLATION_TIME_LIMIT;
+			while ( ! $state['done'] && microtime( true ) < $deadline ) {
+				if ( ! $state['site'] ) {
+					$window = InstallationScope::content_site_window( (int) $state['after_site'], (int) $state['watermark'] );
+					$state['site'] = $window['ids'][0] ?? 0;
+					if ( ! $state['site'] ) {
+						$state['done'] = true;
+						$state['limited'] = $state['limited'] || $state['completed'] !== $state['total'];
+						break;
+					}
+				}
+				$site = get_site( (int) $state['site'] );
+				$active = $site ? get_network_option( (int) $site->site_id, 'active_sitewide_plugins', [] ) : [];
+				if ( ! $site || $site->deleted || $site->archived || $site->spam || ! isset( $active[ plugin_basename( SITEFORT_PLUGIN_FILE ) ] ) ) {
+					$state['limited'] = true;
+					$state['signature'] = count( $work );
+				} elseif ( isset( $work[ $state['signature'] ] ) ) {
+					[ $table_key, $sig ] = $work[ $state['signature'] ];
+					// Global user metadata is inspected once, using the owner context.
+					if ( $table_key === 'usermeta' && (int) $state['site'] !== InstallationScope::owner_blog_id() ) {
+						$state['signature']++;
+					} else {
+						switch_to_blog( (int) $state['site'] );
+						try {
+							array_push( $issues, ...$this->scan_installation_batch( $table_key, $sig, $state ) );
+						} finally {
+							restore_current_blog();
+						}
+					}
+				}
+				if ( $state['signature'] >= count( $work ) ) {
+					$state['completed']++;
+					$state['after_site'] = $state['site'];
+					$state['site'] = 0;
+					$state['signature'] = 0;
+					$state['after_row'] = 0;
+					$state['through_row'] = null;
+				}
+				if ( $this->execution_guard && ! ( $this->execution_guard )() ) {
+					return [ 'issues' => [], 'superseded' => true ];
+				}
+			}
+			if ( $this->execution_guard && ! ( $this->execution_guard )( true ) ) {
+				return [ 'issues' => [], 'superseded' => true ];
+			}
+			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- MySQL named lock for the content scan.
+			if ( ! $wpdb->get_var( $wpdb->prepare( 'SELECT IS_USED_LOCK(%s) = CONNECTION_ID()', $lock ) ) ) {
+				throw new \RuntimeException( 'Content scanner lost its installation lock.' );
+			}
+			// Stage before saving progress: a crash replays these idempotent batches, never skips them.
+			foreach ( $issues as $issue ) {
+				$issue['scan_id'] = $this->scan_id;
+				if ( false === IssueRepository::stage( $issue ) ) {
+					throw new \RuntimeException( 'Unable to stage a scoped content finding.' );
+				}
+			}
+			InstallationScope::update_option( $key, $state, false );
+			InstallationScope::invalidate_option_cache( $key );
+			if ( InstallationScope::get_option( $key ) !== $state ) {
+				throw new \RuntimeException( 'Unable to persist scoped content scan progress.' );
+			}
+			return [ 'issues' => $issues, 'issues_staged' => true, 'complete' => $state['done'], 'limited' => $state['limited'], 'retry_at' => time() ];
+		} finally {
+			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- MySQL named lock for the content scan.
+			$wpdb->get_var( $wpdb->prepare( 'SELECT RELEASE_LOCK(%s)', $lock ) );
+		}
+	}
+
+	private function scan_installation_batch( string $table_key, array $sig, array &$state ): array {
+		global $wpdb;
+		$condition = (string) ( $sig['condition'] ?? '' );
+		if ( ! $this->validate_condition( $condition, $table_key ) ) {
+			$state['limited'] = true;
+			$state['signature']++;
+			return [];
+		}
+		$config = self::TABLE_MAP[ $table_key ];
+		$table = $this->table_identifier( $wpdb->{$config['prop']} );
+		$pk = $this->quote_identifier( $config['pk'] );
+		// phpcs:disable WordPress.DB.PreparedSQL.InterpolatedNotPrepared,WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,PluginCheck.Security.DirectDB.UnescapedDBParameter -- Table, columns and condition are constrained to static allowlists; the cursor is prepared integers.
+		if ( $state['through_row'] === null ) {
+			$state['through_row'] = (int) $wpdb->get_var( "SELECT MAX({$pk}) FROM {$table}" );
+			if ( $wpdb->last_error !== '' ) {
+				throw new \RuntimeException( 'A site content table could not be read.' );
+			}
+		}
+		$select = $this->build_select_list( $table_key, $config['pk'] );
+		$content = $this->quote_identifier( $this->get_content_column( $table_key ) );
+		$select = str_replace( $content, "SUBSTRING({$content}, 1, 65536) AS {$content}", $select );
+		$scope = $this->get_table_scope( $table_key );
+		$cursor = $wpdb->prepare( "{$pk} > %d AND {$pk} <= %d", (int) $state['after_row'], (int) $state['through_row'] );
+		// Signature patterns can contain literal %s; only prepare the numeric cursor.
+		$rows = $wpdb->get_results( "SELECT {$select} FROM {$table} WHERE {$cursor} AND ({$condition}){$scope} ORDER BY {$pk} LIMIT 25", ARRAY_A );
+		// phpcs:enable WordPress.DB.PreparedSQL.InterpolatedNotPrepared,WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,PluginCheck.Security.DirectDB.UnescapedDBParameter
+		if ( $wpdb->last_error !== '' ) {
+			throw new \RuntimeException( 'A site content batch could not be inspected.' );
+		}
+		$issues = [];
+		foreach ( $rows as $row ) {
+			$row_id = (int) $row[ $config['pk'] ];
+			$state['after_row'] = $row_id;
+			$stable = get_current_blog_id() . "_{$table_key}_{$row_id}_" . (string) ( $sig['id'] ?? '' );
+			$issues[] = [ 'id' => $stable, 'hash' => IssueRepository::generateHash( 'content', $stable ), 'type' => 'content', 'status' => 'infected', 'severity' => $sig['severity'] ?? 'high', 'file' => 'Site #' . get_current_blog_id() . ' / ' . $this->build_location_label( $table_key, $row, $row_id ), 'message' => $this->signature_title( $sig ), 'data' => array_merge( $this->build_issue_data( $table_key, $row, $row_id, $sig ), [ 'blog_id' => get_current_blog_id() ] ) ];
+		}
+		if ( count( $rows ) < 25 ) {
+			$state['signature']++;
+			$state['after_row'] = 0;
+			$state['through_row'] = null;
+		}
+		return $issues;
 	}
 
 	/**

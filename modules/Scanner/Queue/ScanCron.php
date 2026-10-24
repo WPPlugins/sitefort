@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace SiteFort\Modules\Scanner\Queue;
 
+use SiteFort\Includes\InstallationScope;
+
 if ( ! defined( 'ABSPATH' ) ) {
     exit;
 }
@@ -142,13 +144,13 @@ class ScanCron {
             return new \WP_Error( 'sitefort_invalid_scan_schedule', __( 'Scanner schedule is not supported.', 'sitefort' ) );
         }
 
-        $pending = get_transient( self::SCHEDULED_PENDING_TRANSIENT );
+        $pending = InstallationScope::get_transient( self::SCHEDULED_PENDING_TRANSIENT );
         if ( is_array( $pending ) && (string) ( $pending['cadence'] ?? '' ) !== $schedule ) {
             self::clear_scheduled_admission_retry();
         }
 
         $next_run = self::next_run_timestamp( $schedule );
-        $existing = wp_get_scheduled_event( self::SCHEDULED_SCAN_HOOK );
+        $existing = InstallationScope::wp_get_scheduled_event( self::SCHEDULED_SCAN_HOOK );
         if ( ! $force && $existing && empty( $existing->schedule ) && isset( $existing->timestamp ) ) {
             $existing_timestamp = (int) $existing->timestamp;
             if ( $existing_timestamp <= time() || $existing_timestamp === $next_run ) {
@@ -158,7 +160,7 @@ class ScanCron {
 
         self::clear_scheduled_scan();
 
-        $scheduled = wp_schedule_single_event(
+        $scheduled = InstallationScope::wp_schedule_single_event(
             $next_run,
             self::SCHEDULED_SCAN_HOOK,
             [],
@@ -196,7 +198,7 @@ class ScanCron {
 
         $intensity = (string) ( $settings['scanIntensity'] ?? 'standard' );
         $type      = ( $intensity === 'deep' ) ? 'deep' : 'standard';
-        $pending   = get_transient( self::SCHEDULED_PENDING_TRANSIENT );
+        $pending   = InstallationScope::get_transient( self::SCHEDULED_PENDING_TRANSIENT );
         $now       = time();
         if (
             ! is_array( $pending )
@@ -250,7 +252,7 @@ class ScanCron {
         }
 
         $pending = [ 'scan_id' => $scan_id, 'type' => $type, 'cadence' => $cadence, 'due_at' => $due_at ];
-        set_transient( self::SCHEDULED_PENDING_TRANSIENT, $pending, self::schedule_interval_seconds( $cadence ) + HOUR_IN_SECONDS );
+        InstallationScope::set_transient( self::SCHEDULED_PENDING_TRANSIENT, $pending, self::schedule_interval_seconds( $cadence ) + HOUR_IN_SECONDS );
 
         if ( ScanQueue::is_active() ) {
             self::schedule_admission_retry( $pending, 5 * MINUTE_IN_SECONDS );
@@ -421,7 +423,7 @@ class ScanCron {
     }
 
     private static function clear_scheduled_scan(): void {
-        wp_clear_scheduled_hook( self::SCHEDULED_SCAN_HOOK );
+        InstallationScope::wp_clear_scheduled_hook( self::SCHEDULED_SCAN_HOOK );
     }
 
     private static function clear_scheduled_work(): void {
@@ -430,7 +432,7 @@ class ScanCron {
     }
 
     private static function clear_scheduled_admission_retry(): void {
-        delete_transient( self::SCHEDULED_PENDING_TRANSIENT );
+        InstallationScope::delete_transient( self::SCHEDULED_PENDING_TRANSIENT );
         if ( ! class_exists( ScannerScheduleManager::class ) ) {
             require_once __DIR__ . '/ScannerScheduleManager.php';
         }

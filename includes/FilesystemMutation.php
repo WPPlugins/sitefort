@@ -300,6 +300,17 @@ class FilesystemMutation {
 	 * Move a file into place, using WP_Filesystem only as a credentialed fallback.
 	 */
 	public static function move_path( string $source, string $destination ): bool {
+		$moved = self::move_into_place( $source, $destination );
+
+		// Otherwise opcache.validate_timestamps=0 keeps serving the old script.
+		if ( $moved && function_exists( 'opcache_invalidate' ) && str_ends_with( $destination, '.php' ) ) {
+			@opcache_invalidate( $destination, true );
+		}
+
+		return $moved;
+	}
+
+	private static function move_into_place( string $source, string $destination ): bool {
 		// phpcs:ignore WordPress.WP.AlternativeFunctions.rename_rename -- Atomic rename is preferred when available.
 		if ( @rename( $source, $destination ) ) {
 			return file_exists( $destination );

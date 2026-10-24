@@ -8,545 +8,382 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
+use SiteFort\Includes\FilesystemMutation;
+use SiteFort\Includes\GuardedDataFile;
 use SiteFort\Includes\MasterKey;
 use SiteFort\Includes\SecretManager;
 use SiteFort\Modules\Cloud\Service\CloudSettings;
 use SiteFort\Modules\Cloud\Service\KeyBackupService;
 use SiteFort\Modules\Scanner\Queue\ScanQueue;
 use SiteFort\Modules\TwoFactor\TOTPProvider;
+use SiteFort\Includes\InstallationScope;
 
-/**
- * Rotate the SiteFort master key and re-encrypt key-bound data.
- */
+/** Transactional installation rotation with durable filesystem/DB recovery. */
 class KeyRotation {
+	private const MAX_ROWS = 10000;
+	private const MAX_BYTES = 16777216;
+	private bool $transaction = false;
+	private array $option_names = [];
+	private string $failure_code = 'key_rotation_failed';
 
-	private const LOCK_OPTION = 'sitefort_lock_key_rotation';
-	private const LOCK_TTL   = 120; // seconds
-	private const KEY_BYTES  = 32;
-
-	/** @var string|null Path to wp-config.php backup (constant mode only). */
-	private ?string $config_backup_path = null;
-	/** @var string|null Path to target wp-config.php (constant mode only). */
-	private ?string $config_target_path = null;
-
-	/**
-	 * Rotate the master encryption key.
-	 *
-	 * @return array|\WP_Error Result array on success, WP_Error on failure.
-	 */
+	/** @return array<string,mixed>|\WP_Error */
 	public function rotate() {
-
-		$source = MasterKey::get_source();
-
-		// Block if a previous rotation crashed (backup file exists).
-		$backup_path = MasterKey::get_key_file_path() . '.bak';
-		if ( file_exists( $backup_path ) ) {
-			return new \WP_Error(
-				'previous_rotation_incomplete',
-				sprintf(
-					/* translators: %s: literal backup filename; do not translate the filename. */
-					__( 'A previous key rotation did not complete cleanly (backup key file exists). Please restore the backup manually or delete %s from the SiteFort key directory, then try again.', 'sitefort' ),
-					basename( $backup_path )
-				)
-			);
+		$journal_path = MasterKey::rotation_journal_path();
+		$backup_path = MasterKey::rotation_backup_path();
+		$legacy_backup = MasterKey::get_key_file_path() . '.bak';
+		if ( ( file_exists( $backup_path ) || file_exists( $legacy_backup ) ) && ! file_exists( $journal_path ) ) {
+			return new \WP_Error( 'previous_rotation_incomplete', sprintf(
+				/* translators: %s: literal recovery backup filename. */
+				__( 'An earlier encryption key backup needs review. Preserve %s and restore the matching key before retrying rotation.', 'sitefort' ), basename( file_exists( $legacy_backup ) ? $legacy_backup : $backup_path )
+			) );
 		}
-
-		// Block if a scan is running.
-		$active_scan = ScanQueue::get();
-		if ( $active_scan && in_array( $active_scan['status'] ?? '', [ 'pending', 'running' ], true ) ) {
-			return new \WP_Error(
-				'scan_active',
-				__( 'Cannot rotate key while a scan is in progress. Please wait for the scan to complete.', 'sitefort' )
-			);
+		if ( is_multisite() && ! InstallationScope::is_network_installation() ) {
+			return new \WP_Error( 'rotation_multisite_unsupported', __( 'Encryption key rotation is unavailable on multisite until every site and shared encrypted file can be migrated safely.', 'sitefort' ) );
 		}
-
-		// Acquire the rotation mutex.
-		if ( ! $this->acquire_lock() ) {
-			return new \WP_Error(
-				'rotation_in_progress',
-				__( 'A key rotation is already in progress. Please wait.', 'sitefort' )
-			);
-		}
-
+		$began = false;
 		try {
+			MasterKey::begin_rotation();
+			$began = true;
+			$journal = MasterKey::read_rotation_journal();
+			if ( $journal !== null ) {
+				$committed = $this->recover( $journal );
+				$this->invalidate_caches();
+				return $committed ? $this->completed( $journal['source'], true ) : [ 'source' => $journal['source'], 'recovered' => true, 'rotated' => false ];
+			}
+			$active = ScanQueue::get();
+			if ( $active && in_array( $active['status'] ?? '', [ 'pending', 'running' ], true ) ) {
+				return new \WP_Error( 'scan_active', __( 'Cannot rotate key while a scan is in progress. Please wait for the scan to complete.', 'sitefort' ) );
+			}
+			$this->assert_no_quarantine();
+			$tables = $this->transaction_tables();
 			$old_key = MasterKey::get();
-		} catch ( \RuntimeException $e ) {
-			$this->release_lock();
-			return new \WP_Error(
-				'key_load_failed',
-				sprintf( /* translators: %s: error message. */ __( 'Cannot load current encryption key: %s', 'sitefort' ), $e->getMessage() )
-			);
-		}
-
-		$secrets = $this->collect_secrets();
-		if ( is_wp_error( $secrets ) ) {
-			$this->release_lock();
-			return $secrets;
-		}
-
-		if ( $source === 'constant' ) {
-			$swap_result = $this->swap_key_constant( $old_key );
-		} else {
-			$swap_result = $this->swap_key_file( $old_key );
-		}
-
-		if ( is_wp_error( $swap_result ) ) {
-			$this->release_lock();
-			return $swap_result;
-		}
-
-		$reencrypt_result = $this->reencrypt_all( $secrets, $old_key, $source );
-		if ( is_wp_error( $reencrypt_result ) ) {
-			$this->release_lock();
-			return $reencrypt_result;
-		}
-
-		// Remove backup files.
-		if ( $source === 'file' ) {
-			$key_backup = MasterKey::get_key_file_path() . '.bak';
-			if ( file_exists( $key_backup ) ) {
-				MasterKey::delete_path( $key_backup );
+			$new_key = random_bytes( 32 );
+			$this->query( 'START TRANSACTION' );
+			$this->transaction = true;
+			$snapshot = $this->collect( $tables );
+			$replacement = $this->encrypt_snapshot( $snapshot, $old_key, $new_key );
+			MasterKey::set_override( $old_key );
+			$backup = MasterKey::write_rotation_backup( $old_key );
+			if ( is_wp_error( $backup ) ) {
+				throw new \RuntimeException( $backup->get_error_message() );
 			}
-		} elseif ( $this->config_backup_path && file_exists( $this->config_backup_path ) ) {
-			MasterKey::delete_path( $this->config_backup_path );
-			$this->config_backup_path = null;
-			$this->config_target_path = null;
-		}
-
-		// Send the new key backup to Console.
-		KeyBackupService::send_backup();
-
-		$this->release_lock();
-
-		sitefort_log( '[SiteFort] Encryption key rotated successfully (source: ' . $source . ').' );
-
-		return [ 'source' => $source ];
-	}
-
-	/**
-	 * Acquire the key-rotation mutex.
-	 *
-	 * @return bool True if the lock was acquired.
-	 */
-	private function acquire_lock(): bool {
-		global $wpdb;
-		$options_table = self::table_identifier( $wpdb->options );
-
-		$now     = time();
-		$expires = $now + self::LOCK_TTL;
-
-		// Try to insert the lock row atomically.
-		// phpcs:disable WordPress.DB.PreparedSQL.InterpolatedNotPrepared,PluginCheck.Security.DirectDB.UnescapedDBParameter
-		$insert_sql = $wpdb->prepare(
-			"INSERT IGNORE INTO {$options_table} (`option_name`, `option_value`, `autoload`) VALUES (%s, %s, 'no')",
-			self::LOCK_OPTION,
-			(string) $expires
-		);
-		// phpcs:enable WordPress.DB.PreparedSQL.InterpolatedNotPrepared,PluginCheck.Security.DirectDB.UnescapedDBParameter
-		if ( is_string( $insert_sql ) && '' !== $insert_sql ) {
-				// phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared,WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,PluginCheck.Security.DirectDB.UnescapedDBParameter -- Mutex query.
-				$wpdb->query( $insert_sql );
-		}
-
-		// Check if we own it (our value was inserted).
-		// phpcs:disable WordPress.DB.PreparedSQL.InterpolatedNotPrepared,PluginCheck.Security.DirectDB.UnescapedDBParameter
-		$lock_sql = $wpdb->prepare(
-			"SELECT `option_value` FROM {$options_table} WHERE `option_name` = %s LIMIT 1",
-			self::LOCK_OPTION
-		);
-		// phpcs:enable WordPress.DB.PreparedSQL.InterpolatedNotPrepared,PluginCheck.Security.DirectDB.UnescapedDBParameter
-		$locked_until = 0;
-		if ( is_string( $lock_sql ) && '' !== $lock_sql ) {
-					// phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared,WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,PluginCheck.Security.DirectDB.UnescapedDBParameter -- Mutex query.
-					$locked_until = (int) $wpdb->get_var( $lock_sql );
-		}
-
-		// If expired, reclaim: update only if still expired (atomic WHERE).
-		if ( $locked_until < $now ) {
-				// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Mutex row update.
-				$updated = $wpdb->update(
-				$wpdb->options,
-				[ 'option_value' => (string) $expires ],
-				[ 'option_name' => self::LOCK_OPTION ],
-				[ '%s' ],
-				[ '%s' ]
-			);
-			return $updated > 0;
-		}
-
-		return $locked_until === $expires;
-	}
-
-	/**
-	 * Release the mutex lock.
-	 */
-	private function release_lock(): void {
-		global $wpdb;
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Mutex row delete.
-		$wpdb->delete( $wpdb->options, [ 'option_name' => self::LOCK_OPTION ], [ '%s' ] );
-	}
-
-	/**
-	 * Collect decrypted secrets before key replacement.
-	 *
-	 * @return array|\WP_Error Collected secrets or error.
-	 */
-	private function collect_secrets() {
-		$collected = [
-			'options' => [],
-			'cloud'   => [],
-			'2fa'     => [],
-		];
-
-		$option_names = $this->get_encrypted_option_names();
-		foreach ( $option_names as $name ) {
-			$value = SecretManager::get( $name );
-			if ( $value !== false ) {
-				$collected['options'][ $name ] = $value;
-			} else {
-				// Option exists but cannot be decrypted - skip it.
-				// These are all recoverable (user re-enters API token, HMAC regenerates).
-				sitefort_log( '[SiteFort] Key rotation: skipping option "' . $name . '" - could not decrypt (may already be broken).' );
+			$journal = [ 'old_hash' => hash( 'sha256', $old_key ), 'new_hash' => hash( 'sha256', $new_key ), 'commit' => bin2hex( random_bytes( 32 ) ), 'source' => MasterKey::get_source() ];
+			$content = GuardedDataFile::header() . wp_json_encode( $journal );
+			$written = FilesystemMutation::rewrite_existing_file( $journal_path, $content, 0600 );
+			if ( is_wp_error( $written ) || ! FilesystemMutation::verify_written_contents( $journal_path, $content ) ) {
+				throw new \RuntimeException( 'journal_unavailable' );
 			}
-		}
-
-		$cloud = CloudSettings::get_all();
-		$collected['cloud']['site_token']  = $cloud['site_token'] ?? '';
-		$collected['cloud']['site_secret'] = $cloud['site_secret'] ?? '';
-
-		// Authenticator app secrets remain key-bound.
-		global $wpdb;
-		$table_name = $wpdb->prefix . 'sitefort_two_factor';
-		$table      = self::table_identifier( $table_name );
-
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Table existence check.
-		$table_exists = $wpdb->get_var(
-			$wpdb->prepare( 'SHOW TABLES LIKE %s', $table_name )
-		);
-
-		if ( $table_exists ) {
-			// phpcs:disable WordPress.DB.PreparedSQL.InterpolatedNotPrepared,PluginCheck.Security.DirectDB.UnescapedDBParameter
-			$sql = "SELECT user_id, totp_secret
-				FROM {$table}
-				WHERE totp_secret IS NOT NULL AND totp_secret != ''";
-			// phpcs:enable WordPress.DB.PreparedSQL.InterpolatedNotPrepared,PluginCheck.Security.DirectDB.UnescapedDBParameter
-				// phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared,WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,PluginCheck.Security.DirectDB.UnescapedDBParameter -- Prepared repository query.
-				$rows = $wpdb->get_results( $sql, ARRAY_A );
-
-			if ( is_array( $rows ) ) {
-				foreach ( $rows as $row ) {
-					$user_id = (int) $row['user_id'];
-					$entry = [ 'user_id' => $user_id ];
-
-					if ( ! empty( $row['totp_secret'] ) ) {
-						$decrypted = SecretManager::decrypt( $row['totp_secret'], TOTPProvider::SECRET_CONTEXT );
-						if ( $decrypted === false ) {
-							return new \WP_Error(
-								'2fa_decrypt_failed',
-								sprintf(
-									/* translators: %d: user ID. */ __('Cannot decrypt 2FA TOTP secret for user ID %d. Key may already be broken - use the recovery flow instead.', 'sitefort'),
-									$user_id
-								)
-							);
-						}
-						$entry['totp_secret'] = $decrypted;
+			$this->persist_snapshot( $tables, $replacement );
+			global $wpdb;
+			$options = self::identifier( InstallationScope::options_table() );
+			// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared,PluginCheck.Security.DirectDB.UnescapedDBParameter -- Validated table identifier; values prepared.
+			$this->query( $wpdb->prepare( "INSERT INTO {$options} (option_name, option_value, autoload) VALUES (%s, %s, 'no') ON DUPLICATE KEY UPDATE option_value = VALUES(option_value)", MasterKey::ROTATION_COMMIT_OPTION, $journal['commit'] ) );
+			MasterKey::assert_write_lock();
+			$swap = MasterKey::write_key_file( $new_key );
+			if ( is_wp_error( $swap ) || ! hash_equals( $new_key, MasterKey::read_persisted_key() ) ) {
+				throw new \RuntimeException( 'key_write_failed' );
+			}
+			// A lost COMMIT response is reconciled against the durable marker.
+			$this->query( 'COMMIT' );
+			$this->transaction = false;
+			$this->recover( $journal );
+			$this->invalidate_caches();
+			return $this->completed( $journal['source'], false );
+		} catch ( \Throwable $exception ) {
+			if ( ! $began ) {
+				return new \WP_Error( 'rotation_in_progress', $exception->getMessage() );
+			}
+			try {
+				if ( $this->transaction ) {
+					$this->query( 'ROLLBACK' );
+					$this->transaction = false;
+				}
+				$journal = MasterKey::read_rotation_journal();
+				if ( $journal !== null ) {
+					$committed = $this->recover( $journal );
+					$this->invalidate_caches();
+					if ( $committed ) {
+						return $this->completed( $journal['source'], true );
 					}
+				} elseif ( $began && isset( $old_key ) ) {
+					MasterKey::set_override( $old_key );
+					// A backup without a journal is removable only when the
+					// original key is still durably present.
+					if ( hash_equals( $old_key, MasterKey::read_persisted_key() ) && file_exists( $backup_path ) && ! MasterKey::delete_path( $backup_path ) ) {
+						throw new \RuntimeException( 'Recovery backup cleanup failed.' );
+					}
+				}
+			} catch ( \Throwable $recovery_error ) {
+				$this->invalidate_caches();
+				return new \WP_Error( 'rotation_recovery_required', __( 'Encryption rotation could not finish recovery. The recovery files have been preserved. Restore database and filesystem access, then retry rotation to finish recovery.', 'sitefort' ) );
+			}
+			$this->invalidate_caches();
+			return new \WP_Error( $this->failure_code, self::failure_message( $exception->getMessage() ) );
+		} finally {
+			if ( $began ) {
+				MasterKey::end_rotation();
+			}
+		}
+	}
 
-					$collected['2fa'][] = $entry;
+	/** Reject dependent files rather than silently strand their recovery keys. */
+	private function assert_no_quarantine(): void {
+		$dir = WP_CONTENT_DIR . '/sitefort-data/quarantine';
+		if ( ! file_exists( $dir ) ) {
+			return;
+		}
+		if ( is_link( $dir ) || ! is_dir( $dir ) || ! is_readable( $dir ) ) {
+			$this->failure_code = 'rotation_quarantine_retained';
+			throw new \RuntimeException( 'quarantine_unverified' );
+		}
+		$seen = 0;
+		$files = new \RecursiveIteratorIterator( new \RecursiveDirectoryIterator( $dir, \FilesystemIterator::SKIP_DOTS ), \RecursiveIteratorIterator::SELF_FIRST );
+		foreach ( $files as $file ) {
+			if ( ++$seen > self::MAX_ROWS || $file->isLink() || ( ! $file->isDir() && ! in_array( $file->getFilename(), [ '.htaccess', 'web.config', 'index.php', 'index.html' ], true ) ) ) {
+				$this->failure_code = 'rotation_quarantine_retained';
+				throw new \RuntimeException( 'quarantine_retained' );
+			}
+		}
+	}
+
+	/** Verify transaction-safe stores before changing any key; never run DDL. */
+	private function transaction_tables(): array {
+		global $wpdb;
+		$tables = [];
+		foreach ( [ 'options' => InstallationScope::options_table(), 'cloud' => InstallationScope::table_prefix() . 'sitefort_settings', '2fa' => InstallationScope::table_prefix() . 'sitefort_two_factor' ] as $kind => $table ) {
+			self::identifier( $table );
+			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- A transaction must cover every encrypted data store.
+			$engine = $wpdb->get_var( $wpdb->prepare( 'SELECT ENGINE FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = %s', $table ) );
+			$this->assert_read();
+			if ( strtolower( (string) $engine ) !== 'innodb' ) {
+				$this->failure_code = 'rotation_storage_unsupported';
+				throw new \RuntimeException( 'transaction_tables_unavailable' );
+			}
+			$tables[ $kind ] = self::identifier( $table );
+		}
+		return $tables;
+	}
+
+	private function collect( array $tables ): array {
+		global $wpdb;
+		// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared,WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,PluginCheck.Security.DirectDB.UnescapedDBParameter -- Identifiers validated; values prepared; lock ciphertext through COMMIT.
+		$options = $wpdb->get_results( $wpdb->prepare( "SELECT option_name, option_value FROM {$tables['options']} WHERE option_name LIKE %s LIMIT 10001 FOR UPDATE", $wpdb->esc_like( SecretManager::OPTION_PREFIX ) . '%' ), ARRAY_A );
+		$this->assert_read();
+		$result = [ 'options' => $options, 'cloud' => null, '2fa' => [] ];
+		if ( isset( $tables['cloud'] ) ) {
+			// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared,WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,PluginCheck.Security.DirectDB.UnescapedDBParameter -- Lock singleton credential storage.
+			$result['cloud'] = $wpdb->get_row( "SELECT cloud_settings FROM {$tables['cloud']} WHERE id = 1 FOR UPDATE", ARRAY_A );
+			$this->assert_read();
+		}
+		if ( isset( $tables['2fa'] ) ) {
+			// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared,WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,PluginCheck.Security.DirectDB.UnescapedDBParameter -- Inspect rather than perform a migration inside the transaction.
+			$columns = $wpdb->get_col( "SHOW COLUMNS FROM {$tables['2fa']}" );
+			$this->assert_read();
+			$pending = in_array( 'pending_totp_secret', $columns, true ) ? ', pending_totp_secret' : '';
+			// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared,WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,PluginCheck.Security.DirectDB.UnescapedDBParameter -- Suffix is a fixed literal, not user input.
+			$result['2fa'] = $wpdb->get_results( "SELECT user_id, totp_secret{$pending} FROM {$tables['2fa']} LIMIT 10001 FOR UPDATE", ARRAY_A );
+			$this->assert_read();
+		}
+		$encoded = wp_json_encode( $result );
+		if ( ! is_array( $options ) || count( $options ) > self::MAX_ROWS || count( $result['2fa'] ) > self::MAX_ROWS || ! is_string( $encoded ) || strlen( $encoded ) > self::MAX_BYTES ) {
+			$this->failure_code = 'rotation_limit';
+			throw new \RuntimeException( 'rotation_inventory_limit' );
+		}
+		$this->option_names = array_column( $options, 'option_name' );
+		return $result;
+	}
+
+	private function encrypt_snapshot( array $snapshot, string $old_key, string $new_key ): array {
+		foreach ( $snapshot['options'] as &$row ) {
+			$row['option_value'] = $this->reencrypt( $row['option_value'], $row['option_name'], $old_key, $new_key );
+		}
+		unset( $row );
+		if ( $snapshot['cloud'] !== null && ! empty( $snapshot['cloud']['cloud_settings'] ) ) {
+			$cloud = json_decode( $snapshot['cloud']['cloud_settings'], true );
+			if ( ! is_array( $cloud ) ) {
+				throw new \RuntimeException( 'cloud_storage_invalid' );
+			}
+			foreach ( [ 'site_token_enc' => 'sitefort_cloud:site_token', 'site_secret_enc' => 'sitefort_cloud:site_secret' ] as $field => $context ) {
+				if ( isset( $cloud[ $field ] ) && $cloud[ $field ] !== '' ) {
+					$cloud[ $field ] = $this->reencrypt( $cloud[ $field ], $context, $old_key, $new_key );
+				}
+			}
+			$snapshot['cloud']['cloud_settings'] = wp_json_encode( $cloud );
+		}
+		foreach ( $snapshot['2fa'] as &$row ) {
+			foreach ( [ 'totp_secret', 'pending_totp_secret' ] as $field ) {
+				if ( isset( $row[ $field ] ) && $row[ $field ] !== '' ) {
+					$row[ $field ] = $this->reencrypt( $row[ $field ], TOTPProvider::SECRET_CONTEXT, $old_key, $new_key );
 				}
 			}
 		}
-
-		return $collected;
+		unset( $row );
+		MasterKey::set_override( $old_key );
+		return $snapshot;
 	}
 
-	/**
-	 * Swap key in file mode: backup old file, delete, auto-generate new.
-	 *
-	 * @param string $old_key The current master key bytes.
-	 * @return string|\WP_Error New key bytes on success.
-	 */
-	private function swap_key_file( string $old_key ) {
-		$key_path    = MasterKey::get_key_file_path();
-		$backup_path = $key_path . '.bak';
-		$key_perms   = file_exists( $key_path ) ? ( @fileperms( $key_path ) & 0777 ) : null;
-
-		if ( file_exists( $key_path ) ) {
-			if ( ! MasterKey::copy_path( $key_path, $backup_path, $key_perms ) ) {
-				return new \WP_Error(
-					'backup_failed',
-					__( 'Could not create backup of encryption key file.', 'sitefort' )
-				);
-			}
+	private function reencrypt( string $ciphertext, string $context, string $old_key, string $new_key ): string {
+		if ( $ciphertext === '' ) {
+			return '';
 		}
-
-		if ( file_exists( $key_path ) && ! $this->delete_file( $key_path ) ) {
-			MasterKey::delete_path( $backup_path );
-			return new \WP_Error(
-				'delete_failed',
-				__( 'Could not remove old key file. Check file permissions.', 'sitefort' )
-			);
+		MasterKey::set_override( $old_key );
+		$plain = SecretManager::decrypt( $ciphertext, $context );
+		if ( $plain === false ) {
+			$this->failure_code = 'rotation_secret_invalid';
+			throw new \RuntimeException( 'secret_decrypt_failed' );
 		}
-
-		MasterKey::clear_cache();
-
-		try {
-			$new_key = MasterKey::get(); // Auto-generates new key file.
-		} catch ( \RuntimeException $e ) {
-			// Restore backup.
-			if ( file_exists( $backup_path ) ) {
-				MasterKey::copy_path( $backup_path, $key_path, $key_perms );
-				MasterKey::delete_path( $backup_path );
-			}
-			MasterKey::clear_cache();
-			return new \WP_Error(
-				'regenerate_failed',
-				sprintf( /* translators: %s: error message. */ __( 'Could not create new key file: %s', 'sitefort' ), $e->getMessage() )
-			);
-		}
-
-		if ( $new_key === $old_key ) {
-			if ( file_exists( $backup_path ) ) {
-				MasterKey::copy_path( $backup_path, $key_path, $key_perms );
-				MasterKey::delete_path( $backup_path );
-			}
-			MasterKey::clear_cache();
-			return new \WP_Error(
-				'key_unchanged',
-				__( 'New key matches old key. Please try again.', 'sitefort' )
-			);
-		}
-
-		return $new_key;
-	}
-
-	/**
-	 * Swap key in constant mode: generate new key, update wp-config.php, set override.
-	 *
-	 * @param string $old_key The current master key bytes (from constant).
-	 * @return string|\WP_Error New key bytes on success.
-	 */
-	private function swap_key_constant( string $old_key ) {
-		$new_key = random_bytes( self::KEY_BYTES );
-		$config_update = MasterKey::persist_key_to_wp_config( $new_key, true, true );
-		if ( is_wp_error( $config_update ) ) {
-			return $config_update;
-		}
-
-		$this->config_target_path = (string) ( $config_update['path'] ?? '' );
-		$this->config_backup_path = isset( $config_update['backup_path'] ) && is_string( $config_update['backup_path'] )
-			? $config_update['backup_path']
-			: null;
-
-		// Override MasterKey's in-memory cache so SecretManager uses the new key
-		// for all re-encryption calls during this request.
 		MasterKey::set_override( $new_key );
-
-		return $new_key;
+		$encrypted = SecretManager::encrypt( $plain, $context );
+		if ( SecretManager::decrypt( $encrypted, $context ) !== $plain ) {
+			throw new \RuntimeException( 're_encryption_failed' );
+		}
+		return $encrypted;
 	}
 
-	/**
-	 * Re-encrypt all collected secrets with the new key.
-	 *
-	 * If 2FA re-encryption fails, rolls back to the old key.
-	 *
-	 * @param array  $secrets  Collected decrypted secrets.
-	 * @param string $old_key  Old master key for rollback.
-	 * @param string $source   Key source ('file' or 'constant').
-	 * @return true|\WP_Error
-	 */
-	private function reencrypt_all( array $secrets, string $old_key, string $source ) {
-		// Re-encrypt authenticator app secrets first because they are the only
-		// remaining key-bound 2FA data. Doing this first keeps rollback scoped
-		// to a single data class if anything fails.
-		if ( ! empty( $secrets['2fa'] ) ) {
-			$result = $this->reencrypt_2fa( $secrets['2fa'], $old_key, $source );
-			if ( is_wp_error( $result ) ) {
-				return $result;
+	private function persist_snapshot( array $tables, array $snapshot ): void {
+		global $wpdb;
+		foreach ( $snapshot['options'] as $row ) {
+			// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared,PluginCheck.Security.DirectDB.UnescapedDBParameter -- Validated table identifier; values prepared.
+			$this->query( $wpdb->prepare( "UPDATE {$tables['options']} SET option_value = %s WHERE option_name = %s", $row['option_value'], $row['option_name'] ) );
+			// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared,WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,PluginCheck.Security.DirectDB.UnescapedDBParameter -- Fresh readback inside the transaction.
+			$actual = $wpdb->get_var( $wpdb->prepare( "SELECT option_value FROM {$tables['options']} WHERE option_name = %s", $row['option_name'] ) );
+			$this->assert_read();
+			$this->assert_same( $row['option_value'], $actual );
+		}
+		if ( $snapshot['cloud'] !== null && $snapshot['cloud']['cloud_settings'] !== null ) {
+			$value = $snapshot['cloud']['cloud_settings'];
+			// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared,PluginCheck.Security.DirectDB.UnescapedDBParameter -- Validated table identifier; values prepared.
+			$this->query( $wpdb->prepare( "UPDATE {$tables['cloud']} SET cloud_settings = %s WHERE id = 1", $value ) );
+			// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared,WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,PluginCheck.Security.DirectDB.UnescapedDBParameter
+			$actual = $wpdb->get_var( "SELECT cloud_settings FROM {$tables['cloud']} WHERE id = 1" );
+			$this->assert_read();
+			$this->assert_same( (string) $value, (string) $actual );
+		}
+		foreach ( $snapshot['2fa'] as $row ) {
+			foreach ( [ 'totp_secret', 'pending_totp_secret' ] as $field ) {
+				if ( ! array_key_exists( $field, $row ) || $row[ $field ] === null ) {
+					continue;
+				}
+				// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared,PluginCheck.Security.DirectDB.UnescapedDBParameter -- Validated table identifier; column is from the fixed literal list.
+				$this->query( $wpdb->prepare( "UPDATE {$tables['2fa']} SET {$field} = %s WHERE user_id = %d", $row[ $field ], $row['user_id'] ) );
+				// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared,WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,PluginCheck.Security.DirectDB.UnescapedDBParameter -- Column is from the fixed literal list.
+				$actual = $wpdb->get_var( $wpdb->prepare( "SELECT {$field} FROM {$tables['2fa']} WHERE user_id = %d", $row['user_id'] ) );
+				$this->assert_read();
+			$this->assert_same( $row[ $field ], $actual );
 			}
 		}
-
-		foreach ( $secrets['options'] as $name => $plaintext ) {
-			SecretManager::set( $name, $plaintext );
-		}
-
-		$cloud_token  = $secrets['cloud']['site_token'] ?? '';
-		$cloud_secret = $secrets['cloud']['site_secret'] ?? '';
-		if ( $cloud_token !== '' || $cloud_secret !== '' ) {
-			$this->reencrypt_cloud_credentials( $cloud_token, $cloud_secret );
-		}
-
-		return true;
 	}
 
-	/**
-	 * Re-encrypt cloud credentials in the settings table.
-	 *
-	 * @param string $token  Decrypted site token.
-	 * @param string $secret Decrypted site secret.
-	 */
-	private function reencrypt_cloud_credentials( string $token, string $secret ): void {
-		$update = [];
-		if ( $token !== '' ) {
-			$update['site_token'] = $token;
+	/** Restore/finalize based on durable DB state, including an ambiguous COMMIT. */
+	private function recover( array $journal ): bool {
+		MasterKey::assert_write_lock();
+		$committed = MasterKey::rotation_was_committed( $journal );
+		$key = MasterKey::get_rotation_recovery_key();
+		$result = MasterKey::write_key_file( $key );
+		if ( is_wp_error( $result ) || ! hash_equals( $key, MasterKey::read_persisted_key() ) ) {
+			throw new \RuntimeException( 'Encryption recovery key could not be restored.' );
 		}
-		if ( $secret !== '' ) {
-			$update['site_secret'] = $secret;
-		}
-		if ( ! empty( $update ) ) {
-			CloudSettings::update( $update );
-		}
-	}
-
-	/**
-	 * Re-encrypt all key-bound 2FA data within a database transaction.
-	 *
-	 * On failure, restores the old key and rolls back the transaction.
-	 *
-	 * @param array  $entries Array of ['user_id' => int, 'totp_secret' => string].
-	 * @param string $old_key Old master key for rollback.
-	 * @param string $source  Key source ('file' or 'constant').
-	 * @return true|\WP_Error
-	 */
-	private function reencrypt_2fa( array $entries, string $old_key, string $source ) {
+		// Evict before removing the journal. While it exists, readers bypass
+		// persistent ciphertext caches, so stale values cannot refill them.
 		global $wpdb;
-		$table = $wpdb->prefix . 'sitefort_two_factor';
+		$options = self::identifier( InstallationScope::options_table() );
+		// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared,WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,PluginCheck.Security.DirectDB.UnescapedDBParameter -- Recovery in a new process has no in-memory inventory of option names.
+		$this->option_names = $wpdb->get_col( $wpdb->prepare( "SELECT option_name FROM {$options} WHERE option_name LIKE %s", $wpdb->esc_like( SecretManager::OPTION_PREFIX ) . '%' ) );
+		$this->assert_read();
+		$this->invalidate_caches();
+		if ( ! MasterKey::delete_path( MasterKey::rotation_backup_path() ) || ! MasterKey::delete_path( MasterKey::rotation_journal_path() ) ) {
+			throw new \RuntimeException( 'Encryption recovery files could not be cleaned up.' );
+		}
+		return $committed;
+	}
 
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Transaction control.
-		$wpdb->query( 'START TRANSACTION' );
-
+	private function completed( string $source, bool $recovered ): array {
+		$runtime_ready = true;
 		try {
-			foreach ( $entries as $entry ) {
-				$user_id = (int) $entry['user_id'];
-				$update  = [ 'updated_at' => time() ];
-				$format  = [ '%d' ];
-
-				if ( isset( $entry['totp_secret'] ) ) {
-					$update['totp_secret'] = SecretManager::encrypt( $entry['totp_secret'], TOTPProvider::SECRET_CONTEXT );
-					$format[] = '%s';
-				}
-
-					// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Transactional row update.
-					$result = $wpdb->update( $table, $update, [ 'user_id' => $user_id ], $format, [ '%d' ] );
-
-				if ( $result === false ) {
-					throw new \RuntimeException(
-						sprintf( 'Failed to update 2FA row for user %d: %s', $user_id, $wpdb->last_error )
-					);
-				}
-			}
-
-					// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Transaction control.
-					$wpdb->query( 'COMMIT' );
-				} catch ( \Throwable $e ) {
-					// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Transaction control.
-					$wpdb->query( 'ROLLBACK' );
-
-			// Restore old key.
-			$this->rollback_key( $old_key, $source );
-
-			return new \WP_Error(
-				'2fa_reencrypt_failed',
-				sprintf( /* translators: %s: error message. */ __( 'Failed to re-encrypt authenticator data protected by the current key. The previous key has been restored. Error: %s', 'sitefort' ), $e->getMessage() )
-			);
+			\SiteFort\Modules\Firewall\Firewall::invalidate_runtime_assets_reconcile_cache();
+			$runtime_ready = \SiteFort\Modules\Firewall\ExtendedProtection\ConfigCoordinator::ensure_runtime_assets_current();
+		} catch ( \Throwable $exception ) {
+			$runtime_ready = false;
 		}
+		try {
+			KeyBackupService::send_backup();
+		} catch ( \Throwable $exception ) {
+			sitefort_log( '[SiteFort] Key rotation completed; remote backup needs retry.' );
+		}
+		return [ 'source' => $source, 'rotated' => true, 'recovered' => $recovered, 'runtime_ready' => $runtime_ready ];
+	}
 
-		return true;
+	private function invalidate_caches(): void {
+		foreach ( array_merge( $this->option_names, [ MasterKey::ROTATION_COMMIT_OPTION, 'alloptions', 'notoptions' ] ) as $name ) {
+			InstallationScope::invalidate_option_cache( $name );
+		}
+		CloudSettings::reset_cache();
+	}
+
+	private function query( string $sql ): void {
+		if ( $sql !== 'ROLLBACK' ) {
+			MasterKey::assert_write_lock();
+		}
+		if ( ! $this->execute_query( $sql ) ) {
+			throw new \RuntimeException( 'encrypted_write_failed' );
+		}
+		if ( $sql !== 'ROLLBACK' ) {
+			MasterKey::assert_write_lock();
+		}
 	}
 
 	/**
-	 * Restore the old key after a failed re-encryption.
-	 *
-	 * @param string $old_key Old master key bytes.
-	 * @param string $source  Key source ('file' or 'constant').
+	 * wpdb retries after reconnecting. Inside this transaction that could replay
+	 * an UPDATE in autocommit mode after losing both transaction and lock.
+	 * Use its current mysqli connection once, without reconnect/retry.
 	 */
-	private function rollback_key( string $old_key, string $source ): void {
-		if ( $source === 'file' ) {
-			// Restore key file from backup.
-			$key_path    = MasterKey::get_key_file_path();
-			$backup_path = $key_path . '.bak';
-
-			if ( file_exists( $backup_path ) ) {
-				if ( file_exists( $key_path ) ) {
-					MasterKey::delete_path( $key_path );
-				}
-				$key_perms = @fileperms( $backup_path );
-				MasterKey::copy_path(
-					$backup_path,
-					$key_path,
-					is_int( $key_perms ) ? ( $key_perms & 0777 ) : null
-				);
-				MasterKey::delete_path( $backup_path );
-			}
-		} elseif ( $source === 'constant' ) {
-			// Restore wp-config.php from backup (reverts the constant value).
-			if ( $this->config_backup_path && file_exists( $this->config_backup_path ) ) {
-				$wp_config = $this->config_target_path ?: ConfigFilePolicy::get_wp_config_path();
-				if ( is_string( $wp_config ) && $wp_config !== '' ) {
-					$config_perms = @fileperms( $wp_config );
-					MasterKey::copy_path(
-						$this->config_backup_path,
-						$wp_config,
-						is_int( $config_perms ) ? ( $config_perms & 0777 ) : null
-					);
-				}
-				MasterKey::delete_path( $this->config_backup_path );
-				$this->config_backup_path = null;
-				$this->config_target_path = null;
-			}
-			// Remove any leftover file-backed key artifact after constant-mode rollback.
-			$key_path = MasterKey::get_key_file_path();
-			if ( file_exists( $key_path ) ) {
-				MasterKey::delete_path( $key_path );
-			}
-		}
-
-		// Restore the in-memory key to old value.
-		MasterKey::clear_cache();
-	}
-
-	/**
-	 * Get the list of encrypted option names (without the prefix).
-	 *
-	 * @return array<string>
-	 */
-	private function get_encrypted_option_names(): array {
+	protected function execute_query( string $sql ): bool {
 		global $wpdb;
-		$options_table = self::table_identifier( $wpdb->options );
-
-		$prefix = SecretManager::OPTION_PREFIX;
-		$prefix_len = strlen( $prefix );
-
-		// phpcs:disable WordPress.DB.PreparedSQL.InterpolatedNotPrepared,PluginCheck.Security.DirectDB.UnescapedDBParameter
-		$sql = $wpdb->prepare(
-			"SELECT option_name FROM {$options_table} WHERE option_name LIKE %s",
-			$wpdb->esc_like( $prefix ) . '%'
-		);
-		// phpcs:enable WordPress.DB.PreparedSQL.InterpolatedNotPrepared,PluginCheck.Security.DirectDB.UnescapedDBParameter
-		$rows = [];
-		if ( is_string( $sql ) && '' !== $sql ) {
-				// phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared,WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,PluginCheck.Security.DirectDB.UnescapedDBParameter -- Prepared options query.
-				$rows = $wpdb->get_col( $sql );
+		$connection = $wpdb->dbh;
+		if ( ! ( $connection instanceof \mysqli ) ) {
+			return false;
 		}
-
-		return array_map(
-			fn( string $name ) => substr( $name, $prefix_len ),
-			$rows ?: []
-		);
-	}
-
-	/**
-	 * Delete a file through WordPress-aware APIs.
-	 */
-	private function delete_file( string $path ): bool {
-		return MasterKey::delete_path( $path );
-	}
-
-	private static function table_identifier( string $table_name ): string {
-		if ( $table_name === '' || strlen( $table_name ) > 64 || ! preg_match( '/^[A-Za-z0-9_]+$/', $table_name ) ) {
-			throw new \InvalidArgumentException( 'Invalid table identifier.' );
+		try {
+			// phpcs:ignore WordPress.DB.RestrictedFunctions.mysql_mysqli_query -- Rotation must never replay transaction writes on a replacement connection.
+			return $connection->query( $wpdb->remove_placeholder_escape( $sql ) ) !== false;
+		} catch ( \Throwable $exception ) {
+			return false;
 		}
-
-		return '`' . $table_name . '`';
 	}
+	private function assert_read(): void {
+		global $wpdb;
+		if ( $wpdb->last_error !== '' ) {
+			throw new \RuntimeException( 'inventory_read_failed' );
+		}
+	}
+	private function assert_same( string $expected, $actual ): void {
+		if ( ! is_string( $actual ) || ! hash_equals( $expected, $actual ) ) {
+			throw new \RuntimeException( 'write_verification_failed' );
+		}
+	}
+	private static function identifier( string $table ): string {
+		if ( ! preg_match( '/^[A-Za-z0-9_]{1,64}$/D', $table ) ) {
+			throw new \InvalidArgumentException( 'Invalid rotation table identifier.' );
+		}
+		return '`' . $table . '`';
+	}
+	/** Translate expected failures only when presenting them to the operator. */
+	private static function failure_message( string $code ): string {
+		$messages = [
+			'journal_unavailable' => __( 'Could not persist the encryption rotation recovery record.', 'sitefort' ),
+			'key_write_failed' => __( 'The new encryption key could not be written and verified.', 'sitefort' ),
+			'quarantine_unverified' => __( 'Quarantine storage could not be verified. Rotation has not changed the key.', 'sitefort' ),
+			'quarantine_retained' => __( 'Retained quarantine files still require the current encryption key. Rotation is unavailable while those files are retained.', 'sitefort' ),
+			'transaction_tables_unavailable' => __( 'Encryption rotation requires accessible InnoDB tables so every secret can be restored on failure.', 'sitefort' ),
+			'rotation_inventory_limit' => __( 'The encrypted data exceeds the safe interactive rotation limit. No key has been changed.', 'sitefort' ),
+			'cloud_storage_invalid' => __( 'Cloud credential storage is invalid. Rotation has not changed the key.', 'sitefort' ),
+			'secret_decrypt_failed' => __( 'A stored secret could not be decrypted. No key has been changed; restore the matching key before retrying.', 'sitefort' ),
+			're_encryption_failed' => __( 'Re-encrypted data failed verification. No key has been changed.', 'sitefort' ),
+			'encrypted_write_failed' => __( 'Encryption rotation could not persist all data. Recovery will preserve the matching key.', 'sitefort' ),
+			'inventory_read_failed' => __( 'Encryption data could not be read completely. Rotation has stopped.', 'sitefort' ),
+			'write_verification_failed' => __( 'An encrypted data write could not be verified. Rotation has stopped.', 'sitefort' ),
+		];
+		return $messages[ $code ] ?? __( 'Encryption rotation could not complete. The matching key and recovery data have been preserved; check storage access before retrying.', 'sitefort' );
+	}
+
 }

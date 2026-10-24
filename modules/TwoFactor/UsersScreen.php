@@ -43,6 +43,14 @@ final class UsersScreen {
 		$loader->add_action( 'load-users.php', $this, 'handle_bulk_action', 10, 0 );
 		$loader->add_action( 'admin_notices', $this, 'render_bulk_notice', 10, 0 );
 		$loader->add_filter( 'removable_query_args', $this, 'removable_query_args', 10, 1 );
+		if ( is_multisite() ) {
+			$loader->add_filter( 'wpmu_users_columns', $this, 'add_column', 20, 1 );
+			$loader->add_filter( 'views_users-network', $this, 'add_views', 20, 1 );
+			$loader->add_filter( 'ms_user_row_actions', $this, 'add_row_action', 20, 2 );
+			$loader->add_filter( 'bulk_actions-users-network', $this, 'add_bulk_action', 20, 1 );
+			$loader->add_filter( 'handle_network_bulk_actions-users-network', $this, 'handle_network_bulk_action', 10, 3 );
+			$loader->add_action( 'network_admin_notices', $this, 'render_bulk_notice', 10, 0 );
+		}
 	}
 
 	private function active(): bool {
@@ -96,7 +104,7 @@ final class UsersScreen {
 		];
 		$label = EnrollmentStatus::GRACE === $status['status']
 			? ( null !== $status['deadline']
-				? sprintf( /* translators: %s: setup deadline date. */ __( 'Due %s', 'sitefort' ), wp_date( get_option( 'date_format' ), $status['deadline'] ) )
+				? sprintf( /* translators: %s: setup deadline date. */ __( 'Due %s', 'sitefort' ), wp_date( \get_option( 'date_format' ), $status['deadline'] ) )
 				: __( 'Pending', 'sitefort' ) )
 			: $labels[ $status['status'] ];
 
@@ -139,7 +147,7 @@ final class UsersScreen {
 			}
 			$views[ 'sitefort-2fa-' . $view ] = sprintf(
 				'<a href="%1$s"%2$s>%3$s <span class="count">(%4$s)</span></a>',
-				esc_url( add_query_arg( self::FILTER, $view, admin_url( 'users.php' ) ) ),
+				esc_url( add_query_arg( self::FILTER, $view, is_network_admin() ? network_admin_url( 'users.php' ) : admin_url( 'users.php' ) ) ),
 				$current === $view ? ' class="current" aria-current="page"' : '',
 				esc_html( $labels[ $view ] ),
 				esc_html( number_format_i18n( $counts[ $view ] ) )
@@ -213,16 +221,28 @@ final class UsersScreen {
 		}
 		check_admin_referer( 'bulk-users' );
 
-		$user_ids = isset( $_GET['users'] ) && is_array( $_GET['users'] ) ? array_map( 'absint', wp_unslash( $_GET['users'] ) ) : []; // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Cast to integers.
-		$counts   = EnrollmentActions::remind_many( array_slice( $user_ids, 0, 200 ), $this->settings() );
+		$user_ids = isset( $_GET['users'] ) && is_array( $_GET['users'] ) ? wp_unslash( $_GET['users'] ) : []; // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Cast to integers in remind().
+		$back     = remove_query_arg( array_keys( self::NOTICE_ARGS ), wp_get_referer() ?: admin_url( 'users.php' ) );
+		wp_safe_redirect( add_query_arg( $this->remind( $user_ids ), $back ) );
+		exit;
+	}
 
-		$back = remove_query_arg( array_keys( self::NOTICE_ARGS ), wp_get_referer() ?: admin_url( 'users.php' ) );
-		$args = [];
+	/** Core verified the bulk-users-network nonce before this filter. */
+	public function handle_network_bulk_action( $sendback, $action, $user_ids ) {
+		if ( self::BULK !== $action || ! $this->active() ) {
+			return $sendback;
+		}
+		return add_query_arg( $this->remind( (array) $user_ids ), remove_query_arg( array_keys( self::NOTICE_ARGS ), (string) $sendback ) );
+	}
+
+	/** @return array<string,int> Notice query args. */
+	private function remind( array $user_ids ): array {
+		$counts = EnrollmentActions::remind_many( array_slice( array_map( 'absint', $user_ids ), 0, 200 ), $this->settings() );
+		$args   = [];
 		foreach ( self::NOTICE_ARGS as $arg => $key ) {
 			$args[ $arg ] = $counts[ $key ];
 		}
-		wp_safe_redirect( add_query_arg( $args, $back ) );
-		exit;
+		return $args;
 	}
 
 	public function removable_query_args( array $args ): array {

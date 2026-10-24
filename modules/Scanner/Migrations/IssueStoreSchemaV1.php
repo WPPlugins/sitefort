@@ -7,6 +7,7 @@ namespace SiteFort\Modules\Scanner\Migrations;
 use SiteFort\Core\Database\Migration;
 use SiteFort\Core\Database\SchemaInspector;
 use SiteFort\Modules\Scanner\Repository\IssueRepository;
+use SiteFort\Includes\InstallationScope;
 
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;
@@ -75,13 +76,11 @@ final class IssueStoreSchemaV1 implements Migration {
 	 * @return array{issues:string,ignored:string,runs:string,instances:string}
 	 */
 	private function tables(): array {
-		global $wpdb;
-
 		return [
-			'issues'    => $wpdb->prefix . 'sitefort_issues',
-			'ignored'   => $wpdb->prefix . 'sitefort_ignored_issues',
-			'runs'      => $wpdb->prefix . 'sitefort_scan_runs',
-			'instances' => $wpdb->prefix . 'sitefort_issue_instances',
+			'issues'    => InstallationScope::table_prefix() . 'sitefort_issues',
+			'ignored'   => InstallationScope::table_prefix() . 'sitefort_ignored_issues',
+			'runs'      => InstallationScope::table_prefix() . 'sitefort_scan_runs',
+			'instances' => InstallationScope::table_prefix() . 'sitefort_issue_instances',
 		];
 	}
 }

@@ -8,6 +8,7 @@ use SiteFort\Core\Database\SchemaInspector;
 use SiteFort\Includes\IpDetector;
 use SiteFort\Includes\SiteIdentity;
 use SiteFort\Modules\Notifications\NotificationService;
+use SiteFort\Includes\InstallationScope;
 
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;
@@ -171,10 +172,8 @@ class EmailOTPProvider {
 	 * Ensure the authenticated-setup email OTP columns exist.
 	 */
 	public static function is_setup_schema_current(): bool {
-		global $wpdb;
-
 		return SchemaInspector::has_columns(
-			$wpdb->prefix . 'sitefort_two_factor',
+			InstallationScope::table_prefix() . 'sitefort_two_factor',
 			[
 				'setup_email_code_hash',
 				'setup_email_attempts',
@@ -185,19 +184,15 @@ class EmailOTPProvider {
 	}
 
 	public static function is_setup_hash_schema_current(): bool {
-		global $wpdb;
-
-		$table_name = $wpdb->prefix . 'sitefort_two_factor';
+		$table_name = InstallationScope::table_prefix() . 'sitefort_two_factor';
 
 		return self::is_setup_schema_current()
 			&& self::column_supports_password_hash_storage( $table_name, 'setup_email_code_hash' );
 	}
 
 	public static function is_authenticated_schema_current(): bool {
-		global $wpdb;
-
 		return self::is_setup_hash_schema_current()
-			&& is_array( SchemaInspector::get_column( $wpdb->prefix . 'sitefort_two_factor', 'setup_email_context' ) );
+			&& is_array( SchemaInspector::get_column( InstallationScope::table_prefix() . 'sitefort_two_factor', 'setup_email_context' ) );
 	}
 
 	/** Generate a cryptographically random, zero-padded 6-digit code. */
@@ -280,7 +275,7 @@ class EmailOTPProvider {
 	private static function load_authenticated_state( int $user_id ): ?array {
 		global $wpdb;
 
-		$table_name = $wpdb->prefix . 'sitefort_two_factor';
+		$table_name = InstallationScope::table_prefix() . 'sitefort_two_factor';
 		if ( ! SchemaInspector::table_exists( $table_name ) || ! self::is_authenticated_schema_current() ) {
 			return null;
 		}
@@ -320,7 +315,7 @@ class EmailOTPProvider {
 	private static function update_authenticated_state( int $user_id, array $fields ): bool {
 		global $wpdb;
 
-		$table_name = $wpdb->prefix . 'sitefort_two_factor';
+		$table_name = InstallationScope::table_prefix() . 'sitefort_two_factor';
 		if ( ! SchemaInspector::table_exists( $table_name ) || ! self::is_setup_schema_current() || empty( $fields ) ) {
 			return false;
 		}

@@ -12,6 +12,7 @@ use SiteFort\Modules\Scanner\Schema\IssueStoreSchema;
 use SiteFort\Core\Database\MigrationManager;
 use SiteFort\Modules\Scanner\Repository\IssueDisplayContractBuilder;
 use SiteFort\Modules\Scanner\Repository\IssueUIGroupingService;
+use SiteFort\Includes\InstallationScope;
 
 if ( ! defined( 'ABSPATH' ) ) { exit; }
 
@@ -62,7 +63,7 @@ class IssueRepository {
         }
 
         global $wpdb;
-        $table = $wpdb->prefix . 'sitefort_scan_runs';
+        $table = InstallationScope::table_prefix() . 'sitefort_scan_runs';
         // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Scan run insert.
         return $wpdb->insert( $table, [
             'scan_id'    => $scan_id,
@@ -84,7 +85,7 @@ class IssueRepository {
 
         $issue = FindingFingerprint::apply( is_array( $issue ) ? $issue : [] );
         global $wpdb;
-        $table = $wpdb->prefix . 'sitefort_issue_instances';
+        $table = InstallationScope::table_prefix() . 'sitefort_issue_instances';
 
         $hash = $issue['hash'] ?? '';
         if ( empty( $hash ) ) return false;
@@ -320,9 +321,9 @@ class IssueRepository {
         }
 
         global $wpdb;
-        $t_issues = $wpdb->prefix . 'sitefort_issues';
-        $t_instances = $wpdb->prefix . 'sitefort_issue_instances';
-        $t_ignored = $wpdb->prefix . 'sitefort_ignored_issues';
+        $t_issues = InstallationScope::table_prefix() . 'sitefort_issues';
+        $t_instances = InstallationScope::table_prefix() . 'sitefort_issue_instances';
+        $t_ignored = InstallationScope::table_prefix() . 'sitefort_ignored_issues';
         $issues_identifier = self::table_identifier( $t_issues );
         $instances_identifier = self::table_identifier( $t_instances );
         $ignored_identifier = self::table_identifier( $t_ignored );
@@ -477,9 +478,9 @@ class IssueRepository {
         }
 
         global $wpdb;
-        $issues_table = $wpdb->prefix . 'sitefort_issues';
-        $instances_table = $wpdb->prefix . 'sitefort_issue_instances';
-        $file_states_table = $wpdb->prefix . 'sitefort_file_states';
+        $issues_table = InstallationScope::table_prefix() . 'sitefort_issues';
+        $instances_table = InstallationScope::table_prefix() . 'sitefort_issue_instances';
+        $file_states_table = InstallationScope::table_prefix() . 'sitefort_file_states';
 
         $safe_types = [];
         if ( ! empty( $types ) ) {
@@ -643,8 +644,7 @@ class IssueRepository {
      */
     public static function discardStaged( $scan_id ) {
         if ( ! $scan_id ) return 0;
-        global $wpdb;
-        $table = $wpdb->prefix . 'sitefort_issue_instances';
+        $table = InstallationScope::table_prefix() . 'sitefort_issue_instances';
         return (int) self::query_prepared(
             "DELETE FROM " . self::table_identifier( $table ) . " WHERE scan_run_id = %s",
             $scan_id
@@ -656,8 +656,7 @@ class IssueRepository {
      */
     public static function discardScanRun( $scan_id ) {
         if ( ! $scan_id ) return 0;
-        global $wpdb;
-        $table = $wpdb->prefix . 'sitefort_scan_runs';
+        $table = InstallationScope::table_prefix() . 'sitefort_scan_runs';
         return (int) self::query_prepared(
             "DELETE FROM " . self::table_identifier( $table ) . " WHERE scan_id = %s",
             $scan_id
@@ -674,7 +673,7 @@ class IssueRepository {
     public static function updateScanRunStatus( $scan_id, $component_status ) {
         if ( ! $scan_id ) return false;
         global $wpdb;
-        $table = $wpdb->prefix . 'sitefort_scan_runs';
+        $table = InstallationScope::table_prefix() . 'sitefort_scan_runs';
 
         // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Updates the plugin-owned scan-run row with its frozen completion state.
         return $wpdb->update(
@@ -697,8 +696,7 @@ class IssueRepository {
      */
     public static function getScanRun( $scan_id ) {
         if ( ! $scan_id ) return null;
-        global $wpdb;
-        $table = $wpdb->prefix . 'sitefort_scan_runs';
+        $table = InstallationScope::table_prefix() . 'sitefort_scan_runs';
 
         $row = self::get_row_prepared(
             "SELECT * FROM " . self::table_identifier( $table ) . " WHERE scan_id = %s",
@@ -717,8 +715,7 @@ class IssueRepository {
      * Keep instances for the published scan, delete everything else.
      */
     private static function pruneInstances( $keep_scan_id ) {
-        global $wpdb;
-        $table = $wpdb->prefix . 'sitefort_issue_instances';
+        $table = InstallationScope::table_prefix() . 'sitefort_issue_instances';
         self::query_prepared(
             "DELETE FROM " . self::table_identifier( $table ) . " WHERE scan_run_id != %s",
             $keep_scan_id
@@ -729,8 +726,7 @@ class IssueRepository {
      * Keep the published scan run, delete everything else.
      */
     private static function pruneScanRuns( $keep_scan_id ) {
-        global $wpdb;
-        $table = $wpdb->prefix . 'sitefort_scan_runs';
+        $table = InstallationScope::table_prefix() . 'sitefort_scan_runs';
         self::query_prepared(
             "DELETE FROM " . self::table_identifier( $table ) . " WHERE scan_id != %s",
             $keep_scan_id
@@ -746,8 +742,7 @@ class IssueRepository {
      * @return array
      */
     public static function getCurrentIssues( $limit = null, $offset = 0, $group_for_ui = false ) {
-        global $wpdb;
-        $table = $wpdb->prefix . 'sitefort_issues';
+        $table = InstallationScope::table_prefix() . 'sitefort_issues';
 
         $query = "SELECT * FROM " . self::table_identifier( $table ) . " WHERE resolved_at = 0";
         $params = [];
@@ -790,8 +785,7 @@ class IssueRepository {
             return [];
         }
 
-        global $wpdb;
-        $table = $wpdb->prefix . 'sitefort_issues';
+        $table = InstallationScope::table_prefix() . 'sitefort_issues';
 
         $rows = self::get_results_prepared(
             "SELECT * FROM " . self::table_identifier( $table ) . " WHERE resolved_at = 0 AND type = %s ORDER BY updated_at DESC LIMIT %d OFFSET %d",
@@ -816,10 +810,9 @@ class IssueRepository {
      * @return array
      */
     public static function getStagedIssues( $scan_id, $limit = null, $offset = 0, $group_for_ui = false ) {
-        global $wpdb;
-        $t_instances = self::table_identifier( $wpdb->prefix . 'sitefort_issue_instances' );
-        $t_issues = self::table_identifier( $wpdb->prefix . 'sitefort_issues' );
-        $t_ignored = self::table_identifier( $wpdb->prefix . 'sitefort_ignored_issues' );
+        $t_instances = self::table_identifier( InstallationScope::table_prefix() . 'sitefort_issue_instances' );
+        $t_issues = self::table_identifier( InstallationScope::table_prefix() . 'sitefort_issues' );
+        $t_ignored = self::table_identifier( InstallationScope::table_prefix() . 'sitefort_ignored_issues' );
         $ignored_match = self::staged_issue_is_ignored_sql( 'i', $t_ignored, $t_instances );
 
         $sql = "SELECT i.*, CASE WHEN {$ignored_match} THEN 1 ELSE 0 END AS is_ignored, m.message AS published_message
@@ -924,10 +917,9 @@ class IssueRepository {
             return [];
         }
 
-        global $wpdb;
-        $t_instances = self::table_identifier( $wpdb->prefix . 'sitefort_issue_instances' );
-        $t_issues = self::table_identifier( $wpdb->prefix . 'sitefort_issues' );
-        $t_ignored = self::table_identifier( $wpdb->prefix . 'sitefort_ignored_issues' );
+        $t_instances = self::table_identifier( InstallationScope::table_prefix() . 'sitefort_issue_instances' );
+        $t_issues = self::table_identifier( InstallationScope::table_prefix() . 'sitefort_issues' );
+        $t_ignored = self::table_identifier( InstallationScope::table_prefix() . 'sitefort_ignored_issues' );
         $ignored_match = self::staged_issue_is_ignored_sql( 'i', $t_ignored, $t_instances );
 
         $rows = self::get_results_prepared(
@@ -1039,7 +1031,7 @@ class IssueRepository {
 
         $issue = FindingFingerprint::apply( is_array( $issue ) ? $issue : [] );
         global $wpdb;
-        $table = $wpdb->prefix . 'sitefort_issues';
+        $table = InstallationScope::table_prefix() . 'sitefort_issues';
 
         $hash = $issue['hash'] ?? '';
         if ( empty( $hash ) ) {
@@ -1105,8 +1097,7 @@ class IssueRepository {
      * @return array|null Issue data or null
      */
     public static function find( $hash ) {
-        global $wpdb;
-        $table = $wpdb->prefix . 'sitefort_issues';
+        $table = InstallationScope::table_prefix() . 'sitefort_issues';
 
         $row = self::get_row_prepared(
             "SELECT * FROM " . self::table_identifier( $table ) . " WHERE issue_hash = %s",
@@ -1132,8 +1123,7 @@ class IssueRepository {
             return null;
         }
 
-        global $wpdb;
-        $table = $wpdb->prefix . 'sitefort_issues';
+        $table = InstallationScope::table_prefix() . 'sitefort_issues';
 
         $absolute_path = wp_normalize_path( trailingslashit( ABSPATH ) . $relative_path );
         $row = self::get_row_prepared(
@@ -1182,8 +1172,7 @@ class IssueRepository {
      * @return array Array of issues
      */
     public static function getActive( $limit = null, $offset = 0, $type = null ) {
-        global $wpdb;
-        $table = $wpdb->prefix . 'sitefort_issues';
+        $table = InstallationScope::table_prefix() . 'sitefort_issues';
 
         $where = "WHERE is_ignored = 0 AND resolved_at = 0";
         $params = [];
@@ -1214,8 +1203,7 @@ class IssueRepository {
     }
 
     public static function countCurrentNonSystem( bool $ignored = false ): int {
-        global $wpdb;
-        $table = $wpdb->prefix . 'sitefort_issues';
+        $table = InstallationScope::table_prefix() . 'sitefort_issues';
 
         $skip_types = IssueType::informationalTypes();
         $placeholders = implode( ',', array_fill( 0, count( $skip_types ), '%s' ) );
@@ -1228,8 +1216,7 @@ class IssueRepository {
     }
 
     private static function getPrioritizedIssues( bool $ignored, $limit = 50, $offset = 0, $type = null ): array {
-        global $wpdb;
-        $table = $wpdb->prefix . 'sitefort_issues';
+        $table = InstallationScope::table_prefix() . 'sitefort_issues';
 
         $where = 'WHERE is_ignored = %d AND resolved_at = 0';
         $params = [ $ignored ? 1 : 0 ];
@@ -1276,8 +1263,7 @@ class IssueRepository {
      * @return array Array of issues with is_ignored flag
      */
     public static function getAll( $limit = null, $offset = 0, $scan_id = null ) {
-        global $wpdb;
-        $table = $wpdb->prefix . 'sitefort_issues';
+        $table = InstallationScope::table_prefix() . 'sitefort_issues';
 
         $where_clauses = [];
         $params = [];
@@ -1311,8 +1297,7 @@ class IssueRepository {
      * @return array|null Row as associative array, or null if not found.
      */
     public static function getByHash( string $hash ): ?array {
-        global $wpdb;
-        $table = $wpdb->prefix . 'sitefort_issues';
+        $table = InstallationScope::table_prefix() . 'sitefort_issues';
         $row = self::get_row_prepared(
             "SELECT * FROM " . self::table_identifier( $table ) . " WHERE issue_hash = %s LIMIT 1",
             $hash
@@ -1331,7 +1316,7 @@ class IssueRepository {
         global $wpdb;
 
         // Delete from issues table
-        $issues_table = $wpdb->prefix . 'sitefort_issues';
+        $issues_table = InstallationScope::table_prefix() . 'sitefort_issues';
         // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Deletes a single plugin-owned issue row.
         $deleted = $wpdb->delete( $issues_table, [ 'issue_hash' => $hash ] );
 
@@ -1350,8 +1335,7 @@ class IssueRepository {
             return 0;
         }
 
-        global $wpdb;
-        $table = $wpdb->prefix . 'sitefort_issue_instances';
+        $table = InstallationScope::table_prefix() . 'sitefort_issue_instances';
 
         return (int) self::query_prepared(
             "DELETE FROM " . self::table_identifier( $table ) . " WHERE scan_run_id = %s AND issue_hash = %s",
@@ -1389,9 +1373,8 @@ class IssueRepository {
             return;
         }
 
-        global $wpdb;
-        $issues = self::table_identifier( $wpdb->prefix . 'sitefort_issues' );
-        $staged = self::table_identifier( $wpdb->prefix . 'sitefort_issue_instances' );
+        $issues = self::table_identifier( InstallationScope::table_prefix() . 'sitefort_issues' );
+        $staged = self::table_identifier( InstallationScope::table_prefix() . 'sitefort_issue_instances' );
         $path_placeholders = implode( ',', array_fill( 0, count( $normalized ), '%s' ) );
         $type_placeholders = implode( ',', array_fill( 0, count( $types ), '%s' ) );
         $params = array_merge( $normalized, $types );
@@ -1427,7 +1410,7 @@ class IssueRepository {
         }
 
         global $wpdb;
-        $table = $wpdb->prefix . 'sitefort_issues';
+        $table = InstallationScope::table_prefix() . 'sitefort_issues';
 
         // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Updates one plugin-owned issue row.
         return false !== $wpdb->update(
@@ -1460,7 +1443,7 @@ class IssueRepository {
         }
 
         global $wpdb;
-        $table = $wpdb->prefix . 'sitefort_issue_instances';
+        $table = InstallationScope::table_prefix() . 'sitefort_issue_instances';
 
         // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Updates one plugin-owned staged issue row.
         return false !== $wpdb->update(
@@ -1489,8 +1472,7 @@ class IssueRepository {
             return null;
         }
 
-        global $wpdb;
-        $table = $wpdb->prefix . 'sitefort_issue_instances';
+        $table = InstallationScope::table_prefix() . 'sitefort_issue_instances';
 
         $row = self::get_row_prepared(
             "SELECT * FROM " . self::table_identifier( $table ) . " WHERE scan_run_id = %s AND issue_hash = %s",
@@ -1522,8 +1504,7 @@ class IssueRepository {
             return null;
         }
 
-        global $wpdb;
-        $table = $wpdb->prefix . 'sitefort_issue_instances';
+        $table = InstallationScope::table_prefix() . 'sitefort_issue_instances';
 
         $absolute_path = wp_normalize_path( trailingslashit( ABSPATH ) . $relative_path );
         $row = self::get_row_prepared(
@@ -1549,8 +1530,7 @@ class IssueRepository {
      * @return array ['active' => int, 'ignored' => int, 'by_type' => [...]]
      */
     public static function getCounts() {
-        global $wpdb;
-        $table = $wpdb->prefix . 'sitefort_issues';
+        $table = InstallationScope::table_prefix() . 'sitefort_issues';
 
         // Informational types (system errors, skipped items) show as notices but never count toward totals.
         $skip_types = IssueType::informationalTypes();
@@ -1585,15 +1565,13 @@ class IssueRepository {
 
     /** @return array<string,int> */
     public static function getStagedActiveComponentCounts( string $scan_id ): array {
-        global $wpdb;
-
         $scan_id = trim( $scan_id );
         if ( $scan_id === '' ) {
             return self::map_type_counts_to_components( [] );
         }
 
-        $t_instances = self::table_identifier( $wpdb->prefix . 'sitefort_issue_instances' );
-        $t_ignored = self::table_identifier( $wpdb->prefix . 'sitefort_ignored_issues' );
+        $t_instances = self::table_identifier( InstallationScope::table_prefix() . 'sitefort_issue_instances' );
+        $t_ignored = self::table_identifier( InstallationScope::table_prefix() . 'sitefort_ignored_issues' );
         $skip_types = IssueType::informationalTypes();
         $placeholders = implode( ',', array_fill( 0, count( $skip_types ), '%s' ) );
         $ignored_match = self::staged_issue_is_ignored_sql( 'i', $t_ignored, $t_instances );
@@ -1666,8 +1644,7 @@ class IssueRepository {
      * @return string One of 'critical', 'high', 'medium', 'low', or 'none'.
      */
     public static function getMaxSeverity(): string {
-        global $wpdb;
-        $table = $wpdb->prefix . 'sitefort_issues';
+        $table = InstallationScope::table_prefix() . 'sitefort_issues';
 
         $skip_types = IssueType::informationalTypes();
         $placeholders = implode( ',', array_fill( 0, count( $skip_types ), '%s' ) );
@@ -1703,8 +1680,7 @@ class IssueRepository {
      * @return int
      */
     public static function countStaged( $scan_id ) {
-        global $wpdb;
-        $table = $wpdb->prefix . 'sitefort_issue_instances';
+        $table = InstallationScope::table_prefix() . 'sitefort_issue_instances';
         return (int) self::get_var_prepared(
             "SELECT COUNT(*) FROM " . self::table_identifier( $table ) . " WHERE scan_run_id = %s",
             $scan_id

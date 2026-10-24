@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace SiteFort\Modules\Tools;
 
 use SiteFort\Includes\FilesystemMutation;
+use SiteFort\Includes\InstallationScope;
 
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;
@@ -59,7 +60,7 @@ class SaltsRegeneration {
 	private static function cooldown_remaining(): int {
 		// Network-scoped: wp-config.php is shared across a multisite network, so
 		// a per-blog option could be sidestepped by switching sites.
-		$last = (int) get_site_option( self::LAST_RUN_OPTION, 0 );
+		$last = (int) InstallationScope::get_option( self::LAST_RUN_OPTION, 0 );
 		if ( $last <= 0 ) {
 			return 0;
 		}
@@ -101,7 +102,7 @@ class SaltsRegeneration {
 	 */
 	private function acquire_lock( string $name, int $expires = 180 ): bool {
 		global $wpdb;
-		$options_table = $this->table_identifier( $wpdb->options );
+		$options_table = $this->table_identifier( InstallationScope::options_table() );
 
 		$lock_option = 'sitefort_lock_' . $name;
 		$now         = time();
@@ -153,7 +154,7 @@ class SaltsRegeneration {
 	 * @param string $name Lock name.
 	 */
 	private function release_lock( string $name ): void {
-		delete_option( 'sitefort_lock_' . $name );
+		InstallationScope::delete_option( 'sitefort_lock_' . $name );
 	}
 
 	private function table_identifier( string $table_name ): string {
@@ -490,7 +491,7 @@ class SaltsRegeneration {
 		FilesystemMutation::delete_path( $backup );
 
 		// Stamped before the lock drops, so a fast repeat still sees the cooldown.
-		update_site_option( self::LAST_RUN_OPTION, time() );
+		InstallationScope::update_option( self::LAST_RUN_OPTION, time() );
 
 		/**
 		 * Fires after WordPress authentication salts have been regenerated.

@@ -17,6 +17,7 @@ use SiteFort\Modules\Scanner\Repository\IssueRepository;
 use SiteFort\Modules\Scanner\Service\ScannerSettings;
 use SiteFort\Modules\Scanner\Service\IssueType;
 use SiteFort\Modules\Scanner\Queue\CloudResultProcessor;
+use SiteFort\Includes\InstallationScope;
 
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;
@@ -729,7 +730,7 @@ class ScanOrchestrator {
 		if ( $this->rr_phase_cache !== null ) {
 			return $this->rr_phase_cache;
 		}
-		$phase = get_transient( 'sitefort_rr_phase_' . $this->scan_id );
+		$phase = InstallationScope::get_transient( 'sitefort_rr_phase_' . $this->scan_id );
 		if ( ! in_array( $phase, self::RR_PHASES, true ) ) {
 			$phase = self::RR_PHASES[0];
 		}
@@ -743,7 +744,7 @@ class ScanOrchestrator {
 
 	private function persist_rr_phase(): void {
 		if ( $this->rr_phase_cache !== null ) {
-			set_transient( 'sitefort_rr_phase_' . $this->scan_id, $this->rr_phase_cache, HOUR_IN_SECONDS );
+			InstallationScope::set_transient( 'sitefort_rr_phase_' . $this->scan_id, $this->rr_phase_cache, HOUR_IN_SECONDS );
 		}
 	}
 
@@ -834,7 +835,7 @@ class ScanOrchestrator {
 
 		$cutoff_time = time() - max( 60, $stuck_after );
 		$limit       = max( 1, $limit );
-		$table       = $this->table_identifier( $wpdb->prefix . 'sitefort_file_states' );
+		$table       = $this->table_identifier( InstallationScope::table_prefix() . 'sitefort_file_states' );
 
 		// phpcs:disable WordPress.DB.PreparedSQL.InterpolatedNotPrepared,WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,PluginCheck.Security.DirectDB.UnescapedDBParameter -- Uses a validated plugin-owned table identifier and prepared values.
 		$files = $wpdb->get_results(
@@ -955,7 +956,7 @@ class ScanOrchestrator {
 			return $this->cloud_retry_defer_until;
 		}
 
-		$stored = get_transient( $this->cloud_retry_defer_key() );
+		$stored = InstallationScope::get_transient( $this->cloud_retry_defer_key() );
 		if ( is_numeric( $stored ) ) {
 			$this->cloud_retry_defer_until = (int) $stored;
 			return $this->cloud_retry_defer_until;
@@ -980,12 +981,12 @@ class ScanOrchestrator {
 		$defer_until = time() + $retry_after;
 
 		$this->cloud_retry_defer_until = $defer_until;
-		set_transient( $this->cloud_retry_defer_key(), $defer_until, $retry_after );
+		InstallationScope::set_transient( $this->cloud_retry_defer_key(), $defer_until, $retry_after );
 	}
 
 	private function clear_cloud_retry_defer(): void {
 		$this->cloud_retry_defer_until = 0;
-		delete_transient( $this->cloud_retry_defer_key() );
+		InstallationScope::delete_transient( $this->cloud_retry_defer_key() );
 	}
 
 	/**
@@ -1181,14 +1182,14 @@ class ScanOrchestrator {
 			return $this->scan_start_time;
 		}
 
-		$cached = get_transient( 'sitefort_scan_start_' . $this->scan_id );
+		$cached = InstallationScope::get_transient( 'sitefort_scan_start_' . $this->scan_id );
 		if ( is_numeric( $cached ) && (int) $cached > 0 ) {
 			$this->scan_start_time = (int) $cached;
 			return $this->scan_start_time;
 		}
 
 		global $wpdb;
-		$table = $this->table_identifier( $wpdb->prefix . 'sitefort_scan_queue' );
+		$table = $this->table_identifier( InstallationScope::table_prefix() . 'sitefort_scan_queue' );
 		$start_time = 0;
 		try {
 			// phpcs:disable WordPress.DB.PreparedSQL.InterpolatedNotPrepared,WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,PluginCheck.Security.DirectDB.UnescapedDBParameter -- Uses a validated plugin-owned table identifier and a prepared job_id value.
@@ -1208,7 +1209,7 @@ class ScanOrchestrator {
 			$start_time = time();
 		}
 
-		set_transient( 'sitefort_scan_start_' . $this->scan_id, $start_time, HOUR_IN_SECONDS );
+		InstallationScope::set_transient( 'sitefort_scan_start_' . $this->scan_id, $start_time, HOUR_IN_SECONDS );
 		$this->scan_start_time = $start_time;
 		return $this->scan_start_time;
 	}
@@ -1499,7 +1500,7 @@ class ScanOrchestrator {
 					|| ( ! empty( $verdict['signature_version'] ) && $verdict['signature_version'] !== $signature_version )
 				);
 
-				if ( ! $safe_signature_stale && $this->cloud_service->cache_clean_verdict( $file, $verdict, $status, (string) $signature_version ) ) {
+				if ( ! $safe_signature_stale && $this->cloud_service->is_clean_verdict( $file, $verdict, $status ) ) {
                     $integrity = (string) ( $verdict['integrity'] ?? 'unassessed' );
                     $clean_groups[ $status . ':' . $integrity ][ (string) $file['state'] ][] = (int) $file['id'];
                     if ( $integrity === 'matched' ) { $clean_paths[] = $file_path; }
@@ -1622,7 +1623,7 @@ class ScanOrchestrator {
 						$this->transition_upload_required_file( $file, 'cloud_hash_check', [ 'hash_status' => 'safe_stale' ] );
 						break;
 					}
-					$this->cloud_service->handle_safe_file( $file, $verdict, $signature_version );
+					$this->cloud_service->handle_safe_file( $file, $verdict );
 					break;
 				case 'malicious':
 					$this->cloud_service->handle_malicious_file( $file, $verdict );
@@ -1690,9 +1691,9 @@ class ScanOrchestrator {
 		$unindexed = $result['unindexed_wp_versions'] ?? [];
 		if ( ! empty( $unindexed ) ) {
 			$tkey     = 'sitefort_unindexed_wpv_' . $this->scan_id;
-			$existing = (array) ( get_transient( $tkey ) ?: [] );
+			$existing = (array) ( InstallationScope::get_transient( $tkey ) ?: [] );
 			$merged   = CloudScanService::normalize_unindexed_wp_versions( array_merge( $existing, $unindexed ) );
-			set_transient( $tkey, $merged, 7 * DAY_IN_SECONDS );
+			InstallationScope::set_transient( $tkey, $merged, 7 * DAY_IN_SECONDS );
 		}
 
 		// Credit exhaustion only disables post-hash deep analysis. Hash-check and
@@ -2216,7 +2217,7 @@ class ScanOrchestrator {
 	}
 
 	private function is_deep_analysis_credit_exhausted(): bool {
-		return (bool) get_transient( $this->deep_analysis_credit_transient_key() );
+		return (bool) InstallationScope::get_transient( $this->deep_analysis_credit_transient_key() );
 	}
 
 	private function guard_deep_analysis_upload_credit_exhausted(): bool {
@@ -2229,8 +2230,8 @@ class ScanOrchestrator {
 	}
 
 	private function mark_deep_analysis_credit_exhausted(): void {
-		set_transient( $this->deep_analysis_credit_transient_key(), true, DAY_IN_SECONDS );
-		delete_transient( 'sitefort_credit_exhausted_' . $this->scan_id );
+		InstallationScope::set_transient( $this->deep_analysis_credit_transient_key(), true, DAY_IN_SECONDS );
+		InstallationScope::delete_transient( 'sitefort_credit_exhausted_' . $this->scan_id );
 	}
 
 	/**
@@ -2331,7 +2332,7 @@ class ScanOrchestrator {
 
 	public function log_deep_analysis_credit_summary_if_needed(): void {
 		$skipped_count = $this->get_deep_analysis_credit_skipped_count();
-		if ( $skipped_count <= 0 || get_transient( $this->deep_analysis_credit_summary_log_key() ) ) {
+		if ( $skipped_count <= 0 || InstallationScope::get_transient( $this->deep_analysis_credit_summary_log_key() ) ) {
 			return;
 		}
 
@@ -2352,7 +2353,7 @@ class ScanOrchestrator {
 			2,
 			'warning'
 		);
-		set_transient( $this->deep_analysis_credit_summary_log_key(), true, DAY_IN_SECONDS );
+		InstallationScope::set_transient( $this->deep_analysis_credit_summary_log_key(), true, DAY_IN_SECONDS );
 	}
 
 	/**
@@ -2606,7 +2607,7 @@ class ScanOrchestrator {
 		$uploaded_hashes = $result['uploaded_hashes'] ?? [];
 
 		$this->current_job_id = $job_id;
-		set_transient( 'sitefort_cloud_job_' . $this->scan_id, $job_id, HOUR_IN_SECONDS );
+		InstallationScope::set_transient( 'sitefort_cloud_job_' . $this->scan_id, $job_id, HOUR_IN_SECONDS );
 
 		if ( empty( $uploaded_hashes ) ) {
 			$this->job_repository->update( $job_id, [ 'status' => 'failed', 'error_message' => 'upload_failed_locally' ] );
@@ -3059,20 +3060,20 @@ class ScanOrchestrator {
 		}
 
 		$transient_key = 'sitefort_file_index_complete_' . $this->scan_id;
-		if ( get_transient( $transient_key ) ) {
+		if ( InstallationScope::get_transient( $transient_key ) ) {
 			$this->file_index_complete_cache = true;
 			return true;
 		}
 
 		$discovery_key = 'sitefort_discovery_complete_' . $this->scan_id;
-		if ( get_transient( $discovery_key ) ) {
-			set_transient( $transient_key, true, HOUR_IN_SECONDS );
+		if ( InstallationScope::get_transient( $discovery_key ) ) {
+			InstallationScope::set_transient( $transient_key, true, HOUR_IN_SECONDS );
 			$this->file_index_complete_cache = true;
 			return true;
 		}
 
 		if ( $this->file_index_repository && $this->file_index_repository->is_complete( $this->scan_id ) ) {
-			set_transient( $transient_key, true, HOUR_IN_SECONDS );
+			InstallationScope::set_transient( $transient_key, true, HOUR_IN_SECONDS );
 			$this->file_index_complete_cache = true;
 			return true;
 		}
@@ -3388,7 +3389,7 @@ class ScanOrchestrator {
 	 */
 	private function requeue_job_files_for_upload( string $job_id ): void {
 		global $wpdb;
-		$table = $this->table_identifier( $wpdb->prefix . 'sitefort_file_states' );
+		$table = $this->table_identifier( InstallationScope::table_prefix() . 'sitefort_file_states' );
 
 		// phpcs:disable WordPress.DB.PreparedSQL.InterpolatedNotPrepared,WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,PluginCheck.Security.DirectDB.UnescapedDBParameter -- Uses a validated plugin-owned table identifier and prepared values.
 		$files = $wpdb->get_results(
@@ -3459,15 +3460,15 @@ class ScanOrchestrator {
 	 * @return bool True if any remediation was performed.
 	 */
 	private function reconcile_completed_jobs(): bool {
-		$last_reconcile = (int) get_transient( 'sitefort_last_completed_reconcile_' . $this->scan_id );
+		$last_reconcile = (int) InstallationScope::get_transient( 'sitefort_last_completed_reconcile_' . $this->scan_id );
 		if ( ( time() - $last_reconcile ) < 60 ) {
 			return false;
 		}
-		set_transient( 'sitefort_last_completed_reconcile_' . $this->scan_id, time(), 120 );
+		InstallationScope::set_transient( 'sitefort_last_completed_reconcile_' . $this->scan_id, time(), 120 );
 
 		global $wpdb;
-		$file_table = $this->table_identifier( $wpdb->prefix . 'sitefort_file_states' );
-		$jobs_table = $this->table_identifier( $wpdb->prefix . 'sitefort_cloud_jobs' );
+		$file_table = $this->table_identifier( InstallationScope::table_prefix() . 'sitefort_file_states' );
+		$jobs_table = $this->table_identifier( InstallationScope::table_prefix() . 'sitefort_cloud_jobs' );
 
 		// Find files stuck in cloud-related non-terminal states.
 		// phpcs:disable WordPress.DB.PreparedSQL.InterpolatedNotPrepared,WordPress.DB.PreparedSQL.NotPrepared,WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,PluginCheck.Security.DirectDB.UnescapedDBParameter -- Joined table identifiers are plugin-owned and validated before interpolation; scan_id remains prepared.
@@ -3621,7 +3622,7 @@ class ScanOrchestrator {
 	 */
 	private function get_active_job_id(): ?string {
 		// Check transient first
-		$job_id = get_transient( 'sitefort_cloud_job_' . $this->scan_id );
+		$job_id = InstallationScope::get_transient( 'sitefort_cloud_job_' . $this->scan_id );
 		if ( $job_id ) {
 			return $job_id;
 		}

@@ -165,6 +165,8 @@ class SystemTweaks {
             'plugins'    => ! empty( $this->settings['block_php_plugins'] ),
             'mu-plugins' => ! empty( $this->settings['block_php_plugins'] ),
             'themes'     => ! empty( $this->settings['block_php_themes'] ),
+            // Networks from before WordPress 3.5 still serve uploads from here.
+            'blogs.dir'  => ! empty( $this->settings['block_php_uploads'] ) && is_multisite() && get_site_option( 'ms_files_rewriting' ),
         ];
     }
 
@@ -251,7 +253,7 @@ class SystemTweaks {
      * Compatible with Apache 2.4, LiteSpeed, and Apache 2.2 when mod_rewrite
      * is available, which is the standard WordPress hosting baseline.
      *
-     * @param string $dir 'uploads', 'plugins', 'mu-plugins', or 'themes'.
+     * @param string $dir 'uploads', 'plugins', 'mu-plugins', 'themes', or 'blogs.dir'.
      * @return string .htaccess rules.
      */
     private function get_php_block_htaccess( string $dir ): string {

@@ -9,6 +9,7 @@ use SiteFort\Modules\Scanner\FileIntegrity\FSMEngine;
 use SiteFort\Modules\Scanner\Repository\IssueRepository;
 use SiteFort\Modules\Scanner\Service\IssueType;
 use SiteFort\Modules\Scanner\Service\MalwareFindingFormatter;
+use SiteFort\Includes\InstallationScope;
 
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;
@@ -77,7 +78,7 @@ class CloudResultProcessor {
 		}
 
 		global $wpdb;
-		$table_name = self::table_identifier( $wpdb->prefix . 'sitefort_file_states' );
+		$table_name = self::table_identifier( InstallationScope::table_prefix() . 'sitefort_file_states' );
 
 		// Fetch ALL files associated with this job (including safe ones).
 		// phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,PluginCheck.Security.DirectDB.UnescapedDBParameter,WordPress.DB.PreparedSQL.InterpolatedNotPrepared
@@ -389,7 +390,10 @@ class CloudResultProcessor {
 		}
 
 		$cache_policy = \SiteFort\Modules\Scanner\Service\ScanCachePolicy::get( $this->scan_id );
-		( new \SiteFort\Modules\Scanner\Repository\VerdictCacheRepository() )->store_bulk( $cache_files, $cache_results, $cache_policy );
+		$cache_repository = new \SiteFort\Modules\Scanner\Repository\VerdictCacheRepository();
+		$stored = $cache_repository->store_bulk( $cache_files, $cache_results, $cache_policy );
+		\SiteFort\Modules\Scanner\Service\ScanCachePolicy::record( $this->scan_id, $cache_repository->metrics(), 'store_' );
+		\SiteFort\Modules\Scanner\Service\ScanCachePolicy::record( $this->scan_id, [ 'stored_receipts' => $stored ] );
 
 		$issue_count = is_array( $issues ) ? count( $issues ) : 0;
 		do_action( 'sitefort_scan_results_processed', $this->scan_id, $job_id, $issue_count );
@@ -525,7 +529,7 @@ class CloudResultProcessor {
 	 */
 	public function mark_job_files_as_error( string $job_id, string $error_code, string $error_message ): void {
 		global $wpdb;
-		$table_name = self::table_identifier( $wpdb->prefix . 'sitefort_file_states' );
+		$table_name = self::table_identifier( InstallationScope::table_prefix() . 'sitefort_file_states' );
 
 		// Fetch affected files before updating (for issue staging).
 		// phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,PluginCheck.Security.DirectDB.UnescapedDBParameter,WordPress.DB.PreparedSQL.InterpolatedNotPrepared

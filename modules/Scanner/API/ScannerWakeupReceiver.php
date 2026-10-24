@@ -179,7 +179,7 @@ class ScannerWakeupReceiver {
 	private static function send_wakeup_response( array $payload, int $status_code ): void {
 		status_header( $status_code );
 		nocache_headers();
-		header( 'Content-Type: application/json; charset=' . get_option( 'blog_charset' ) );
+		header( 'Content-Type: application/json; charset=' . \get_option( 'blog_charset' ) );
 		echo wp_json_encode( $payload );
 
 		if ( function_exists( 'litespeed_finish_request' ) ) {

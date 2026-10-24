@@ -88,5 +88,5 @@ $sitefort_preheader      = sprintf( $sitefort_summary_format, $sitefort_site_nam
 <p><?php esc_html_e( 'Review the findings, starting with those marked Critical or High, and follow the available recommendations.', 'sitefort' ); ?></p>
 
 <div class="btn-container">
-    <a href="<?php echo esc_url( admin_url( 'admin.php?page=sitefort-scanner' ) ); ?>" class="btn"><?php esc_html_e( 'Review findings', 'sitefort' ); ?></a>
+    <a href="<?php echo esc_url( \SiteFort\Includes\InstallationScope::admin_url( 'admin.php?page=sitefort-scanner' ) ); ?>" class="btn"><?php esc_html_e( 'Review findings', 'sitefort' ); ?></a>
 </div>

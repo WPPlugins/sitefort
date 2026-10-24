@@ -12,6 +12,7 @@ use SiteFort\Modules\Scanner\Service\DatabaseDomainDiscovery;
 use SiteFort\Modules\Scanner\Service\DomainScanState;
 use SiteFort\Modules\Scanner\Service\ExternalDestinationPresenter;
 use SiteFort\Modules\Scanner\Service\SiteReputationPresenter;
+use SiteFort\Includes\InstallationScope;
 
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;
@@ -58,6 +59,9 @@ class ReputationScanner {
 	}
 
 	public function run() {
+		if ( ! InstallationScope::is_owner() ) {
+			return InstallationScope::on_owner( [ $this, 'run' ] );
+		}
 		if ( $this->scan_id === '' || ! ReputationRepository::is_schema_current() ) {
 			return [ 'issues' => [], 'complete' => true, 'failed' => true ];
 		}
@@ -75,7 +79,7 @@ class ReputationScanner {
 
 		switch ( $state['phase'] ) {
 			case 'extract':
-				return $this->extract( $state, $repository );
+				return $this->extract( $state );
 			case 'lookup':
 				return $this->lookup( $state, $repository );
 			case 'reconcile':
@@ -132,7 +136,7 @@ class ReputationScanner {
 		return $this->retry_after( 1 );
 	}
 
-	private function extract( array $state, ReputationRepository $repository ): array {
+	private function extract( array $state ): array {
 		if ( $this->elapsed_seconds( $state ) >= self::EXTRACTION_BUDGET_SECONDS ) {
 			$state['gaps']['extraction_time_limit'] = __('External-domain extraction reached its scan-time budget; remaining content was not inspected.', 'sitefort');
 			return $this->advance( $state, 'lookup' );
@@ -481,6 +485,7 @@ class ReputationScanner {
 		$matches = array_values( array_filter( (array) ( $entry['matches'] ?? [] ), 'is_array' ) );
 		$data = [
 			'subtype'           => 'database_external_domain',
+			'blog_id'           => (int) ( $entry['blog_id'] ?? get_current_blog_id() ),
 			'matches'           => $matches,
 			'matches_truncated' => ! empty( $entry['matches_truncated'] ),
 			'entity_key'        => $entity_key,
@@ -491,13 +496,13 @@ class ReputationScanner {
 			'domains'           => $domains,
 			'domain_count'      => max( count( $domains ), (int) ( $entry['domain_count'] ?? 0 ) ),
 		];
-		$blog_scope = function_exists( 'get_current_blog_id' ) ? (string) get_current_blog_id() : '1';
+		$blog_scope = (string) $data['blog_id'];
 		return $this->build_issue(
 			'external_entity_' . hash( 'sha256', $blog_scope . '|database_external_domain|' . $entity_key ),
 			'suspicious',
 			(string) ( $entry['severity'] ?? 'high' ),
 			ExternalDestinationPresenter::present( $data )['description'],
-			$entity_type === 'post' ? 'Post/Page #' . $post_id : $wpdb->options . ' / ' . $option_name,
+			( is_multisite() ? 'Site #' . $blog_scope . ' / ' : '' ) . ( $entity_type === 'post' ? 'Post/Page #' . $post_id : $wpdb->get_blog_prefix( (int) $blog_scope ) . 'options / ' . $option_name ),
 			$data
 		);
 	}

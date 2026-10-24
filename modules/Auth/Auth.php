@@ -35,6 +35,12 @@ final class Auth implements Module {
 		$this->two_factor = $two_factor instanceof TwoFactor ? $two_factor : null;
 		$loader->add_filter( 'authenticate', $this, 'intercept_authentication', 100, 3 );
 		$loader->add_action( 'set_logged_in_cookie', $this, 'capture_issued_session', 1, 6 );
+		if ( is_multisite() ) {
+			$loader->add_action( 'set_logged_in_cookie', null, [ \SiteFort\Modules\TwoFactor\SessionAssurance::class, 'capture' ], 5, 6 );
+			$loader->add_action( 'admin_init', null, [ \SiteFort\Modules\TwoFactor\SessionAssurance::class, 'enforce' ], 1, 0 );
+			$loader->add_action( 'template_redirect', null, [ \SiteFort\Modules\TwoFactor\SessionAssurance::class, 'enforce' ], 1, 0 );
+			$loader->add_filter( 'rest_authentication_errors', null, [ \SiteFort\Modules\TwoFactor\SessionAssurance::class, 'rest_authentication' ], 101, 1 );
+		}
 		$loader->add_action( 'woocommerce_customer_reset_password', $this, 'intercept_woocommerce_reset_login', 1, 1 );
 		$loader->add_filter( 'login_message', $this, 'render_login_notice', 10, 1 );
 		$loader->add_action( 'woocommerce_before_customer_login_form', $this, 'render_woocommerce_login_notice', 10, 0 );
@@ -136,6 +142,7 @@ final class Auth implements Module {
 		if ( $requires_two_factor && ! $requires_captcha_step_up && ! $api_request && ! $password_reason && ! $reauth && $interstitial instanceof LoginInterstitial ) {
 			if ( $interstitial->verify_remember_cookie( $user->ID ) ) {
 				$interstitial->record_remembered_device( $user->ID );
+				\SiteFort\Modules\TwoFactor\SessionAssurance::verified( (int) $user->ID );
 				$requires_two_factor = false;
 			}
 		}
@@ -250,6 +257,9 @@ final class Auth implements Module {
 			self::redirect_to_login( 'expired' );
 		}
 
+		if ( array_intersect( [ 'two_factor', 'two_factor_setup' ], (array) ( $session['completed'] ?? [] ) ) ) {
+			\SiteFort\Modules\TwoFactor\SessionAssurance::verified( (int) $user->ID );
+		}
 		wp_set_auth_cookie( $user->ID, ! empty( $session['remember'] ), ! empty( $session['secure_cookie'] ) );
 		wp_set_current_user( $user->ID );
 		do_action( 'sitefort_auth_before_login_finalized', $user, $session );
@@ -291,7 +301,7 @@ final class Auth implements Module {
 
 		if ( $user->has_cap( 'manage_options' ) ) {
 			$interval = (int) apply_filters( 'admin_email_check_interval', 6 * MONTH_IN_SECONDS ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- Core login compatibility filter.
-			if ( $interval > 0 && time() > (int) get_option( 'admin_email_lifespan' ) ) {
+			if ( $interval > 0 && time() > (int) \get_option( 'admin_email_lifespan' ) ) {
 				$redirect_to = add_query_arg(
 					[ 'action' => 'confirm_admin_email', 'wp_lang' => get_user_locale( $user ), 'redirect_to' => $redirect_to ],
 					site_url( 'wp-login.php', 'login_post' )

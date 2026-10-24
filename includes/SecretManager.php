@@ -52,6 +52,7 @@ class SecretManager {
 	 * @throws \RuntimeException If encryption fails.
 	 */
 	public static function encrypt( string $plaintext, string $context = '' ): string {
+		MasterKey::prepare_for_encryption();
 		if ( self::is_sodium_aead_available() ) {
 			$key   = self::get_encryption_key();
 			$nonce = random_bytes( SODIUM_CRYPTO_AEAD_XCHACHA20POLY1305_IETF_NPUBBYTES );
@@ -222,8 +223,10 @@ class SecretManager {
 	 */
 	public static function set( string $name, string $plaintext ): bool {
 		try {
-			$encrypted = self::encrypt( $plaintext, self::OPTION_PREFIX . $name );
-			return update_option( self::OPTION_PREFIX . $name, $encrypted, false );
+			return MasterKey::encryption_scope( static function () use ( $name, $plaintext ): bool {
+				$encrypted = self::encrypt( $plaintext, self::OPTION_PREFIX . $name );
+				return InstallationScope::update_option( self::OPTION_PREFIX . $name, $encrypted, false );
+			} );
 		} catch ( \SodiumException $e ) {
 			sitefort_log( '[SiteFort SecretManager] Failed to store secret (encryption error).' );
 			return false;
@@ -240,7 +243,20 @@ class SecretManager {
 	 * @return string|false Decrypted secret, or false if not found/invalid.
 	 */
 	public static function get( string $name ) {
-		$encrypted = get_option( self::OPTION_PREFIX . $name, '' );
+		if ( file_exists( MasterKey::rotation_journal_path() ) ) {
+			global $wpdb;
+			$table = (string) InstallationScope::options_table();
+			if ( ! preg_match( '/^[A-Za-z0-9_]{1,64}$/D', $table ) ) {
+				return false;
+			}
+			// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared,WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Rotation readers must not combine stale object-cache ciphertext with a new key.
+			$encrypted = $wpdb->get_var( $wpdb->prepare( "SELECT option_value FROM `{$table}` WHERE option_name = %s", self::OPTION_PREFIX . $name ) );
+			if ( $wpdb->last_error !== '' ) {
+				return false;
+			}
+		} else {
+			$encrypted = InstallationScope::get_option( self::OPTION_PREFIX . $name, '' );
+		}
 
 		if ( empty( $encrypted ) ) {
 			return false;
@@ -281,8 +297,8 @@ class SecretManager {
 		}
 
 		$like = self::OPTION_PREFIX . '%';
-		$table = $wpdb->options;
-		// phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Scans encrypted options once per request to detect master-key mismatch without caching stale key-health state.
+		$table = InstallationScope::options_table();
+		// phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.PreparedSQL.InterpolatedNotPrepared,PluginCheck.Security.DirectDB.UnescapedDBParameter -- Scans encrypted options once per request to detect master-key mismatch without caching stale key-health state.
 		$rows = $wpdb->get_results(
 			$wpdb->prepare(
 				"SELECT option_name, option_value FROM {$table} WHERE option_name LIKE %s",
@@ -290,7 +306,7 @@ class SecretManager {
 			),
 			ARRAY_A
 		);
-		// phpcs:enable WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+		// phpcs:enable WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.PreparedSQL.InterpolatedNotPrepared,PluginCheck.Security.DirectDB.UnescapedDBParameter
 
 		if ( ! is_array( $rows ) ) {
 			return self::$runtime_key_issue;
@@ -322,7 +338,7 @@ class SecretManager {
 	 * @return bool True if deleted.
 	 */
 	public static function delete( string $name ): bool {
-		return delete_option( self::OPTION_PREFIX . $name );
+		return InstallationScope::delete_option( self::OPTION_PREFIX . $name );
 	}
 
 	/**
@@ -338,7 +354,7 @@ class SecretManager {
 		$deleted = 0;
 
 		foreach ( self::get_encrypted_option_names() as $option_name ) {
-			if ( delete_option( $option_name ) ) {
+			if ( InstallationScope::delete_option( $option_name ) ) {
 				++$deleted;
 			}
 		}
@@ -385,15 +401,15 @@ class SecretManager {
 		}
 
 		$like = self::OPTION_PREFIX . '%';
-		$table = $wpdb->options;
-		// phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Enumerates encrypted option names before deleting through the Options API so object caches are invalidated.
+		$table = InstallationScope::options_table();
+		// phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.PreparedSQL.InterpolatedNotPrepared,PluginCheck.Security.DirectDB.UnescapedDBParameter -- Enumerates encrypted option names before deleting through the Options API so object caches are invalidated.
 		$rows = $wpdb->get_col(
 			$wpdb->prepare(
 				"SELECT option_name FROM {$table} WHERE option_name LIKE %s",
 				$like
 			)
 		);
-		// phpcs:enable WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+		// phpcs:enable WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.PreparedSQL.InterpolatedNotPrepared,PluginCheck.Security.DirectDB.UnescapedDBParameter
 
 		if ( ! is_array( $rows ) ) {
 			return [];

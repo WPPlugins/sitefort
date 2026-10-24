@@ -1392,7 +1392,7 @@ class IpDetector {
         }
 
         $decision['signature'] = self::get_readiness_signature( $settings_override );
-        $stored = get_option( self::RESOLUTION_OPTION, [] );
+        $stored = InstallationScope::get_option( self::RESOLUTION_OPTION, [] );
 
         if (
             is_array( $stored )
@@ -1410,7 +1410,7 @@ class IpDetector {
         }
 
         $decision['measured_at'] = time();
-        update_option( self::RESOLUTION_OPTION, $decision, false );
+        InstallationScope::update_option( self::RESOLUTION_OPTION, $decision, false );
     }
 
     /**
@@ -1435,7 +1435,7 @@ class IpDetector {
             return null;
         }
 
-        $stored = get_option( self::RESOLUTION_OPTION, [] );
+        $stored = InstallationScope::get_option( self::RESOLUTION_OPTION, [] );
 
         if ( ! is_array( $stored ) || ! isset( $stored['signature'] ) ) {
             return null;
@@ -1493,7 +1493,7 @@ class IpDetector {
             return '';
         }
 
-        $stored = get_option( self::PROVIDER_OPTION, '' );
+        $stored = InstallationScope::get_option( self::PROVIDER_OPTION, '' );
 
         return is_string( $stored ) && in_array( $stored, ProxyProviders::ids(), true ) ? $stored : '';
     }
@@ -1663,7 +1663,7 @@ class IpDetector {
         // admin_init also fires for unauthenticated admin-ajax, so a downgrade
         // needs an admin request. Upgrades need evidence and cannot be forged.
         if ( empty( $result['ready'] ) && ! self::is_administrator_context() ) {
-            $cached = get_transient( self::READINESS_TRANSIENT );
+            $cached = InstallationScope::get_transient( self::READINESS_TRANSIENT );
             if ( is_array( $cached ) && self::is_readiness_signature_compatible( $cached, $settings_override ) ) {
                 return $cached;
             }
@@ -1681,14 +1681,14 @@ class IpDetector {
             $result['decision_measured_at'] = $measured_at;
         }
 
-        set_transient( self::READINESS_TRANSIENT, $result, DAY_IN_SECONDS );
+        InstallationScope::set_transient( self::READINESS_TRANSIENT, $result, DAY_IN_SECONDS );
 
         return $result;
     }
 
     /** Trust signal for changing the enforcement verdict, not access control. */
     private static function is_administrator_context(): bool {
-        return function_exists( 'current_user_can' ) && current_user_can( 'manage_options' );
+        return function_exists( 'current_user_can' ) && Capabilities::can_manage_plugin();
     }
 
     /** @param array<string,mixed> $readiness */
@@ -1704,7 +1704,7 @@ class IpDetector {
             // Probe and manual resolutions name no provider even when one is
             // present, so only 'connection' means nothing is in front.
             if ( '' !== $current && self::CONFIDENCE_CONNECTION === (string) ( $readiness['confidence'] ?? '' ) ) {
-                delete_option( self::PROVIDER_OPTION );
+                InstallationScope::delete_option( self::PROVIDER_OPTION );
                 self::$effective_trusted_cache = [];
             }
 
@@ -1715,7 +1715,7 @@ class IpDetector {
             return;
         }
 
-        update_option( self::PROVIDER_OPTION, $provider, false );
+        InstallationScope::update_option( self::PROVIDER_OPTION, $provider, false );
         self::$effective_trusted_cache = [];
     }
 
@@ -1736,7 +1736,7 @@ class IpDetector {
         }
 
         if ( defined( 'DOING_CRON' ) && DOING_CRON ) {
-            $cached = get_transient( self::READINESS_TRANSIENT );
+            $cached = InstallationScope::get_transient( self::READINESS_TRANSIENT );
             if ( self::is_readiness_signature_compatible( is_array( $cached ) ? $cached : null, $settings_override ) ) {
                 return $cached;
             }
@@ -1801,7 +1801,7 @@ class IpDetector {
                     (string) ( $probe['ie_ip'] ?? 'an external address' ),
                     (string) ( $probe['resolved_ip'] ?? $resolution['ip'] )
                 ),
-                'action'   => __( 'Approve the CDN or load balancer in front of this site under Trusted Proxy Configuration, or select a different Proxy Header.', 'sitefort' ),
+                'action'   => __( 'Approve the CDN or load balancer in front of this site under Trusted Proxy Configuration, or select a different proxy header.', 'sitefort' ),
                 'fix'      => [
                     'type'   => 'configure_trusted_proxies',
                     'proxy'  => (string) ( $probe['resolved_ip'] ?? $resolution['peer'] ),
@@ -2045,8 +2045,8 @@ class IpDetector {
             'ready'    => false,
             'severity' => 'error',
             'reason'   => '' !== self::get_server_value( $header )
-                ? sprintf( /* translators: %s: HTTP header name; keep it unchanged. */ __('%s is selected under Proxy Header but does not contain a valid IP address, so nothing is being blocked.', 'sitefort'), $selected )
-                : sprintf( /* translators: %s: HTTP header name; keep it unchanged. */ __('No visitor IP arrives in %s, the header selected under Proxy Header, so nothing is being blocked.', 'sitefort'), $selected ),
+                ? sprintf( /* translators: %s: HTTP header name; keep it unchanged. */ __('%s is selected under Proxy header but does not contain a valid IP address, so nothing is being blocked.', 'sitefort'), $selected )
+                : sprintf( /* translators: %s: HTTP header name; keep it unchanged. */ __('No visitor IP arrives in %s, the header selected under Proxy header, so nothing is being blocked.', 'sitefort'), $selected ),
             'action'   => null !== $candidate
                 ? sprintf(
                     /* translators: %s: HTTP header name; keep it unchanged. */ __( 'Switch to Automatic, or select %s, which requests to this site include.', 'sitefort' ),
@@ -2115,7 +2115,7 @@ class IpDetector {
                     self::format_source_label( $candidate_header ),
                     $candidate
                 ),
-                'action'   => __( 'Verify which proxy writes these headers, then use external verification or explicitly select the authoritative Proxy Header.', 'sitefort' ),
+                'action'   => __( 'Verify which proxy writes these headers, then use external verification or explicitly select the authoritative proxy header.', 'sitefort' ),
                 'probe_refresh_recommended' => true,
             ];
         }

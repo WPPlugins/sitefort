@@ -13,6 +13,7 @@ namespace SiteFort\Modules\Cloud\Service;
 use SiteFort\Includes\MasterKey;
 use SiteFort\Includes\SiteFortKeyManager;
 use SiteFort\Modules\Cloud\SecureApi;
+use SiteFort\Includes\InstallationScope;
 
 if ( ! defined( 'ABSPATH' ) ) {
     exit;
@@ -82,7 +83,7 @@ class KeyBackupService {
         }
 
         return [
-            'site_url'    => home_url(),
+            'site_url'    => InstallationScope::home_url(),
             'site_uuid'   => $site_uuid,
             'license_key' => $license_key,
         ];

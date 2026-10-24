@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace SiteFort\Modules\Scanner\Queue;
 
 use SiteFort\Modules\Scanner\Service\ScannerSettings;
+use SiteFort\Includes\InstallationScope;
 
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;
@@ -44,14 +45,14 @@ class WorkerRuntime {
 		}
 
 		$strike_key = self::failure_strike_key( $scan_id );
-		$strikes = (int) get_transient( $strike_key ) + 1;
+		$strikes = (int) InstallationScope::get_transient( $strike_key ) + 1;
 		if ( $strikes < self::HTTP_FAILURE_STRIKES ) {
-			set_transient( $strike_key, $strikes, self::HTTP_FAILURE_WINDOW );
+			InstallationScope::set_transient( $strike_key, $strikes, self::HTTP_FAILURE_WINDOW );
 			return;
 		}
 
-		delete_transient( $strike_key );
-		set_transient(
+		InstallationScope::delete_transient( $strike_key );
+		InstallationScope::set_transient(
 			self::degraded_key( $scan_id ),
 			[
 				'reason'    => sanitize_key( $reason ),
@@ -67,9 +68,9 @@ class WorkerRuntime {
 			return;
 		}
 
-		delete_transient( self::degraded_key( $scan_id ) );
-		delete_transient( self::active_key( $scan_id ) );
-		delete_transient( self::failure_strike_key( $scan_id ) );
+		InstallationScope::delete_transient( self::degraded_key( $scan_id ) );
+		InstallationScope::delete_transient( self::active_key( $scan_id ) );
+		InstallationScope::delete_transient( self::failure_strike_key( $scan_id ) );
 	}
 
 	public static function mark_worker_active( string $scan_id ): void {
@@ -78,7 +79,7 @@ class WorkerRuntime {
 			return;
 		}
 
-		set_transient( self::active_key( $scan_id ), time() + self::ACTIVE_TTL, self::ACTIVE_TTL );
+		InstallationScope::set_transient( self::active_key( $scan_id ), time() + self::ACTIVE_TTL, self::ACTIVE_TTL );
 	}
 
 	public static function clear_worker_active( string $scan_id ): void {
@@ -87,7 +88,7 @@ class WorkerRuntime {
 			return;
 		}
 
-		delete_transient( self::active_key( $scan_id ) );
+		InstallationScope::delete_transient( self::active_key( $scan_id ) );
 	}
 
 	public static function is_worker_active( string $scan_id ): bool {
@@ -96,7 +97,7 @@ class WorkerRuntime {
 			return false;
 		}
 
-		return (int) get_transient( self::active_key( $scan_id ) ) > time();
+		return (int) InstallationScope::get_transient( self::active_key( $scan_id ) ) > time();
 	}
 
 	public function get_transport(): string {
@@ -148,7 +149,7 @@ class WorkerRuntime {
 	}
 
 	private static function resolve_transport( string $scan_id ): string {
-		if ( '' !== $scan_id && get_transient( self::degraded_key( $scan_id ) ) ) {
+		if ( '' !== $scan_id && InstallationScope::get_transient( self::degraded_key( $scan_id ) ) ) {
 			return self::TRANSPORT_DEGRADED;
 		}
 

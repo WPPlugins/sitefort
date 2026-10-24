@@ -290,7 +290,7 @@ class DataDirectoryProtection {
 			return;
 		}
 
-		update_option(
+		InstallationScope::update_option(
 			self::HEALTH_OPTION,
 			[
 				'status' => 'error',
@@ -306,7 +306,7 @@ class DataDirectoryProtection {
 			return;
 		}
 
-		update_option(
+		InstallationScope::update_option(
 			self::HEALTH_OPTION,
 			[
 				'status' => 'ok',
@@ -321,7 +321,7 @@ class DataDirectoryProtection {
 	 * @return array{status:string,reason:string,path:string,time:int}
 	 */
 	public static function get_runtime_storage_health(): array {
-		$stored = get_option( self::HEALTH_OPTION );
+		$stored = InstallationScope::get_option( self::HEALTH_OPTION );
 		if ( ! is_array( $stored ) ) {
 			return [
 				'status' => 'unknown',

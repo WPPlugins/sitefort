@@ -9,6 +9,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 use SiteFort\Modules\AuditLog\AuditLog;
+use SiteFort\Includes\InstallationScope;
 
 /**
  * Tracks active login-lockout subjects so reporting can enumerate candidates
@@ -120,17 +121,17 @@ final class LockoutRegistry {
 
 		foreach ( array_keys( $registry['ip'] ) as $ip ) {
 			if ( is_string( $ip ) && $ip !== '' ) {
-				delete_transient( 'sitefort_lockout_' . md5( $ip ) );
+				InstallationScope::delete_transient( 'sitefort_lockout_' . md5( $ip ) );
 			}
 		}
 
 		foreach ( array_keys( $registry['user'] ) as $subject_key ) {
 			if ( is_string( $subject_key ) && $subject_key !== '' ) {
-				delete_transient( 'sitefort_lockout_user_' . md5( $subject_key ) );
+				InstallationScope::delete_transient( 'sitefort_lockout_user_' . md5( $subject_key ) );
 			}
 		}
 
-		delete_option( self::OPTION_NAME );
+		InstallationScope::delete_option( self::OPTION_NAME );
 	}
 
 	/**
@@ -185,7 +186,7 @@ final class LockoutRegistry {
 		$active_users = [];
 
 		foreach ( $registry['ip'] as $ip => $entry ) {
-			$transient_value = get_transient( 'sitefort_lockout_' . md5( $ip ) );
+			$transient_value = InstallationScope::get_transient( 'sitefort_lockout_' . md5( $ip ) );
 			if ( false === $transient_value ) {
 				unset( $registry_out['ip'][ $ip ] );
 				$dirty = true;
@@ -200,7 +201,7 @@ final class LockoutRegistry {
 		}
 
 		foreach ( $registry['user'] as $subject_key => $entry ) {
-			$transient_value = get_transient( 'sitefort_lockout_user_' . md5( $subject_key ) );
+			$transient_value = InstallationScope::get_transient( 'sitefort_lockout_user_' . md5( $subject_key ) );
 			if ( false === $transient_value ) {
 				unset( $registry_out['user'][ $subject_key ] );
 				$dirty = true;
@@ -252,15 +253,15 @@ final class LockoutRegistry {
 	 * @return array{ip: array<string,array<string,mixed>>, user: array<string,array<string,mixed>>}
 	 */
 	private static function maybe_backfill_from_audit_log( array $registry ): array {
-		if ( ! empty( $registry['ip'] ) || ! empty( $registry['user'] ) || get_option( self::BACKFILL_DONE_OPTION ) ) {
+		if ( ! empty( $registry['ip'] ) || ! empty( $registry['user'] ) || InstallationScope::get_option( self::BACKFILL_DONE_OPTION ) ) {
 			return $registry;
 		}
 		// An empty registry is the normal state, so this must not rerun on every read.
-		update_option( self::BACKFILL_DONE_OPTION, '1', true );
+		InstallationScope::update_option( self::BACKFILL_DONE_OPTION, '1', true );
 
 		global $wpdb;
 
-			$audit_table_name = $wpdb->prefix . AuditLog::TABLE_NAME;
+			$audit_table_name = InstallationScope::table_prefix() . AuditLog::TABLE_NAME;
 			if ( $audit_table_name === '' || strlen( $audit_table_name ) > 64 || ! preg_match( '/^[A-Za-z0-9_]+$/', $audit_table_name ) ) {
 				return $registry;
 			}
@@ -306,7 +307,7 @@ final class LockoutRegistry {
 				if ( '' === $ip ) {
 					$ip = sanitize_text_field( trim( (string) ( $row['ip_address'] ?? '' ) ) );
 				}
-				if ( '' === $ip || false === get_transient( 'sitefort_lockout_' . md5( $ip ) ) ) {
+				if ( '' === $ip || false === InstallationScope::get_transient( 'sitefort_lockout_' . md5( $ip ) ) ) {
 					continue;
 				}
 
@@ -340,7 +341,7 @@ final class LockoutRegistry {
 
 			$subject_keys = array_values( array_unique( array_filter( $subject_keys, 'is_string' ) ) );
 			foreach ( $subject_keys as $subject_key ) {
-				if ( false === get_transient( 'sitefort_lockout_user_' . md5( $subject_key ) ) ) {
+				if ( false === InstallationScope::get_transient( 'sitefort_lockout_user_' . md5( $subject_key ) ) ) {
 					continue;
 				}
 
@@ -403,7 +404,7 @@ final class LockoutRegistry {
 	 * @return array{ip: array<string,array<string,mixed>>, user: array<string,array<string,mixed>>}
 	 */
 	private static function load_registry(): array {
-		$registry = get_option( self::OPTION_NAME, [] );
+		$registry = InstallationScope::get_option( self::OPTION_NAME, [] );
 		if ( ! is_array( $registry ) ) {
 			$registry = [];
 		}
@@ -422,13 +423,13 @@ final class LockoutRegistry {
 		$registry = self::normalize_registry( $registry );
 
 		foreach ( array_keys( $registry['ip'] ) as $ip ) {
-			if ( false === get_transient( 'sitefort_lockout_' . md5( (string) $ip ) ) ) {
+			if ( false === InstallationScope::get_transient( 'sitefort_lockout_' . md5( (string) $ip ) ) ) {
 				unset( $registry['ip'][ $ip ] );
 			}
 		}
 
 		foreach ( array_keys( $registry['user'] ) as $subject_key ) {
-			if ( false === get_transient( 'sitefort_lockout_user_' . md5( (string) $subject_key ) ) ) {
+			if ( false === InstallationScope::get_transient( 'sitefort_lockout_user_' . md5( (string) $subject_key ) ) ) {
 				unset( $registry['user'][ $subject_key ] );
 			}
 		}
@@ -556,10 +557,10 @@ final class LockoutRegistry {
 	private static function store_registry( array $registry ): void {
 		$registry = self::normalize_registry( $registry );
 		if ( empty( $registry['ip'] ) && empty( $registry['user'] ) ) {
-			delete_option( self::OPTION_NAME );
+			InstallationScope::delete_option( self::OPTION_NAME );
 			return;
 		}
 
-		update_option( self::OPTION_NAME, $registry, false );
+		InstallationScope::update_option( self::OPTION_NAME, $registry, false );
 	}
 }

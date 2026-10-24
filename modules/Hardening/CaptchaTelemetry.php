@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace SiteFort\Modules\Hardening;
 
 use SiteFort\Core\Database\SchemaInspector;
+use SiteFort\Includes\InstallationScope;
 
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;
@@ -30,7 +31,7 @@ final class CaptchaTelemetry {
 			return;
 		}
 		$bucket   = null === $score ? -1 : max( 0, min( 10, (int) floor( ( max( 0.0, min( 1.0, $score ) ) * 10 ) + 0.000001 ) ) );
-		$table    = SchemaInspector::table_identifier( $wpdb->prefix . self::TABLE_NAME );
+		$table    = SchemaInspector::table_identifier( InstallationScope::table_prefix() . self::TABLE_NAME );
 		$date     = gmdate( 'Y-m-d' );
 		$now      = time();
 
@@ -54,7 +55,7 @@ final class CaptchaTelemetry {
 
 	/** Clear provider health after credentials or scoring settings change. */
 	public static function reset_runtime_status(): void {
-		delete_option( self::RUNTIME_STATUS_OPTION );
+		InstallationScope::delete_option( self::RUNTIME_STATUS_OPTION );
 	}
 
 	/**
@@ -70,7 +71,7 @@ final class CaptchaTelemetry {
 			return [ 'state' => 'not_configured', 'updated_at' => 0 ];
 		}
 
-		$stored = get_option( self::RUNTIME_STATUS_OPTION, [] );
+		$stored = InstallationScope::get_option( self::RUNTIME_STATUS_OPTION, [] );
 		if ( ! is_array( $stored )
 			|| ! hash_equals( $fingerprint, (string) ( $stored['fingerprint'] ?? '' ) ) ) {
 			return [ 'state' => 'configured', 'updated_at' => 0 ];
@@ -112,14 +113,14 @@ final class CaptchaTelemetry {
 			return;
 		}
 
-		$current = get_option( self::RUNTIME_STATUS_OPTION, [] );
+		$current = InstallationScope::get_option( self::RUNTIME_STATUS_OPTION, [] );
 		if ( is_array( $current )
 			&& $state === (string) ( $current['state'] ?? '' )
 			&& hash_equals( $fingerprint, (string) ( $current['fingerprint'] ?? '' ) ) ) {
 			return;
 		}
 
-		update_option(
+		InstallationScope::update_option(
 			self::RUNTIME_STATUS_OPTION,
 			[
 				'state'       => $state,
@@ -138,7 +139,7 @@ final class CaptchaTelemetry {
 			return 0;
 		}
 		$cutoff = gmdate( 'Y-m-d', time() - ( self::RETENTION_DAYS * DAY_IN_SECONDS ) );
-		$table  = SchemaInspector::table_identifier( $wpdb->prefix . self::TABLE_NAME );
+		$table  = SchemaInspector::table_identifier( InstallationScope::table_prefix() . self::TABLE_NAME );
 		// phpcs:disable WordPress.DB.PreparedSQL.InterpolatedNotPrepared,PluginCheck.Security.DirectDB.UnescapedDBParameter
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Scheduled retention cleanup on a plugin-owned aggregate table.
 		$deleted = $wpdb->query( $wpdb->prepare( "DELETE FROM {$table} WHERE stat_date < %s", $cutoff ) );
@@ -147,8 +148,7 @@ final class CaptchaTelemetry {
 	}
 
 	public static function is_schema_current(): bool {
-		global $wpdb;
-		$table = $wpdb->prefix . self::TABLE_NAME;
+		$table = InstallationScope::table_prefix() . self::TABLE_NAME;
 		return SchemaInspector::table_exists( $table )
 			&& SchemaInspector::has_columns( $table, [ 'id', 'stat_date', 'provider', 'surface', 'outcome', 'score_bucket', 'event_count', 'updated_at' ] )
 			&& SchemaInspector::has_indexes( $table, [ 'uk_captcha_stat', 'idx_stat_date' ] );

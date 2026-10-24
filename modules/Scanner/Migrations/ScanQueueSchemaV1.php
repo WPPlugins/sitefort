@@ -8,6 +8,7 @@ use SiteFort\Core\Database\Migration;
 use SiteFort\Core\Database\SchemaInspector;
 use SiteFort\Includes\RequestVerifier;
 use SiteFort\Modules\Scanner\Repository\ScanQueueRepository;
+use SiteFort\Includes\InstallationScope;
 
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;
@@ -86,11 +87,9 @@ final class ScanQueueSchemaV1 implements Migration {
 	 * @return array{scan_queue:string,task_queue:string}
 	 */
 	private function tables(): array {
-		global $wpdb;
-
 		return [
-			'scan_queue' => $wpdb->prefix . 'sitefort_scan_queue',
-			'task_queue' => $wpdb->prefix . 'sitefort_task_queue',
+			'scan_queue' => InstallationScope::table_prefix() . 'sitefort_scan_queue',
+			'task_queue' => InstallationScope::table_prefix() . 'sitefort_task_queue',
 		];
 	}
 }

@@ -117,6 +117,10 @@ class RateLimiter {
                     $count,
                     self::PROBE_WINDOW_MINUTES
                 ),
+                'details'  => [
+                    'count'  => $count,
+                    'window' => self::PROBE_WINDOW_MINUTES * MINUTE_IN_SECONDS,
+                ],
                 'duration' => (int) ( $this->settings['ban_duration'] ?? 0 ),
             ]
         );

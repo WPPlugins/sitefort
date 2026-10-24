@@ -8,130 +8,60 @@ if ( ! defined( 'ABSPATH' ) ) {
     exit;
 }
 
-use SiteFort\Core\Database\SchemaInspector;
-use SiteFort\Core\Installer;
 use SiteFort\Includes\DataDirectoryProtection;
-use SiteFort\Includes\IpUtils;
+use SiteFort\Includes\FilesystemMutation;
 use SiteFort\Includes\SettingsStore;
 use SiteFort\Modules\Firewall\ExtendedProtection\Manager as ExtendedProtectionManager;
 use SiteFort\Modules\Firewall\ExtendedProtection\WafRuntimeStore;
-
-if ( ! class_exists( WafRuntimeStore::class, false ) ) {
-    require_once dirname( __DIR__ ) . '/ExtendedProtection/WafRuntimeStore.php';
-}
+use SiteFort\Includes\InstallationScope;
+use SiteFort\Modules\Firewall\ExtendedProtection\ConfigWriter;
 
 /**
- * Community IP blocklist orchestrator.
- *
- * Manages synchronization from multiple threat intelligence providers
- * (crowd-sourced network intel via the SiteFort Intel cloud) and
- * provides a fast lookup interface for checking whether an IP address
- * is on the community blocklist.
- *
- * Blocklist entries are stored as individual rows in the dedicated
- * wp_sitefort_blocklist table. Lookups use a multi-layer cache:
- *
- * 1. Per-request PHP memory ($lookup_cache property)
- * 2. WordPress object cache (wp_cache, persists across requests
- *    when Redis/Memcached is available)
- * 3. Database fallback (single query to build the cache)
- *
- * The cache holds a hash set for O(1) exact IP checks and
- * pre-computed numeric ranges for fast CIDR matching.
- *
+ * Network Threat Protection list. waf_runtime rows: blocklist_entries (downloaded copy),
+ * blocklist:4:NN / blocklist:6:NNNN (packed range buckets), blocklist_meta (signature and
+ * bucket digests). waf-blocklist.php is the opcache'd copy for hosts that can write files.
  */
 class BlocklistService {
-    private const CRON_SCHEDULE = 'sixhours';
-
-    /**
-     * Database table name (without prefix).
-     */
-    private const TABLE = 'sitefort_blocklist';
-
-    private const RANGE_TABLE = 'sitefort_blocklist_ranges';
-
-    /**
-     * SettingsStore key for lightweight sync metadata.
-     */
+    private const CRON_SCHEDULE = 'sitefort_blocklist_interval';
+    /** 1.8.x schedule. */
+    private const LEGACY_CRON_SCHEDULE = 'sixhours';
     private const STATE_KEY_META = 'community_blocklist_meta';
     private const STATE_KEY_WAF_SIGNATURE = 'waf_signature';
     private const WAF_BLOCKLIST_FILE = 'waf-blocklist.php';
-
-    /**
-     * Maximum number of entries to store.
-     */
-    private const MAX_ENTRIES = 10000;
-
-    private const MAX_TABLE_IDENTIFIER_LENGTH = 64;
-
-    /**
-     * Cron hook name for scheduled sync.
-     */
+    private const ENTRIES_KEY = 'blocklist_entries';
+    private const BUCKET_PREFIX = 'blocklist:';
+    private const MIN_FETCH_GAP = 600;
     public const CRON_HOOK = 'sitefort_blocklist_sync';
-
-    /**
-     * WordPress object cache group.
-     */
-    private const CACHE_GROUP = 'sitefort_blocklist';
-
-    /**
-     * WordPress object cache key for the lookup structures.
-     */
-    private const CACHE_KEY = 'lookup';
-
-    /**
-     * Option key used as a sync mutex.
-     */
+    /** Until Intel returns this site's interval. */
+    private const DEFAULT_SYNC_INTERVAL = HOUR_IN_SECONDS;
+    private const MIN_SYNC_INTERVAL = 900;
+    private const MAX_SYNC_INTERVAL = 7 * DAY_IN_SECONDS;
+    private const ARTIFACT_FORMAT = 2;
+    /** 2 was the 1.8.x range table. */
+    private const INDEX_FORMAT = 3;
     private const SYNC_LOCK_OPTION = 'sitefort_blocklist_sync_lock';
-
-    /**
-     * Maximum age for a sync lock before it is considered stale.
-     */
     private const SYNC_LOCK_TTL = 900;
 
-    /**
-     * Firewall settings array.
-     *
-     * @var array
-     */
     private array $settings;
 
     /**
-     * Per-request cache of the lookup structures.
-     * Avoids repeated wp_cache_get calls within the same request.
-     *
-     * @var array{ips: array<string, true>, ipv4_cidrs: array, ipv6_cidrs: array}|null
+     * @var array{ips: array<string,bool>, ipv4_ranges: array<int,array{0:int,1:int}>, ipv6_ranges: array<int,array{0:string,1:string}>}|null
      */
-    private ?array $lookup_cache = null;
+    private ?array $file_lookup = null;
+
+    private bool $file_lookup_loaded = false;
 
     /**
-     * Whether the table existence has been verified this request.
-     *
-     * @var bool
+     * @var array<string,bool>
      */
-    private static bool $table_ready = false;
-    private static bool $range_table_ready = false;
+    private array $results = [];
 
-    private static bool $table_missing_logged = false;
-    private static bool $range_table_missing_logged = false;
-
-    private static ?string $table_context_prefix = null;
-
-    /**
-     * @param array $settings Firewall settings.
-     */
     public function __construct( array $settings ) {
         $this->settings = $settings;
     }
 
     /**
-     * Run a full sync from the SiteFort Intel cloud.
-     *
-     * Fetches aggregated threat intelligence from the cloud feed,
-     * replaces all rows in the blocklist table, and refreshes the
-     * pre-WordPress lookup payload.
-     *
-     * @return array{total_entries: int, errors: string[], synced_at: int}
+     * @return array{total_entries: int, errors: string[], synced_at: int, up_to_date?: bool}
      */
     public function sync(): array {
         if ( ! $this->acquire_sync_lock() ) {
@@ -139,268 +69,453 @@ class BlocklistService {
 
             return [
                 'total_entries' => (int) ( $stats['entry_count'] ?? 0 ),
-                'errors'        => [ __('Blocklist sync already in progress.', 'sitefort') ],
+                'errors'        => [ __('A threat list update is already in progress.', 'sitefort') ],
                 'synced_at'     => (int) ( $stats['last_sync'] ?? 0 ),
             ];
         }
 
         try {
-            if ( ! self::ensure_table() ) {
-                return [
-                    'total_entries' => 0,
-                    'errors'        => [ __('Community blocklist storage is unavailable until plugin storage is provisioned for this site.', 'sitefort') ],
-                    'synced_at'     => 0,
-                ];
-            }
+            $now       = time();
+            $meta      = self::get_meta();
+            $existing  = $this->count_entries();
+            $last_sync = (int) ( $meta['last_sync'] ?? 0 );
+            $has_list  = (string) ( $meta[ self::STATE_KEY_WAF_SIGNATURE ] ?? '' ) !== '';
 
-            $errors      = [];
-            $provider    = new CloudIntelProvider();
-            $all_entries = $this->normalize_entries( $provider->fetch() );
-
-            // Separate IPs and CIDRs.
-            $ips   = [];
-            $cidrs = [];
-            foreach ( $all_entries as $entry ) {
-                if ( ! is_string( $entry ) || $entry === '' ) {
-                    continue;
-                }
-                if ( str_contains( $entry, '/' ) ) {
-                    $cidrs[] = $entry;
-                } else {
-                    $ips[] = $entry;
-                }
-            }
-
-            // Cap total entries (prefer keeping all CIDRs, trim IPs).
-            $total = count( $ips ) + count( $cidrs );
-            if ( $total > self::MAX_ENTRIES ) {
-                $ips = array_slice( $ips, 0, self::MAX_ENTRIES - count( $cidrs ) );
-            }
-
-            global $wpdb;
-            $table = self::blocklist_table_name();
-            $now   = time();
-
-            if ( empty( $ips ) && empty( $cidrs ) ) {
-                $table_identifier = self::table_identifier( $table );
-                // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,PluginCheck.Security.DirectDB.UnescapedDBParameter,WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Counts rows in a plugin-owned blocklist table.
-                $existing_count = (int) $wpdb->get_var( "SELECT COUNT(*) FROM {$table_identifier}" );
-                $meta           = SettingsStore::get_field( SettingsStore::COL_STATE, self::STATE_KEY_META, [] );
-                if ( ! is_array( $meta ) ) {
-                    $meta = [];
-                }
-                $meta['errors'] = [ __('Blocklist sync returned no valid entries; keeping last known blocklist.', 'sitefort') ];
-                $meta['last_attempt'] = $now;
-                SettingsStore::set_field( SettingsStore::COL_STATE, self::STATE_KEY_META, $meta );
-                if ( ExtendedProtectionManager::should_use_managed_runtime_storage() ) {
-                    $this->refresh_managed_runtime_artifacts_from_table( $now );
-                } else {
-                    WafRuntimeStore::delete( WafRuntimeStore::KEY_BLOCKLIST_META );
+            if ( $last_sync > 0 && ( $now - $last_sync ) < self::MIN_FETCH_GAP && $has_list ) {
+                $repair = $this->ensure_artifacts_current();
+                if ( $repair !== null ) {
+                    self::update_meta( [ 'errors' => $repair ] );
                 }
 
                 return [
-                    'total_entries' => $existing_count,
-                    'errors'        => $meta['errors'],
-                    'synced_at'     => (int) ( $meta['last_sync'] ?? 0 ),
+                    'total_entries' => $existing,
+                    'errors'        => $repair ?? [],
+                    'synced_at'     => $last_sync,
+                    'up_to_date'    => true,
                 ];
             }
 
-            $sync_result = $this->replace_table_atomically( $table, $ips, $cidrs, $now );
-            if ( ! empty( $sync_result['fallback_error'] ) ) {
-                $errors[] = (string) $sync_result['fallback_error'];
-            }
+            $fetched = CommunityFeed::fetch( $has_list ? (string) ( $meta['feed_version'] ?? '' ) : '' );
+            $this->apply_sync_interval( $fetched['sync_interval'] );
 
-            if ( empty( $sync_result['success'] ) ) {
-                return [
-                    'total_entries' => 0,
-                    'errors'        => [ (string) ( $sync_result['message'] ?? __('Failed to refresh community blocklist rows.', 'sitefort') ) ],
-                    'synced_at'     => 0,
-                ];
-            }
-
-            // Invalidate all caches.
-            $this->lookup_cache = null;
-            self::flush_cache();
-
-            // Store lightweight sync metadata in the state column.
-            $artifact_signature = self::build_waf_artifact_signature( $ips, $cidrs );
-            $meta = [
-                'last_sync'      => $now,
-                'total_entries'  => count( $ips ) + count( $cidrs ),
-                'ip_count'       => count( $ips ),
-                'cidr_count'     => count( $cidrs ),
-                'errors'         => $errors,
-                self::STATE_KEY_WAF_SIGNATURE => $artifact_signature,
-            ];
-            SettingsStore::set_field( SettingsStore::COL_STATE, self::STATE_KEY_META, $meta );
-            if ( ExtendedProtectionManager::should_use_managed_runtime_storage() ) {
-                $runtime_result = $this->refresh_managed_runtime_artifacts_from_entries( $ips, $cidrs, $artifact_signature, $now );
-                if ( empty( $runtime_result['success'] ) ) {
-                    $errors[] = (string) ( $runtime_result['message'] ?? __('Failed to refresh mysqli blocklist runtime storage.', 'sitefort') );
-                } elseif ( ! empty( $runtime_result['fallback_error'] ) ) {
-                    $errors[] = (string) $runtime_result['fallback_error'];
+            // A list that can no longer refresh stops applying.
+            if ( in_array( $fetched['status'], [ CommunityFeed::STATUS_NOT_CONNECTED, CommunityFeed::STATUS_NOT_ENTITLED ], true ) ) {
+                $errors = $fetched['status'] === CommunityFeed::STATUS_NOT_ENTITLED
+                    ? [ __('Network Threat Protection is not included in this site\'s plan.', 'sitefort') ]
+                    : [];
+                if ( $has_list ) {
+                    self::clear_waf_artifact();
+                    WafRuntimeStore::delete( self::ENTRIES_KEY );
+                    $this->reset_lookups();
                 }
-            } else {
-                WafRuntimeStore::delete( WafRuntimeStore::KEY_BLOCKLIST_META );
-            }
-            if ( $meta['errors'] !== $errors ) {
-                $meta['errors'] = $errors;
-                SettingsStore::set_field( SettingsStore::COL_STATE, self::STATE_KEY_META, $meta );
+                self::update_meta( [ 'errors' => $errors, 'last_attempt' => $now, 'total_entries' => 0, 'feed_version' => '' ] );
+
+                return [ 'total_entries' => 0, 'errors' => $errors, 'synced_at' => $last_sync ];
             }
 
-            // Refresh the file artifact used by filesystem-backed bootstrap lookups.
-            if ( ! $this->write_waf_blocklist_file( $ips, $cidrs, $artifact_signature ) ) {
-                if ( ExtendedProtectionManager::should_use_managed_runtime_storage() ) {
-                    $errors[] = __('Mysqli runtime storage will continue serving the community blocklist from the database, but the file cache copy could not be refreshed.', 'sitefort');
+            if ( $fetched['status'] === CommunityFeed::STATUS_UNCHANGED ) {
+                $errors = $this->ensure_artifacts_current() ?? [];
+                self::update_meta( [ 'last_sync' => $errors === [] ? $now : $last_sync, 'last_attempt' => $now, 'errors' => $errors ] );
+
+                return [ 'total_entries' => $existing, 'errors' => $errors, 'synced_at' => $errors === [] ? $now : $last_sync ];
+            }
+
+            if ( $fetched['status'] !== CommunityFeed::STATUS_OK ) {
+                if ( $fetched['status'] === CommunityFeed::STATUS_RATE_LIMITED ) {
+                    $errors = [ $existing > 0
+                        ? __('The threat feed rate limit was reached. The saved threat list remains active, and SiteFort retries on the next sync.', 'sitefort')
+                        : __('The threat feed rate limit was reached. SiteFort retries on the next sync.', 'sitefort') ];
+                } elseif ( $fetched['status'] === CommunityFeed::STATUS_REQUEST_FAILED ) {
+                    $errors = [ $existing > 0
+                        ? __('Threat updates are temporarily unavailable. The saved threat list remains active. SiteFort will retry automatically.', 'sitefort')
+                        : __('Threat updates are temporarily unavailable. SiteFort will retry automatically.', 'sitefort') ];
                 } else {
-                    $errors[] = __('Failed to refresh the pre-WordPress community blocklist cache. Runtime lookups will continue protecting the site until the cache is rebuilt.', 'sitefort');
+                    $errors = [ $existing > 0
+                        ? __('The threat feed returned no valid entries. The saved threat list remains active.', 'sitefort')
+                        : __('The threat feed returned no entries. SiteFort retries on the next sync.', 'sitefort') ];
                 }
-                $meta['errors'] = $errors;
-                SettingsStore::set_field( SettingsStore::COL_STATE, self::STATE_KEY_META, $meta );
+
+                if ( $existing > 0 ) {
+                    $errors = array_merge( $errors, $this->ensure_artifacts_current() ?? [] );
+                }
+                $meta = self::update_meta( [ 'errors' => $errors, 'last_attempt' => $now ] );
+
+                return [ 'total_entries' => $existing, 'errors' => $errors, 'synced_at' => (int) ( $meta['last_sync'] ?? 0 ) ];
             }
 
-            $this->refresh_waf_policy_config();
+            [ $ips, $cidrs ] = $this->split_entries( $fetched['entries'] );
+            $errors = $this->store( $ips, $cidrs );
+            if ( $errors !== [] ) {
+                self::update_meta( [ 'last_attempt' => $now, 'errors' => $errors ] );
+                return [ 'total_entries' => $this->count_entries(), 'errors' => $errors, 'synced_at' => $last_sync ];
+            }
+            self::update_meta( [
+                'last_sync'    => $now,
+                'last_attempt' => $now,
+                'feed_version' => $fetched['version'],
+                'errors'       => $errors,
+            ] );
 
-            return [
-                'total_entries' => $meta['total_entries'],
-                'errors'        => $errors,
-                'synced_at'     => $now,
-            ];
+            return [ 'total_entries' => count( $ips ) + count( $cidrs ), 'errors' => $errors, 'synced_at' => $now ];
         } finally {
             $this->release_sync_lock();
         }
     }
 
+    /** Reports go out every run; the feed downloads only once due. */
+    public function run_scheduled(): void {
+        CommunityReporter::deliver();
+
+        // Due from the last success, with slack for WP-Cron drift.
+        if ( time() - (int) ( self::get_meta()['last_sync'] ?? 0 ) >= self::sync_interval() - 300 ) {
+            $this->sync();
+        }
+    }
+
     /**
-     * Check if an IP address is on the community blocklist.
-     *
-     * Lookup priority:
-     * 1. Per-request memory cache (zero cost on repeat calls)
-     * 2. WordPress object cache (zero DB queries with Redis/Memcached)
-     * 3. Single DB query to build the cache (fallback)
-     *
-     * @param string $ip The IP address to check.
-     * @return bool True if the IP is blocked.
+     * @param string[] $ips
+     * @param string[] $cidrs
+     * @return string[] Errors.
      */
+    public function store( array $ips, array $cidrs ): array {
+        $signature = self::build_waf_artifact_signature( $ips, $cidrs );
+        return $this->publish( $ips, $cidrs, $signature, true );
+    }
+
+    /**
+     * @return string[] Errors.
+     */
+    private function publish( array $ips, array $cidrs, string $signature, bool $save_entries = false ): array {
+        $errors = [];
+        $ranges = self::merged_ranges( array_merge( $cidrs, self::host_ranges( $ips ) ) );
+        $entries = $save_entries ? [ 'signature' => $signature, 'ips' => array_values( $ips ), 'cidrs' => array_values( $cidrs ) ] : null;
+        if ( ! self::write_index( $ranges, $signature, count( $ips ), count( $cidrs ), $entries ) ) {
+            return [ __('Failed to save the threat list.', 'sitefort') ];
+        }
+
+        // Expose the signature only once the index has committed.
+        self::update_meta( [
+            self::STATE_KEY_WAF_SIGNATURE => $signature,
+            'total_entries' => count( $ips ) + count( $cidrs ),
+            'ip_count' => count( $ips ), 'cidr_count' => count( $cidrs ),
+        ] );
+        $this->reset_lookups();
+
+        // Managed hosts cannot write runtime files.
+        if ( ! ExtendedProtectionManager::should_use_managed_runtime_storage()
+            && ! $this->write_waf_blocklist_file( $ips, $cidrs, $ranges, $signature ) ) {
+            $errors[] = __('Failed to refresh the pre-WordPress threat list cache. Runtime lookups will continue protecting the site until the cache is rebuilt.', 'sitefort');
+        }
+
+        $this->refresh_waf_policy_config();
+
+        return $errors;
+    }
+
+    /**
+     * @param array<int,array{family:int,start:string,end:string}> $ranges Merged ranges.
+     */
+    private static function write_index( array $ranges, string $signature, int $ip_count, int $cidr_count, ?array $entries = null ): bool {
+        return WafRuntimeStore::atomic( static function () use ( $ranges, $signature, $ip_count, $cidr_count, $entries ): bool {
+            if ( $entries !== null && ! WafRuntimeStore::put( self::ENTRIES_KEY, $entries ) ) {
+                return false;
+            }
+            return self::write_index_rows( $ranges, $signature, $ip_count, $cidr_count );
+        } );
+    }
+
+    private static function write_index_rows( array $ranges, string $signature, int $ip_count, int $cidr_count ): bool {
+        $buckets = [];
+        foreach ( $ranges as $range ) {
+            foreach ( self::split_by_bucket( $range['start'], $range['end'] ) as $key => $part ) {
+                $buckets[ $key ] = ( $buckets[ $key ] ?? '' ) . $part;
+            }
+        }
+
+        $previous = WafRuntimeStore::get( WafRuntimeStore::KEY_BLOCKLIST_META );
+        $previous = is_array( $previous ) && (int) ( $previous['range_format'] ?? 0 ) === self::INDEX_FORMAT && is_array( $previous['buckets'] ?? null )
+            ? $previous['buckets']
+            : [];
+
+        $digests = [];
+        foreach ( $buckets as $key => $packed ) {
+            $digests[ $key ] = md5( $packed );
+            if ( ( $previous[ $key ] ?? '' ) !== $digests[ $key ] && ! WafRuntimeStore::put( $key, [ 'r' => base64_encode( $packed ) ] ) ) {
+                return false;
+            }
+        }
+        foreach ( array_diff_key( $previous, $buckets ) as $key => $unused ) {
+            if ( ! WafRuntimeStore::delete( (string) $key ) ) {
+                return false;
+            }
+        }
+
+        return WafRuntimeStore::put( WafRuntimeStore::KEY_BLOCKLIST_META, [
+            'signature'    => $signature,
+            'range_format' => self::INDEX_FORMAT,
+            'buckets'      => $digests,
+            'ip_count'     => $ip_count,
+            'cidr_count'   => $cidr_count,
+            'updated_at'   => time(),
+        ] );
+    }
+
+    /**
+     * Buckets are the first byte for IPv4 and the first two for IPv6.
+     *
+     * @return array<string,string> Bucket key => packed start.end.
+     */
+    private static function split_by_bucket( string $start, string $end ): array {
+        $width = strlen( $start ) === 4 ? 1 : 2;
+        $first = (int) hexdec( bin2hex( substr( $start, 0, $width ) ) );
+        $last  = (int) hexdec( bin2hex( substr( $end, 0, $width ) ) );
+        $rest  = strlen( $start ) - $width;
+        $parts = [];
+        for ( $prefix = $first; $prefix <= $last; $prefix++ ) {
+            $head = hex2bin( str_pad( dechex( $prefix ), $width * 2, '0', STR_PAD_LEFT ) );
+            $parts[ self::bucket_key( $head . str_repeat( "\0", $rest ) ) ] =
+                ( $prefix === $first ? $start : $head . str_repeat( "\0", $rest ) ) .
+                ( $prefix === $last ? $end : $head . str_repeat( "\xff", $rest ) );
+        }
+
+        return $parts;
+    }
+
+    private static function bucket_key( string $packed ): string {
+        return strlen( $packed ) === 4
+            ? self::BUCKET_PREFIX . '4:' . bin2hex( $packed[0] )
+            : self::BUCKET_PREFIX . '6:' . bin2hex( substr( $packed, 0, 2 ) );
+    }
+
+    /**
+     * @param string[] $ips
+     * @return string[] Each IP as a single-address CIDR.
+     */
+    private static function host_ranges( array $ips ): array {
+        return array_map( static fn( string $ip ): string => $ip . ( str_contains( $ip, ':' ) ? '/128' : '/32' ), $ips );
+    }
+
+    /**
+     * @return array<string,mixed>
+     */
+    private static function get_meta(): array {
+        $meta = SettingsStore::get_field( SettingsStore::COL_STATE, self::STATE_KEY_META, [] );
+
+        return is_array( $meta ) ? $meta : [];
+    }
+
+    /**
+     * @param array<string,mixed> $fields
+     * @return array<string,mixed>
+     */
+    private static function update_meta( array $fields ): array {
+        $meta = array_merge( self::get_meta(), $fields );
+        SettingsStore::set_field( SettingsStore::COL_STATE, self::STATE_KEY_META, $meta );
+
+        return $meta;
+    }
+
+    /**
+     * @param string[] $entries Normalized entries.
+     * @return array{0: string[], 1: string[]} Exact IPs and CIDRs.
+     */
+    private function split_entries( array $entries ): array {
+        $ips   = [];
+        $cidrs = [];
+        foreach ( $entries as $entry ) {
+            if ( str_contains( $entry, '/' ) ) {
+                $cidrs[] = $entry;
+            } else {
+                $ips[] = $entry;
+            }
+        }
+
+        return [ $ips, $cidrs ];
+    }
+
+    private static function index_current( string $signature ): bool {
+        $runtime = WafRuntimeStore::get( WafRuntimeStore::KEY_BLOCKLIST_META );
+
+        return is_array( $runtime )
+            && (int) ( $runtime['range_format'] ?? 0 ) === self::INDEX_FORMAT
+            && hash_equals( $signature, (string) ( $runtime['signature'] ?? '' ) );
+    }
+
+    private function artifacts_current( string $signature ): bool {
+        if ( ! self::index_current( $signature ) ) {
+            return false;
+        }
+        if ( ExtendedProtectionManager::should_use_managed_runtime_storage() ) {
+            return true;
+        }
+
+        $data = self::read_waf_blocklist_file();
+
+        return is_array( $data )
+            && (int) ( $data['format'] ?? 0 ) === self::ARTIFACT_FORMAT
+            && hash_equals( $signature, (string) ( $data['signature'] ?? '' ) );
+    }
+
+    /**
+     * @return string[]|null Republish errors, or null when the artifacts were current.
+     */
+    private function ensure_artifacts_current(): ?array {
+        $signature = (string) ( self::get_meta()[ self::STATE_KEY_WAF_SIGNATURE ] ?? '' );
+        if ( $signature !== '' && $this->artifacts_current( $signature ) ) {
+            return null;
+        }
+
+        $stored = self::stored_entries();
+        if ( $stored === null ) {
+            return null;
+        }
+
+        return $this->publish( $stored['ips'], $stored['cidrs'], $stored['signature'] );
+    }
+
+    /**
+     * @return array{signature: string, ips: string[], cidrs: string[]}|null
+     */
+    private static function stored_entries(): ?array {
+        $stored = WafRuntimeStore::get( self::ENTRIES_KEY );
+        if ( ! is_array( $stored ) || ! is_array( $stored['ips'] ?? null ) || ! is_array( $stored['cidrs'] ?? null ) ) {
+            return null;
+        }
+
+        return [
+            'signature' => self::build_waf_artifact_signature( $stored['ips'], $stored['cidrs'] ),
+            'ips'       => array_map( 'strval', $stored['ips'] ),
+            'cidrs'     => array_map( 'strval', $stored['cidrs'] ),
+        ];
+    }
+
     public function is_blocked( string $ip ): bool {
         if ( empty( $this->settings['blocklist_enabled'] ) ) {
             return false;
         }
 
-        $structures = $this->get_lookup_structures();
-        if ( $structures === null ) {
+        $packed = @inet_pton( $ip );
+        if ( $packed === false ) {
             return false;
         }
 
-        // 1. O(1) exact IP check via hash set.
-        if ( isset( $structures['ips'][ $ip ] ) ) {
-            return true;
+        $ip = (string) inet_ntop( $packed );
+        if ( ! isset( $this->results[ $ip ] ) ) {
+            $lookup = $this->file_lookup();
+            $this->results[ $ip ] = $lookup !== null
+                ? isset( $lookup['ips'][ $ip ] ) || self::ranges_contain( strlen( $packed ) === 4 ? $lookup['ipv4_ranges'] : $lookup['ipv6_ranges'], self::range_needle( $packed ) )
+                : self::index_lookup( $packed );
         }
 
-        // 2. IPv4 CIDR numeric range check.
-        $ip_long = ip2long( $ip );
-        if ( $ip_long !== false ) {
-            foreach ( $structures['ipv4_cidrs'] as $range ) {
-                if ( $ip_long >= $range[0] && $ip_long <= $range[1] ) {
-                    return true;
-                }
-            }
-        }
-
-        // 3. IPv6 CIDR fallback.
-        foreach ( $structures['ipv6_cidrs'] as $cidr ) {
-            if ( IpUtils::ip_in_range( $ip, $cidr ) ) {
-                return true;
-            }
-        }
-
-        return false;
+        return $this->results[ $ip ];
     }
 
     /**
-     * Get statistics about the current blocklist.
-     *
-     * @return array{entry_count: int, last_sync: int|null, errors: string[]}
+     * @return array{entry_count: int, last_sync: int|null, last_attempt: int|null, connected: bool, errors: string[]}
      */
     public function get_stats(): array {
-        $meta = SettingsStore::get_field( SettingsStore::COL_STATE, self::STATE_KEY_META, [] );
-        if ( ! is_array( $meta ) ) {
-            $meta = [];
-        }
-
-        if ( ! self::ensure_table() ) {
-            return [
-                'entry_count' => 0,
-                'last_sync'   => $meta['last_sync'] ?? null,
-                'errors'      => array_merge(
-                    (array) ( $meta['errors'] ?? [] ),
-                    [ __('Community blocklist storage is unavailable until plugin storage is provisioned for this site.', 'sitefort') ]
-                ),
-            ];
-        }
-
-        global $wpdb;
-        $table = self::table_identifier( self::blocklist_table_name() );
-        // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,PluginCheck.Security.DirectDB.UnescapedDBParameter,WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Counts rows in a plugin-owned blocklist table.
-        $count = (int) $wpdb->get_var( "SELECT COUNT(*) FROM {$table}" );
+        $meta = self::get_meta();
 
         return [
-            'entry_count' => $count,
-            'last_sync'   => $meta['last_sync'] ?? null,
-            'errors'      => $meta['errors'] ?? [],
+            'entry_count'  => $this->count_entries(),
+            'last_sync'    => $meta['last_sync'] ?? null,
+            'last_attempt' => $meta['last_attempt'] ?? null,
+            'connected'    => CommunityFeed::connected(),
+            'errors'       => $meta['errors'] ?? [],
         ];
     }
 
-    /**
-     * Flush the blocklist lookup cache.
-     *
-     * Called when firewall settings change (e.g. blocklist_enabled
-     * toggled) via the sitefort_settings_saved_firewall hook,
-     * and internally after every sync.
-     */
-    public static function flush_cache(): void {
-        wp_cache_delete( self::CACHE_KEY, self::CACHE_GROUP );
+    public function count_entries(): int {
+        return (int) ( self::get_meta()['total_entries'] ?? 0 );
     }
 
     /**
-     * Schedule the blocklist sync cron event (every 6 hours).
+     * @return bool Whether a background download was queued.
      */
+    public function on_enabled(): bool {
+        if ( $this->count_entries() === 0 ) {
+            $this->queue_sync_now();
+            return true;
+        }
+
+        $this->schedule_sync();
+        $this->restore_waf_artifacts();
+        return false;
+    }
+
+    public function restore_waf_artifacts(): bool {
+        // A running sync publishes fresh artifacts itself.
+        if ( ! $this->acquire_sync_lock() ) {
+            return false;
+        }
+
+        try {
+            return $this->ensure_artifacts_current() === [];
+        } finally {
+            $this->release_sync_lock();
+        }
+    }
+
     public function schedule_sync(): void {
         self::ensure_sync_schedule_registered();
 
-        if ( ! wp_next_scheduled( self::CRON_HOOK ) ) {
-            $result = wp_schedule_event( time(), self::CRON_SCHEDULE, self::CRON_HOOK, [], true );
+        // Replace events on the 1.8.x schedule or a stale interval.
+        $event = InstallationScope::wp_get_scheduled_event( self::CRON_HOOK );
+        if ( is_object( $event ) && ( ( $event->schedule ?? false ) === self::LEGACY_CRON_SCHEDULE
+            || ( ( $event->schedule ?? false ) === self::CRON_SCHEDULE && (int) ( $event->interval ?? 0 ) !== self::cron_interval() ) ) ) {
+            InstallationScope::wp_clear_scheduled_hook( self::CRON_HOOK );
+        }
+
+        if ( ! InstallationScope::wp_next_scheduled( self::CRON_HOOK ) ) {
+            // Keep the cadence from the last successful sync.
+            $last_sync = (int) ( self::get_meta()['last_sync'] ?? 0 );
+            $first_run = $last_sync > 0 ? max( time(), $last_sync + self::cron_interval() ) : time();
+            $result = InstallationScope::wp_schedule_event( $first_run, self::CRON_SCHEDULE, self::CRON_HOOK, [], true );
             if ( is_wp_error( $result ) ) {
                 sitefort_log( sprintf( 'SiteFort Firewall: failed to schedule blocklist sync: %s', $result->get_error_message() ) );
             }
         }
     }
 
-    /**
-     * Unschedule the blocklist sync cron event.
-     */
+    public function queue_sync_now(): void {
+        // A newly created recurring event is already due.
+        $this->schedule_sync();
+        $now  = time();
+        $next = InstallationScope::wp_next_scheduled( self::CRON_HOOK );
+        if ( $next === false || $next > $now ) {
+            $result = InstallationScope::wp_schedule_single_event( $now, self::CRON_HOOK, [], true );
+            if ( is_wp_error( $result ) && $result->get_error_code() !== 'duplicate_event' ) {
+                sitefort_log( sprintf( 'SiteFort Firewall: failed to queue blocklist sync: %s', $result->get_error_message() ) );
+            }
+        }
+
+        if ( function_exists( 'spawn_cron' ) ) {
+            spawn_cron();
+        }
+    }
+
     public function unschedule_sync(): void {
-        wp_clear_scheduled_hook( self::CRON_HOOK );
+        InstallationScope::wp_clear_scheduled_hook( self::CRON_HOOK );
         self::clear_waf_artifact();
     }
 
     public static function get_waf_artifact_signature(): string {
-        $meta = SettingsStore::get_field( SettingsStore::COL_STATE, self::STATE_KEY_META, [] );
-        if ( ! is_array( $meta ) ) {
-            return '';
-        }
-
-        return sanitize_text_field( (string) ( $meta[ self::STATE_KEY_WAF_SIGNATURE ] ?? '' ) );
+        return sanitize_text_field( (string) ( self::get_meta()[ self::STATE_KEY_WAF_SIGNATURE ] ?? '' ) );
     }
 
+    /** The stored copy stays, so re-enabling needs no download. */
     public static function clear_waf_artifact(): void {
-        $meta = SettingsStore::get_field( SettingsStore::COL_STATE, self::STATE_KEY_META, [] );
-        if ( is_array( $meta ) && array_key_exists( self::STATE_KEY_WAF_SIGNATURE, $meta ) ) {
+        $meta = self::get_meta();
+        if ( isset( $meta[ self::STATE_KEY_WAF_SIGNATURE ] ) ) {
             unset( $meta[ self::STATE_KEY_WAF_SIGNATURE ] );
             SettingsStore::set_field( SettingsStore::COL_STATE, self::STATE_KEY_META, $meta );
         }
+
+        $runtime = WafRuntimeStore::get( WafRuntimeStore::KEY_BLOCKLIST_META );
         WafRuntimeStore::delete( WafRuntimeStore::KEY_BLOCKLIST_META );
-        self::clear_range_table();
+        foreach ( array_keys( is_array( $runtime['buckets'] ?? null ) ? $runtime['buckets'] : [] ) as $key ) {
+            WafRuntimeStore::delete( (string) $key );
+        }
 
         $file = self::get_waf_blocklist_file_path();
         if ( is_file( $file ) ) {
@@ -409,313 +524,228 @@ class BlocklistService {
     }
 
     public static function register_cron_schedule( array $schedules ): array {
-        if ( ! isset( $schedules[ self::CRON_SCHEDULE ] ) ) {
-            $schedules[ self::CRON_SCHEDULE ] = [
-                'interval' => 21600,
-                'display'  => __( 'Every 6 Hours', 'sitefort' ),
-            ];
-        }
+        $schedules[ self::CRON_SCHEDULE ] = [
+            'interval' => self::cron_interval(),
+            'display'  => __( 'Network threat protection sync', 'sitefort' ),
+        ];
 
         return $schedules;
     }
 
+    private static function sync_interval(): int {
+        $interval = (int) ( self::get_meta()['sync_interval'] ?? 0 );
+
+        return $interval > 0 ? max( self::MIN_SYNC_INTERVAL, min( self::MAX_SYNC_INTERVAL, $interval ) ) : self::DEFAULT_SYNC_INTERVAL;
+    }
+
+    /** Reports go out at least hourly. */
+    private static function cron_interval(): int {
+        return min( self::sync_interval(), HOUR_IN_SECONDS );
+    }
+
+    private function apply_sync_interval( int $interval ): void {
+        if ( $interval <= 0 || $interval === (int) ( self::get_meta()['sync_interval'] ?? 0 ) ) {
+            return;
+        }
+
+        self::update_meta( [ 'sync_interval' => $interval ] );
+        InstallationScope::wp_clear_scheduled_hook( self::CRON_HOOK );
+        $this->schedule_sync();
+    }
+
+    /** Runs on every WAF config write, so it must stay cheap when current. */
+    public static function ensure_index_current(): bool {
+        $signature = (string) ( self::get_meta()[ self::STATE_KEY_WAF_SIGNATURE ] ?? '' );
+        if ( $signature === '' || self::index_current( $signature ) ) {
+            return true;
+        }
+
+        $service = new self( [] );
+        // A running sync publishes the index itself.
+        if ( ! $service->acquire_sync_lock() ) {
+            return true;
+        }
+
+        try {
+            $stored = self::stored_entries();
+            if ( $stored === null ) {
+                return false;
+            }
+
+            $ranges = self::merged_ranges( array_merge( $stored['cidrs'], self::host_ranges( $stored['ips'] ) ) );
+            return self::write_index( $ranges, $stored['signature'], count( $stored['ips'] ), count( $stored['cidrs'] ) );
+        } finally {
+            $service->release_sync_lock();
+        }
+    }
+
+    private function reset_lookups(): void {
+        $this->file_lookup        = null;
+        $this->file_lookup_loaded = false;
+        $this->results            = [];
+    }
+
     /**
-     * Get (or build) the cached lookup structures.
-     *
-     * Returns an array with three keys:
-     *   - ips: hash set (IP => true) for O(1) exact checks
-     *   - ipv4_cidrs: array of [start, end] numeric pairs
-     *   - ipv6_cidrs: array of CIDR strings for IpUtils fallback
-     *
-     * Cache layers:
-     *   1. $this->lookup_cache (per-request PHP memory)
-     *   2. wp_cache (persists across requests with Redis/Memcached)
-     *   3. Single DB query (fallback, builds and populates caches)
-     *
-     * @return array|null The lookup structures, or null if empty.
+     * @return array{ips: array<string,bool>, ipv4_ranges: array<int,array{0:int,1:int}>, ipv6_ranges: array<int,array{0:string,1:string}>}|null
      */
-    private function get_lookup_structures(): ?array {
-        // 1. Per-request memory.
-        if ( $this->lookup_cache !== null ) {
-            return $this->lookup_cache;
+    private function file_lookup(): ?array {
+        if ( $this->file_lookup_loaded ) {
+            return $this->file_lookup;
         }
+        $this->file_lookup_loaded = true;
 
-        // 2. WordPress object cache.
-        $cached = wp_cache_get( self::CACHE_KEY, self::CACHE_GROUP );
-        if ( is_array( $cached ) && isset( $cached['ips'] ) ) {
-            $this->lookup_cache = $cached;
-            return $cached;
-        }
-
-        // 3. Build from database.
-        if ( ! self::ensure_table() ) {
+        $signature = self::get_waf_artifact_signature();
+        $data      = $signature !== '' && ! ExtendedProtectionManager::should_use_managed_runtime_storage() ? self::read_waf_blocklist_file() : null;
+        if ( ! is_array( $data ) || (int) ( $data['format'] ?? 0 ) !== self::ARTIFACT_FORMAT
+            || ! hash_equals( $signature, (string) ( $data['signature'] ?? '' ) )
+            || ! is_array( $data['ipv4_ranges'] ?? null ) || ! is_array( $data['ipv6_ranges'] ?? null ) ) {
             return null;
         }
 
-        global $wpdb;
-        $table = self::table_identifier( self::blocklist_table_name() );
-        // phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,PluginCheck.Security.DirectDB.UnescapedDBParameter,WordPress.DB.PreparedSQL.InterpolatedNotPrepared
-        $rows  = $wpdb->get_results(
-            "SELECT `host`, `type` FROM {$table}",
-            ARRAY_A
-        );
-        // phpcs:enable WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,PluginCheck.Security.DirectDB.UnescapedDBParameter,WordPress.DB.PreparedSQL.InterpolatedNotPrepared
-
-        if ( empty( $rows ) ) {
-            return null;
-        }
-
-        $structures = [
-            'ips'         => [],
-            'ipv4_cidrs'  => [],
-            'ipv6_cidrs'  => [],
+        $this->file_lookup = [
+            'ips'         => is_array( $data['ips'] ?? null ) ? $data['ips'] : [],
+            'ipv4_ranges' => $data['ipv4_ranges'],
+            'ipv6_ranges' => $data['ipv6_ranges'],
         ];
 
-        foreach ( $rows as $row ) {
-            $host = $row['host'];
-
-            if ( $row['type'] === 'cidr' ) {
-                [ $subnet, $bits ] = explode( '/', $host, 2 );
-                $bits        = (int) $bits;
-                $subnet_long = ip2long( $subnet );
-
-                if ( $subnet_long !== false && $bits >= 0 && $bits <= 32 ) {
-                    $mask  = $bits === 0 ? 0 : ( ( ~0 << ( 32 - $bits ) ) & 0xFFFFFFFF );
-                    $start = $subnet_long & $mask;
-                    $end   = $start | ( ~$mask & 0xFFFFFFFF );
-                    $structures['ipv4_cidrs'][] = [ $start, $end ];
-                } else {
-                    $structures['ipv6_cidrs'][] = $host;
-                }
-            } else {
-                $structures['ips'][ $host ] = true;
-            }
-        }
-
-        // Store in wp_cache (no expiry; invalidated on sync).
-        wp_cache_set( self::CACHE_KEY, $structures, self::CACHE_GROUP );
-        $this->lookup_cache = $structures;
-
-        return $structures;
+        return $this->file_lookup;
     }
 
-    /**
-     * Batch-insert entries into the blocklist table.
-     *
-     * @param string $table Raw fully-qualified table name.
-     * @param array  $entries Array of host strings (IPs or CIDRs).
-     * @param string $type 'ip' or 'cidr'.
-     * @param int    $now Unix timestamp.
-     */
-    private function batch_insert( string $table, array $entries, string $type, int $now ): int {
-        global $wpdb;
-        $table_identifier = self::table_identifier( $table );
-        $inserted_total = 0;
-
-        foreach ( array_chunk( $entries, 100 ) as $chunk ) {
-            $values       = [];
-            $placeholders = [];
-
-            foreach ( $chunk as $host ) {
-                $placeholders[] = '(%s, %s, %s, %d)';
-                $values[]       = $host;
-                $values[]       = $type;
-                $values[]       = 'cloud';
-                $values[]       = $now;
-            }
-
-            if ( ! empty( $placeholders ) ) {
-                $sql = "INSERT IGNORE INTO {$table_identifier} (`host`, `type`, `source`, `created_at`) VALUES "
-                     . implode( ', ', $placeholders );
-                // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,PluginCheck.Security.DirectDB.UnescapedDBParameter,WordPress.DB.PreparedSQL.NotPrepared -- Executes the prepared insert against a plugin-owned blocklist table.
-                $result = $wpdb->query( $wpdb->prepare( $sql, ...$values ) );
-                if ( $result !== false ) {
-                    $inserted_total += (int) $result;
-                }
-            }
-        }
-
-        return $inserted_total;
-    }
-
-    /**
-     * Replace the live blocklist table using an atomic shadow-table swap when
-     * possible. Falls back to transaction-backed delete+reload only when the
-     * live storage engine is transactional.
-     *
-     * @param string   $table Raw fully-qualified live table name.
-     * @param string[] $ips
-     * @param string[] $cidrs
-     * @return array{success: bool, message?: string, fallback_error?: string}
-     */
-    private function replace_table_atomically( string $table, array $ips, array $cidrs, int $now ): array {
-        global $wpdb;
-
-        $table = self::validate_table_name( $table );
-        $suffix = substr( md5( uniqid( '', true ) ), 0, 12 );
-        $shadow_table = self::temporary_table_name( $table, 'tmp', $suffix );
-        $old_table = self::temporary_table_name( $table, 'old', $suffix );
-        $table_identifier = self::table_identifier( $table );
-        $shadow_identifier = self::table_identifier( $shadow_table );
-        $old_identifier = self::table_identifier( $old_table );
-
-        // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.DirectDatabaseQuery.SchemaChange,PluginCheck.Security.DirectDB.UnescapedDBParameter,WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Creates a shadow copy of a validated plugin-owned table for atomic swap.
-        $shadow_created = ( $wpdb->query( "CREATE TABLE {$shadow_identifier} LIKE {$table_identifier}" ) !== false );
-
-        if ( $shadow_created ) {
-            $inserted = 0;
-            $inserted += $this->batch_insert( $shadow_table, $ips, 'ip', $now );
-            $inserted += $this->batch_insert( $shadow_table, $cidrs, 'cidr', $now );
-
-            if ( $inserted <= 0 ) {
-                // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.DirectDatabaseQuery.SchemaChange,PluginCheck.Security.DirectDB.UnescapedDBParameter,WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Cleans up the unused shadow blocklist table after a failed population step.
-                $wpdb->query( "DROP TABLE IF EXISTS {$shadow_identifier}" );
-
-                return [
-                    'success' => false,
-                    'message' => __( 'Failed to write refreshed blocklist rows.', 'sitefort' ),
-                ];
-            }
-
-            // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.DirectDatabaseQuery.SchemaChange,PluginCheck.Security.DirectDB.UnescapedDBParameter,WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Atomically swaps plugin-owned tables so readers see either the old or the new full blocklist.
-            $swapped = ( $wpdb->query( "RENAME TABLE {$table_identifier} TO {$old_identifier}, {$shadow_identifier} TO {$table_identifier}" ) !== false );
-            if ( $swapped ) {
-                // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.DirectDatabaseQuery.SchemaChange,PluginCheck.Security.DirectDB.UnescapedDBParameter,WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Best-effort cleanup of the retired blocklist snapshot after a successful swap.
-                $drop_old = $wpdb->query( "DROP TABLE IF EXISTS {$old_identifier}" );
-                if ( $drop_old === false ) {
-                    sitefort_log( 'SiteFort Firewall: community blocklist swap completed but the retired snapshot table could not be removed.' );
-                }
-
-                return [ 'success' => true ];
-            }
-
-            // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.DirectDatabaseQuery.SchemaChange,PluginCheck.Security.DirectDB.UnescapedDBParameter,WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Cleans up the shadow table when the swap step is unavailable.
-            $wpdb->query( "DROP TABLE IF EXISTS {$shadow_identifier}" );
-        }
-
-        $fallback_error = $wpdb->last_error;
-        if ( ! $this->supports_transactional_reload( $table ) ) {
-            return [
-                'success' => false,
-                'message' => __( 'Atomic table swap unavailable and transactional fallback is not supported on this storage engine. Keeping the last known blocklist.', 'sitefort' ),
-            ];
-        }
-
-        $fallback_result = $this->replace_table_in_transaction( $table, $ips, $cidrs, $now );
-        if ( ! empty( $fallback_result['success'] ) ) {
-            return [
-                'success' => true,
-                'fallback_error' => $fallback_error !== '' ? __('Atomic table swap unavailable; used transactional reload instead.', 'sitefort') : '',
-            ];
-        }
-
-        return [
-            'success' => false,
-            'message' => (string) ( $fallback_result['message'] ?? __('Failed to refresh community blocklist rows.', 'sitefort') ),
-        ];
-    }
-
-    /**
-     * Fallback reload path for environments where CREATE TABLE LIKE / RENAME TABLE
-     * is not available to the database user.
-     *
-     * @param string   $table Raw fully-qualified live table name.
-     * @param string[] $ips
-     * @param string[] $cidrs
-     * @return array{success: bool, message?: string}
-     */
-    private function replace_table_in_transaction( string $table, array $ips, array $cidrs, int $now ): array {
-        global $wpdb;
-
-        $table_identifier = self::table_identifier( $table );
-        // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Opens a transaction for an atomic blocklist refresh when supported.
-        $transaction_started = ( $wpdb->query( 'START TRANSACTION' ) !== false );
-        // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,PluginCheck.Security.DirectDB.UnescapedDBParameter,WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Clears a plugin-owned blocklist table before repopulating it in fallback mode.
-        $delete_result = $wpdb->query( "DELETE FROM {$table_identifier} WHERE 1=1" );
-
-        if ( $delete_result === false ) {
-            if ( $transaction_started ) {
-                // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Rolls back the fallback blocklist refresh transaction.
-                $wpdb->query( 'ROLLBACK' );
-            }
-
-            return [
-                'success' => false,
-                'message' => __( 'Failed to clear existing blocklist rows.', 'sitefort' ),
-            ];
-        }
-
-        $inserted = 0;
-        $inserted += $this->batch_insert( $table, $ips, 'ip', $now );
-        $inserted += $this->batch_insert( $table, $cidrs, 'cidr', $now );
-
-        if ( $inserted <= 0 ) {
-            if ( $transaction_started ) {
-                // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Rolls back the fallback blocklist refresh transaction.
-                $wpdb->query( 'ROLLBACK' );
-            }
-
-            return [
-                'success' => false,
-                'message' => __( 'Failed to write refreshed blocklist rows.', 'sitefort' ),
-            ];
-        }
-
-        if ( $transaction_started ) {
-            // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Commits the fallback blocklist refresh transaction.
-            $wpdb->query( 'COMMIT' );
-        }
-
-        return [ 'success' => true ];
-    }
-
-    /**
-     * Determine whether the live blocklist table uses a transactional engine.
-     *
-     * The delete-and-reload fallback is only safe enough on transactional
-     * engines where uncommitted deletes are not exposed to concurrent readers.
-     */
-    private function supports_transactional_reload( string $table ): bool {
-        global $wpdb;
-
-        $table_name = self::validate_table_name( $table );
-        // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Reads engine metadata for a plugin-owned table to choose a safe reload strategy.
-        $status = $wpdb->get_row(
-            $wpdb->prepare( 'SHOW TABLE STATUS LIKE %s', $wpdb->esc_like( $table_name ) ),
-            ARRAY_A
-        );
-
-        if ( ! is_array( $status ) ) {
+    /** Mirrored in BootstrapRuntimeStorage. */
+    private static function index_lookup( string $packed ): bool {
+        $signature = self::get_waf_artifact_signature();
+        if ( $signature === '' ) {
             return false;
         }
 
-        $engine = strtolower( (string) ( $status['Engine'] ?? '' ) );
+        $key = self::bucket_key( $packed );
+        $rows = WafRuntimeStore::get_many( [ WafRuntimeStore::KEY_BLOCKLIST_META, $key ] );
+        $runtime = $rows[ WafRuntimeStore::KEY_BLOCKLIST_META ] ?? null;
+        if ( ! is_array( $runtime ) || (int) ( $runtime['range_format'] ?? 0 ) !== self::INDEX_FORMAT || ! isset( $runtime['buckets'][ $key ] ) ) {
+            return false;
+        }
 
-        return in_array( $engine, [ 'innodb', 'xtradb' ], true );
+        $bucket = $rows[ $key ] ?? null;
+        $ranges = is_array( $bucket ) ? base64_decode( (string) ( $bucket['r'] ?? '' ), true ) : false;
+        if ( ! is_string( $ranges ) || ! hash_equals( (string) $runtime['buckets'][ $key ], md5( $ranges ) ) ) {
+            return false;
+        }
+
+        $width = strlen( $packed ) * 2;
+        $low   = 0;
+        $high  = intdiv( strlen( $ranges ), $width ) - 1;
+        while ( $low <= $high ) {
+            $mid = ( $low + $high ) >> 1;
+            if ( strcmp( $packed, substr( $ranges, $mid * $width, $width / 2 ) ) < 0 ) {
+                $high = $mid - 1;
+            } elseif ( strcmp( $packed, substr( $ranges, $mid * $width + $width / 2, $width / 2 ) ) > 0 ) {
+                $low = $mid + 1;
+            } else {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**
-     * Write the blocklist as a PHP file for WAF-level blocking
-     * (pre-WordPress). Uses atomic write (tmp + rename).
-     *
-     * @param string[] $ips  Exact IP addresses.
-     * @param string[] $cidrs CIDR ranges.
+     * @param string[] $cidrs
+     * @return array<int,array{family:int,start:string,end:string,host:string}> Disjoint packed ranges ordered by family, then start.
      */
-    private function write_waf_blocklist_file( array $ips, array $cidrs, string $signature ): bool {
+    private static function merged_ranges( array $cidrs ): array {
+        $ranges = [];
+        foreach ( $cidrs as $cidr ) {
+            $range = self::cidr_to_packed_range( (string) $cidr );
+            if ( $range !== null ) {
+                $ranges[] = $range + [ 'host' => (string) $cidr ];
+            }
+        }
+
+        usort( $ranges, static fn( array $a, array $b ): int => ( $a['family'] <=> $b['family'] ) ?: strcmp( $a['start'], $b['start'] ) );
+
+        $merged = [];
+        $last   = -1;
+        foreach ( $ranges as $range ) {
+            if ( $last >= 0 && $merged[ $last ]['family'] === $range['family'] && strcmp( $range['start'], $merged[ $last ]['end'] ) <= 0 ) {
+                if ( strcmp( $range['end'], $merged[ $last ]['end'] ) > 0 ) {
+                    $merged[ $last ]['end'] = $range['end'];
+                }
+                continue;
+            }
+
+            $merged[] = $range;
+            $last++;
+        }
+
+        return $merged;
+    }
+
+    /**
+     * @param array<int,array{family:int,start:string,end:string,host:string}> $ranges
+     * @return array{ipv4: array<int,array{0:int,1:int}>, ipv6: array<int,array{0:string,1:string}>}
+     */
+    private static function lookup_ranges( array $ranges ): array {
+        $lookup = [ 'ipv4' => [], 'ipv6' => [] ];
+        foreach ( $ranges as $range ) {
+            $lookup[ $range['family'] === 4 ? 'ipv4' : 'ipv6' ][] = [ self::range_needle( $range['start'] ), self::range_needle( $range['end'] ) ];
+        }
+
+        return $lookup;
+    }
+
+    /**
+     * IPv4 as an unsigned int, IPv6 as hex; both sort like the packed bytes.
+     *
+     * @return int|string
+     */
+    private static function range_needle( string $packed ) {
+        return strlen( $packed ) === 4 ? (int) unpack( 'N', $packed )[1] : bin2hex( $packed );
+    }
+
+    /**
+     * @param array<int,array{0:int|string,1:int|string}> $ranges Sorted and disjoint.
+     * @param int|string                                  $needle
+     */
+    private static function ranges_contain( array $ranges, $needle ): bool {
+        $low  = 0;
+        $high = count( $ranges ) - 1;
+
+        while ( $low <= $high ) {
+            $mid = ( $low + $high ) >> 1;
+            [ $start, $end ] = $ranges[ $mid ];
+
+            if ( is_int( $needle ) ? $needle < $start : strcmp( $needle, (string) $start ) < 0 ) {
+                $high = $mid - 1;
+            } elseif ( is_int( $needle ) ? $needle > $end : strcmp( $needle, (string) $end ) > 0 ) {
+                $low = $mid + 1;
+            } else {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * @param string[] $ips
+     * @param string[] $cidrs
+     * @param array<int,array{family:int,start:string,end:string,host:string}> $ranges Merged, including the exact IPs.
+     */
+    private function write_waf_blocklist_file( array $ips, array $cidrs, array $ranges, string $signature ): bool {
         if ( ! DataDirectoryProtection::ensure_runtime_root() ) {
             return false;
         }
 
-        $ip_set = [];
-        foreach ( $ips as $ip ) {
-            $ip_set[ $ip ] = true;
-        }
-
+        $lookup = self::lookup_ranges( $ranges );
         $config = [
-            'ips'        => $ip_set,
-            'cidrs'      => array_values( $cidrs ),
-            'signature'  => $signature,
-            'updated_at' => time(),
+            'format'      => self::ARTIFACT_FORMAT,
+            'ips'         => array_fill_keys( $ips, true ),
+            // Bootstraps generated before format 2 match against these.
+            'cidrs'       => array_values( $cidrs ),
+            'ipv4_ranges' => $lookup['ipv4'],
+            'ipv6_ranges' => $lookup['ipv6'],
+            'signature'   => $signature,
+            'updated_at'  => time(),
         ];
 
         $content  = "<?php\n";
@@ -724,62 +754,29 @@ class BlocklistService {
         // phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_var_export -- Pre-WordPress bootstrap consumes this generated PHP array directly.
         $content .= 'return ' . var_export( $config, true ) . ";\n";
 
-        // Atomic write: write to temp file, then rename.
         $file = self::get_waf_blocklist_file_path();
-        $temp = $file . '.tmp.' . bin2hex( random_bytes( 4 ) );
+        $temp = $file . '.tmp.' . FilesystemMutation::temporary_suffix();
+        $mode = DataDirectoryProtection::get_runtime_file_mode();
 
-        if ( @file_put_contents( $temp, $content, LOCK_EX ) === false ) {
+        if ( ! FilesystemMutation::write_bytes_to_file( $temp, $content, $mode ) ) {
             return false;
         }
 
-        // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_chmod -- Atomic temp-file write for the pre-WordPress blocklist cache.
-        @chmod( $temp, DataDirectoryProtection::get_runtime_file_mode() );
-
-        // phpcs:ignore WordPress.WP.AlternativeFunctions.rename_rename -- Atomic replace keeps the bootstrap blocklist file consistent during reads.
-        if ( ! @rename( $temp, $file ) ) {
-            wp_delete_file( $temp );
+        if ( ! FilesystemMutation::move_path( $temp, $file ) ) {
+            FilesystemMutation::delete_path( $temp );
             return false;
         }
 
         return true;
     }
 
-    /**
-     * Refresh the extended-protection config so bootstrap trusts the current
-     * community blocklist artifact signature after each successful sync.
-     */
     private function refresh_waf_policy_config(): void {
-        $manager_class = '\SiteFort\Modules\Firewall\ExtendedProtection\Manager';
-        $writer_class  = '\SiteFort\Modules\Firewall\ExtendedProtection\ConfigWriter';
-
-        if ( ! class_exists( $manager_class ) ) {
-            $manager_file = dirname( __DIR__ ) . '/ExtendedProtection/Manager.php';
-            if ( is_file( $manager_file ) ) {
-                require_once $manager_file;
-            }
+        if ( is_file( ExtendedProtectionManager::get_bootstrap_path() ) ) {
+            ConfigWriter::write();
         }
-
-        if ( ! class_exists( $writer_class ) ) {
-            $writer_file = dirname( __DIR__ ) . '/ExtendedProtection/ConfigWriter.php';
-            if ( is_file( $writer_file ) ) {
-                require_once $writer_file;
-            }
-        }
-
-        if ( ! class_exists( $manager_class ) || ! class_exists( $writer_class ) || ! method_exists( $manager_class, 'get_bootstrap_path' ) ) {
-            return;
-        }
-
-        if ( ! is_file( $manager_class::get_bootstrap_path() ) ) {
-            return;
-        }
-
-        $writer_class::write();
     }
 
     /**
-     * Build a stable signature for the WAF blocklist artifact contents.
-     *
      * @param string[] $ips
      * @param string[] $cidrs
      */
@@ -800,289 +797,6 @@ class BlocklistService {
         );
     }
 
-    /**
-     * Ensure mysqli runtime blocklist metadata and CIDR ranges are
-     * materialized from the canonical blocklist table.
-     */
-    public static function ensure_managed_runtime_artifacts_current(): bool {
-        if ( ! ExtendedProtectionManager::should_use_managed_runtime_storage() ) {
-            WafRuntimeStore::delete( WafRuntimeStore::KEY_BLOCKLIST_META );
-            return true;
-        }
-
-        $result = ( new self( [] ) )->refresh_managed_runtime_artifacts_from_table( time() );
-
-        return ! empty( $result['success'] );
-    }
-
-    /**
-     * @return array{success: bool, message?: string, fallback_error?: string}
-     */
-    private function refresh_managed_runtime_artifacts_from_table( int $now ): array {
-        if ( ! self::ensure_table() ) {
-            return [
-                'success' => false,
-                'message' => __( 'Community blocklist storage is unavailable until plugin storage is provisioned for this site.', 'sitefort' ),
-            ];
-        }
-
-        global $wpdb;
-        $table = self::table_identifier( self::blocklist_table_name() );
-        // phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,PluginCheck.Security.DirectDB.UnescapedDBParameter,WordPress.DB.PreparedSQL.InterpolatedNotPrepared
-        $rows = $wpdb->get_results(
-            "SELECT `host`, `type` FROM {$table}",
-            ARRAY_A
-        );
-        // phpcs:enable WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,PluginCheck.Security.DirectDB.UnescapedDBParameter,WordPress.DB.PreparedSQL.InterpolatedNotPrepared
-
-        $ips = [];
-        $cidrs = [];
-        foreach ( is_array( $rows ) ? $rows : [] as $row ) {
-            $host = isset( $row['host'] ) ? (string) $row['host'] : '';
-            if ( $host === '' ) {
-                continue;
-            }
-
-            if ( (string) ( $row['type'] ?? '' ) === 'cidr' ) {
-                $cidrs[] = $host;
-            } else {
-                $ips[] = $host;
-            }
-        }
-
-        $signature = self::build_waf_artifact_signature( $ips, $cidrs );
-
-        return $this->refresh_managed_runtime_artifacts_from_entries( $ips, $cidrs, $signature, $now );
-    }
-
-    /**
-     * @param string[] $ips
-     * @param string[] $cidrs
-     * @return array{success: bool, message?: string, fallback_error?: string}
-     */
-    private function refresh_managed_runtime_artifacts_from_entries( array $ips, array $cidrs, string $signature, int $now ): array {
-        $ips = array_values( array_unique( array_map( 'strval', $ips ) ) );
-        $cidrs = array_values( array_unique( array_map( 'strval', $cidrs ) ) );
-
-        if ( ! empty( $cidrs ) ) {
-            $range_result = $this->replace_range_table_atomically( $cidrs, $now );
-            if ( empty( $range_result['success'] ) ) {
-                WafRuntimeStore::delete( WafRuntimeStore::KEY_BLOCKLIST_META );
-                return $range_result;
-            }
-        } else {
-            self::clear_range_table();
-            $range_result = [ 'success' => true ];
-        }
-
-        $meta = SettingsStore::get_field( SettingsStore::COL_STATE, self::STATE_KEY_META, [] );
-        if ( ! is_array( $meta ) ) {
-            $meta = [];
-        }
-        $meta['last_sync'] = (int) ( $meta['last_sync'] ?? 0 );
-        $meta['total_entries'] = count( $ips ) + count( $cidrs );
-        $meta['ip_count'] = count( $ips );
-        $meta['cidr_count'] = count( $cidrs );
-        $meta[ self::STATE_KEY_WAF_SIGNATURE ] = $signature;
-        SettingsStore::set_field( SettingsStore::COL_STATE, self::STATE_KEY_META, $meta );
-
-        $stored = WafRuntimeStore::put(
-            WafRuntimeStore::KEY_BLOCKLIST_META,
-            [
-                'signature'  => $signature,
-                'ip_count'   => count( $ips ),
-                'cidr_count' => count( $cidrs ),
-                'updated_at' => $now,
-            ]
-        );
-
-        if ( ! $stored ) {
-            return [
-                'success' => false,
-                'message' => __( 'Failed to write mysqli blocklist runtime metadata.', 'sitefort' ),
-            ];
-        }
-
-        return $range_result;
-    }
-
-    /**
-     * Replace the mysqli runtime CIDR index with packed binary ranges.
-     *
-     * Exact-IP lookups continue to use sitefort_blocklist; this table exists so
-     * the pre-WordPress bootstrap can check CIDRs without decoding a JSON list.
-     *
-     * @param string[] $cidrs
-     * @return array{success: bool, message?: string, fallback_error?: string}
-     */
-    private function replace_range_table_atomically( array $cidrs, int $now ): array {
-        global $wpdb;
-
-        if ( ! self::ensure_range_table() ) {
-            return [
-                'success' => false,
-                'message' => __( 'Mysqli CIDR runtime index storage is unavailable until plugin storage is provisioned for this site.', 'sitefort' ),
-            ];
-        }
-
-        $table = self::blocklist_ranges_table_name();
-        $suffix = substr( md5( uniqid( '', true ) ), 0, 12 );
-        $shadow_table = self::temporary_table_name( $table, 'tmp', $suffix );
-        $old_table = self::temporary_table_name( $table, 'old', $suffix );
-        $table_identifier = self::table_identifier( $table );
-        $shadow_identifier = self::table_identifier( $shadow_table );
-        $old_identifier = self::table_identifier( $old_table );
-
-        // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.DirectDatabaseQuery.SchemaChange,PluginCheck.Security.DirectDB.UnescapedDBParameter,WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Creates a shadow copy of a validated plugin-owned table for atomic swap.
-        $shadow_created = ( $wpdb->query( "CREATE TABLE {$shadow_identifier} LIKE {$table_identifier}" ) !== false );
-
-        if ( $shadow_created ) {
-            $inserted = $this->batch_insert_ranges( $shadow_table, $cidrs, $now );
-            if ( $inserted === null || ( ! empty( $cidrs ) && $inserted <= 0 ) ) {
-                // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.DirectDatabaseQuery.SchemaChange,PluginCheck.Security.DirectDB.UnescapedDBParameter,WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Cleans up the unused shadow blocklist range table after a failed population step.
-                $wpdb->query( "DROP TABLE IF EXISTS {$shadow_identifier}" );
-
-                return [
-                    'success' => false,
-                    'message' => __( 'Failed to write refreshed CIDR runtime index rows.', 'sitefort' ),
-                ];
-            }
-
-            // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.DirectDatabaseQuery.SchemaChange,PluginCheck.Security.DirectDB.UnescapedDBParameter,WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Atomically swaps plugin-owned tables so readers see either the old or the new full CIDR index.
-            $swapped = ( $wpdb->query( "RENAME TABLE {$table_identifier} TO {$old_identifier}, {$shadow_identifier} TO {$table_identifier}" ) !== false );
-            if ( $swapped ) {
-                // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.DirectDatabaseQuery.SchemaChange,PluginCheck.Security.DirectDB.UnescapedDBParameter,WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Best-effort cleanup of the retired blocklist range snapshot after a successful swap.
-                $wpdb->query( "DROP TABLE IF EXISTS {$old_identifier}" );
-                SchemaInspector::flush_cache( $table );
-
-                return [ 'success' => true ];
-            }
-
-            // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.DirectDatabaseQuery.SchemaChange,PluginCheck.Security.DirectDB.UnescapedDBParameter,WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Cleans up the shadow table when the swap step is unavailable.
-            $wpdb->query( "DROP TABLE IF EXISTS {$shadow_identifier}" );
-        }
-
-        $fallback_error = $wpdb->last_error;
-        if ( ! $this->supports_transactional_reload( $table ) ) {
-            return [
-                'success' => false,
-                'message' => __( 'Atomic CIDR index swap unavailable and transactional fallback is not supported on this storage engine. Keeping the last known CIDR runtime index.', 'sitefort' ),
-            ];
-        }
-
-        $fallback_result = $this->replace_range_table_in_transaction( $table, $cidrs, $now );
-        if ( ! empty( $fallback_result['success'] ) ) {
-            return [
-                'success' => true,
-                'fallback_error' => $fallback_error !== '' ? __('Atomic CIDR index swap unavailable; used transactional reload instead.', 'sitefort') : '',
-            ];
-        }
-
-        return [
-            'success' => false,
-            'message' => (string) ( $fallback_result['message'] ?? __('Failed to refresh CIDR runtime index rows.', 'sitefort') ),
-        ];
-    }
-
-    /**
-     * @param string[] $cidrs
-     */
-    private function replace_range_table_in_transaction( string $table, array $cidrs, int $now ): array {
-        global $wpdb;
-
-        $table_identifier = self::table_identifier( $table );
-        // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Opens a transaction for an atomic CIDR index refresh when supported.
-        $transaction_started = ( $wpdb->query( 'START TRANSACTION' ) !== false );
-        // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,PluginCheck.Security.DirectDB.UnescapedDBParameter,WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Clears a plugin-owned CIDR runtime index table before repopulating it in fallback mode.
-        $delete_result = $wpdb->query( "DELETE FROM {$table_identifier} WHERE 1=1" );
-
-        if ( $delete_result === false ) {
-            if ( $transaction_started ) {
-                // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Rolls back the fallback CIDR index refresh transaction.
-                $wpdb->query( 'ROLLBACK' );
-            }
-
-            return [
-                'success' => false,
-                'message' => __( 'Failed to clear existing CIDR runtime index rows.', 'sitefort' ),
-            ];
-        }
-
-        $inserted = $this->batch_insert_ranges( $table, $cidrs, $now );
-        if ( $inserted === null || ( ! empty( $cidrs ) && $inserted <= 0 ) ) {
-            if ( $transaction_started ) {
-                // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Rolls back the fallback CIDR index refresh transaction.
-                $wpdb->query( 'ROLLBACK' );
-            }
-
-            return [
-                'success' => false,
-                'message' => __( 'Failed to write refreshed CIDR runtime index rows.', 'sitefort' ),
-            ];
-        }
-
-        if ( $transaction_started ) {
-            // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Commits the fallback CIDR index refresh transaction.
-            $wpdb->query( 'COMMIT' );
-        }
-
-        return [ 'success' => true ];
-    }
-
-    /**
-     * @param string[] $cidrs
-     */
-    private function batch_insert_ranges( string $table, array $cidrs, int $now ): ?int {
-        global $wpdb;
-
-        $table_identifier = self::table_identifier( $table );
-        $inserted_total = 0;
-
-        foreach ( array_chunk( $cidrs, 100 ) as $chunk ) {
-            $values       = [];
-            $placeholders = [];
-
-            foreach ( $chunk as $cidr ) {
-                if ( ! is_string( $cidr ) || $cidr === '' ) {
-                    continue;
-                }
-
-                $range = self::cidr_to_packed_range( $cidr );
-                if ( $range === null ) {
-                    continue;
-                }
-
-                $placeholders[] = '(%d, %s, %s, %s, %d)';
-                $values[]       = $range['family'];
-                $values[]       = $range['start'];
-                $values[]       = $range['end'];
-                $values[]       = $cidr;
-                $values[]       = $now;
-            }
-
-            if ( empty( $placeholders ) ) {
-                continue;
-            }
-
-            $sql = "INSERT IGNORE INTO {$table_identifier} (`family`, `range_start`, `range_end`, `host`, `created_at`) VALUES "
-                 . implode( ', ', $placeholders );
-            // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,PluginCheck.Security.DirectDB.UnescapedDBParameter,WordPress.DB.PreparedSQL.NotPrepared -- Executes the prepared insert against a plugin-owned CIDR runtime index table.
-            $result = $wpdb->query( $wpdb->prepare( $sql, ...$values ) );
-            if ( $result === false ) {
-                return null;
-            }
-
-            $inserted_total += (int) $result;
-        }
-
-        return $inserted_total;
-    }
-
-    /**
-     * Convert a normalized CIDR to packed network-order start/end values.
-     *
-     * @return array{family:int,start:string,end:string}|null
-     */
     private static function cidr_to_packed_range( string $cidr ): ?array {
         if ( ! str_contains( $cidr, '/' ) ) {
             return null;
@@ -1139,127 +853,27 @@ class BlocklistService {
         ];
     }
 
-    private static function clear_range_table(): void {
-        self::sync_table_context();
-
-        try {
-            $table_name = self::blocklist_ranges_table_name();
-        } catch ( \InvalidArgumentException $e ) {
-            return;
-        }
-
-        if ( ! SchemaInspector::table_exists( $table_name ) ) {
-            return;
-        }
-
-        global $wpdb;
-        $table = self::table_identifier( $table_name );
-
-        // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,PluginCheck.Security.DirectDB.UnescapedDBParameter,WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Clears plugin-owned mysqli CIDR index rows.
-        $wpdb->query( "DELETE FROM {$table} WHERE 1=1" );
-    }
-
     private static function get_waf_blocklist_file_path(): string {
         return WP_CONTENT_DIR . '/sitefort-data/' . self::WAF_BLOCKLIST_FILE;
     }
 
     /**
-     * Check whether the blocklist table is available.
+     * @return array<string,mixed>|null
      */
-    private static function ensure_table(): bool {
-        self::sync_table_context();
-
-        if ( self::$table_ready ) {
-            return true;
+    private static function read_waf_blocklist_file(): ?array {
+        $file = self::get_waf_blocklist_file_path();
+        if ( ! is_file( $file ) ) {
+            return null;
         }
 
-        global $wpdb;
+        // A file caught mid-copy reads as unusable.
         try {
-            $table = self::blocklist_table_name();
-        } catch ( \InvalidArgumentException $e ) {
-            if ( ! self::$table_missing_logged ) {
-                sitefort_log( 'SiteFort Firewall: community blocklist table identifier is invalid. Sync and lookups are paused until the database prefix is corrected.' );
-                self::$table_missing_logged = true;
-            }
-
-            return false;
+            $data = @include $file;
+        } catch ( \Throwable $e ) {
+            return null;
         }
 
-        // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Lightweight existence check for a plugin-owned table during initialization.
-        $exists = $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $wpdb->esc_like( $table ) ) );
-        if ( $exists ) {
-            self::$table_ready = true;
-            return true;
-        }
-
-        if ( ! self::$table_missing_logged ) {
-            sitefort_log( 'SiteFort Firewall: community blocklist table is unavailable. Sync and lookups are paused until plugin storage is provisioned for this site.' );
-            self::$table_missing_logged = true;
-        }
-
-        return false;
-    }
-
-    /**
-     * Check whether the mysqli runtime CIDR range table is available.
-     */
-    private static function ensure_range_table(): bool {
-        self::sync_table_context();
-
-        if ( self::$range_table_ready ) {
-            return true;
-        }
-
-        try {
-            $table = self::blocklist_ranges_table_name();
-        } catch ( \InvalidArgumentException $e ) {
-            if ( ! self::$range_table_missing_logged ) {
-                sitefort_log( 'SiteFort Firewall: mysqli CIDR runtime table identifier is invalid. Runtime CIDR lookups are paused until the database prefix is corrected.' );
-                self::$range_table_missing_logged = true;
-            }
-
-            return false;
-        }
-
-        if ( SchemaInspector::table_exists( $table ) ) {
-            self::$range_table_ready = true;
-            return true;
-        }
-
-        if ( class_exists( Installer::class ) && method_exists( Installer::class, 'ensure_blocklist_ranges_table_schema' ) ) {
-            Installer::ensure_blocklist_ranges_table_schema();
-            SchemaInspector::flush_cache( $table );
-        }
-
-        if ( SchemaInspector::table_exists( $table ) ) {
-            self::$range_table_ready = true;
-            return true;
-        }
-
-        if ( ! self::$range_table_missing_logged ) {
-            sitefort_log( 'SiteFort Firewall: mysqli CIDR runtime table is unavailable. Runtime CIDR lookups are paused until plugin storage is provisioned for this site.' );
-            self::$range_table_missing_logged = true;
-        }
-
-        return false;
-    }
-
-    /**
-     * Reset memoized table state when execution switches to a different blog.
-     */
-    private static function sync_table_context(): void {
-        global $wpdb;
-
-        $prefix = isset( $wpdb->prefix ) ? (string) $wpdb->prefix : '';
-        if ( self::$table_context_prefix === $prefix ) {
-            return;
-        }
-
-        self::$table_context_prefix = $prefix;
-        self::$table_ready                  = false;
-        self::$range_table_ready            = false;
-        self::$table_missing_logged         = false;
-        self::$range_table_missing_logged   = false;
+        return is_array( $data ) ? $data : null;
     }
 
     private static function ensure_sync_schedule_registered(): void {
@@ -1268,163 +882,24 @@ class BlocklistService {
         }
     }
 
-    /**
-     * Acquire a sync lock for blocklist refreshes.
-     */
     private function acquire_sync_lock(): bool {
         $now = time();
 
-        if ( add_option( self::SYNC_LOCK_OPTION, $now, '', false ) ) {
+        if ( InstallationScope::add_option( self::SYNC_LOCK_OPTION, $now, '', false ) ) {
             return true;
         }
 
-        $existing = (int) get_option( self::SYNC_LOCK_OPTION, 0 );
+        $existing = (int) InstallationScope::get_option( self::SYNC_LOCK_OPTION, 0 );
         if ( $existing > 0 && ( $now - $existing ) < self::SYNC_LOCK_TTL ) {
             return false;
         }
 
-        delete_option( self::SYNC_LOCK_OPTION );
+        InstallationScope::delete_option( self::SYNC_LOCK_OPTION );
 
-        return add_option( self::SYNC_LOCK_OPTION, $now, '', false );
+        return InstallationScope::add_option( self::SYNC_LOCK_OPTION, $now, '', false );
     }
 
-    /**
-     * Release the sync lock.
-     */
     private function release_sync_lock(): void {
-        delete_option( self::SYNC_LOCK_OPTION );
-    }
-
-    /**
-     * Validate and normalize cloud blocklist entries.
-     *
-     * @param array<int,mixed> $entries
-     * @return array<int,string>
-     */
-    private function normalize_entries( array $entries ): array {
-        $normalized = [];
-
-        foreach ( $entries as $entry ) {
-            if ( ! is_string( $entry ) ) {
-                continue;
-            }
-
-            $clean = $this->normalize_entry( $entry );
-            if ( $clean === null ) {
-                continue;
-            }
-
-            $normalized[ $clean ] = true;
-        }
-
-        return array_keys( $normalized );
-    }
-
-    /**
-     * Validate a single IP/CIDR entry and return a canonical form.
-     *
-     * @return string|null
-     */
-    private function normalize_entry( string $entry ): ?string {
-        $entry = trim( $entry );
-        if ( $entry === '' ) {
-            return null;
-        }
-
-        if ( str_contains( $entry, '/' ) ) {
-            [ $subnet, $bits_raw ] = explode( '/', $entry, 2 );
-            $subnet   = trim( $subnet );
-            $bits_raw = trim( $bits_raw );
-
-            if ( ! filter_var( $subnet, FILTER_VALIDATE_IP ) || ! ctype_digit( $bits_raw ) ) {
-                return null;
-            }
-
-            $bits    = (int) $bits_raw;
-            $maxBits = filter_var( $subnet, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4 ) ? 32 : 128;
-            if ( $bits < 0 || $bits > $maxBits ) {
-                return null;
-            }
-
-            $packed = @inet_pton( $subnet );
-            if ( $packed === false ) {
-                return null;
-            }
-
-            $normalized_subnet = @inet_ntop( $packed );
-            if ( $normalized_subnet === false ) {
-                return null;
-            }
-
-            return $normalized_subnet . '/' . $bits;
-        }
-
-        if ( ! filter_var( $entry, FILTER_VALIDATE_IP ) ) {
-            return null;
-        }
-
-        $packed = @inet_pton( $entry );
-        if ( $packed === false ) {
-            return null;
-        }
-
-        $normalized_ip = @inet_ntop( $packed );
-        if ( $normalized_ip === false ) {
-            return null;
-        }
-
-        return $normalized_ip;
-    }
-
-    private static function blocklist_table_name(): string {
-        global $wpdb;
-
-        return self::validate_table_name( (string) $wpdb->prefix . self::TABLE );
-    }
-
-    private static function blocklist_ranges_table_name(): string {
-        global $wpdb;
-
-        return self::validate_table_name( (string) $wpdb->prefix . self::RANGE_TABLE );
-    }
-
-    private static function temporary_table_name( string $table, string $kind, string $suffix ): string {
-        $table = self::validate_table_name( $table );
-
-        if ( ! preg_match( '/^[A-Za-z0-9_]+$/', $kind ) || ! preg_match( '/^[A-Za-z0-9]+$/', $suffix ) ) {
-            throw new \InvalidArgumentException( 'Invalid SiteFort temporary table identifier.' );
-        }
-
-        $marker = '_' . $kind . '_' . $suffix;
-        if ( strlen( $table ) + strlen( $marker ) <= self::MAX_TABLE_IDENTIFIER_LENGTH ) {
-            return self::validate_table_name( $table . $marker );
-        }
-
-        $hash        = substr( hash( 'sha256', $table . $marker ), 0, 12 );
-        $marker      = '_' . $kind . '_' . $hash;
-        $base_length = self::MAX_TABLE_IDENTIFIER_LENGTH - strlen( $marker );
-        if ( $base_length < 1 ) {
-            throw new \InvalidArgumentException( 'Invalid SiteFort temporary table identifier.' );
-        }
-
-        return self::validate_table_name( substr( $table, 0, $base_length ) . $marker );
-    }
-
-    private static function validate_table_name( string $table ): string {
-        if (
-            $table === ''
-            || strlen( $table ) > self::MAX_TABLE_IDENTIFIER_LENGTH
-            || ! preg_match( '/^[A-Za-z0-9_]+$/', $table )
-        ) {
-            throw new \InvalidArgumentException( 'Invalid SiteFort table identifier.' );
-        }
-
-        return $table;
-    }
-
-    private static function table_identifier( string $table ): string {
-        $table = self::validate_table_name( $table );
-
-        return '`' . str_replace( '`', '``', $table ) . '`';
+        InstallationScope::delete_option( self::SYNC_LOCK_OPTION );
     }
 }

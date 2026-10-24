@@ -17,11 +17,6 @@ use SiteFort\Modules\Cloud\Services\StatePush;
  */
 class ConsoleGate {
 
-	public const LABEL_NOT_CONNECTED = 'Not Connected';
-	public const LABEL_WAITING_FOR_APPROVAL = 'Waiting for Approval';
-	public const LABEL_ALLOWED_NOT_CONNECTED = 'Enabled, Not Connected';
-	public const LABEL_CONNECTED = 'Connected';
-
 	/**
 	 * @return array{gate_allowed:bool,pending_request:bool,connected:bool,last_request_at:int,effective_state:string,label:string}
 	 */

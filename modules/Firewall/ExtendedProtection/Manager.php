@@ -10,6 +10,7 @@ use SiteFort\Includes\HostingPlatform;
 use SiteFort\Includes\IpDetector;
 use SiteFort\Includes\SafeUnserializer;
 use SiteFort\Includes\SitePathResolver;
+use SiteFort\Includes\InstallationScope;
 
 if ( ! defined( 'ABSPATH' ) ) {
     exit;
@@ -169,29 +170,29 @@ class Manager {
         // and useless to the user. Migrate the stored value off and stop
         // returning it.
         if ( HostingPlatform::is_locked_down_managed() ) {
-            if ( get_option( self::CHAINED_PREPEND_OPTION, null ) !== null ) {
-                delete_option( self::CHAINED_PREPEND_OPTION );
+            if ( InstallationScope::get_option( self::CHAINED_PREPEND_OPTION, null ) !== null ) {
+                InstallationScope::delete_option( self::CHAINED_PREPEND_OPTION );
             }
             return '';
         }
 
-        $path = (string) get_option( self::CHAINED_PREPEND_OPTION, '' );
+        $path = (string) InstallationScope::get_option( self::CHAINED_PREPEND_OPTION, '' );
         return self::normalize_chainable_prepend_path( $path, self::get_bootstrap_path() );
     }
 
     private static function set_chained_prepend_path( string $path ): void {
         if ( HostingPlatform::is_locked_down_managed() ) {
-            delete_option( self::CHAINED_PREPEND_OPTION );
+            InstallationScope::delete_option( self::CHAINED_PREPEND_OPTION );
             return;
         }
 
         $path = self::normalize_chainable_prepend_path( $path, self::get_bootstrap_path() );
         if ( $path === '' ) {
-            delete_option( self::CHAINED_PREPEND_OPTION );
+            InstallationScope::delete_option( self::CHAINED_PREPEND_OPTION );
             return;
         }
 
-        update_option( self::CHAINED_PREPEND_OPTION, $path, false );
+        InstallationScope::update_option( self::CHAINED_PREPEND_OPTION, $path, false );
     }
 
     private static function get_previous_prepend_path( string $bootstrap_path, string $server_type ): string {
@@ -854,13 +855,13 @@ class Manager {
             }
         }
 
-        delete_option( self::BOOTSTRAP_VERSION_OPTION );
+        InstallationScope::delete_option( self::BOOTSTRAP_VERSION_OPTION );
         if ( ! self::persist_runtime_state( false, self::LAYER_NONE, 'uninstall' ) ) {
             $errors[] = __('Could not persist the Server-Level WAF disabled state.', 'sitefort');
         }
 
-        delete_option( self::CHAINED_PREPEND_OPTION );
-        delete_option( 'sitefort_waf_policy_signature' );
+        InstallationScope::delete_option( self::CHAINED_PREPEND_OPTION );
+        InstallationScope::delete_option( 'sitefort_waf_policy_signature' );
         $runtime_payload_cleanup = self::delete_runtime_config_payloads();
         if ( ! empty( $runtime_payload_cleanup['errors'] ) ) {
             $errors = array_merge( $errors, $runtime_payload_cleanup['errors'] );
@@ -1524,7 +1525,7 @@ class Manager {
     private static function probe_runtime_activation( string $bootstrap_path, bool $use_cache = true ): ?bool {
         $cache_key = self::probe_cache_key( $bootstrap_path );
         if ( $use_cache && $cache_key !== '' && function_exists( 'get_transient' ) ) {
-            $cached = get_transient( $cache_key );
+            $cached = InstallationScope::get_transient( $cache_key );
             if ( $cached === 'true' ) {
                 return true;
             }
@@ -1533,10 +1534,10 @@ class Manager {
             }
         }
 
-        $result = self::probe_runtime_activation_uncached( $bootstrap_path );
+        $result = self::probe_runtime_activation_uncached();
 
         if ( $cache_key !== '' && is_bool( $result ) && ( $use_cache || $result ) && function_exists( 'set_transient' ) ) {
-            set_transient( $cache_key, $result ? 'true' : 'false', self::ACTIVATION_PROBE_CACHE_TTL );
+            InstallationScope::set_transient( $cache_key, $result ? 'true' : 'false', self::ACTIVATION_PROBE_CACHE_TTL );
         }
 
         return $result;
@@ -1557,7 +1558,7 @@ class Manager {
 
         $key = self::probe_cache_key( self::get_bootstrap_path() );
         if ( $key !== '' ) {
-            delete_transient( $key );
+            InstallationScope::delete_transient( $key );
         }
     }
 
@@ -1826,7 +1827,7 @@ class Manager {
     }
 
     private static function clear_operation_cooldown(): void {
-        delete_option( self::RUNTIME_TRANSITION_OPTION );
+        InstallationScope::delete_option( self::RUNTIME_TRANSITION_OPTION );
         self::flush_runtime_option_cache( self::RUNTIME_TRANSITION_OPTION );
     }
 
@@ -1883,7 +1884,7 @@ class Manager {
         ];
     }
 
-    private static function probe_runtime_activation_uncached( string $bootstrap_path ): ?bool {
+    private static function probe_runtime_activation_uncached(): ?bool {
         if ( ! function_exists( 'home_url' ) || ! function_exists( 'wp_remote_get' ) ) {
             return null;
         }
@@ -2064,7 +2065,11 @@ class Manager {
             return false;
         }
 
-        $config = @include $path;
+        try {
+            $config = @include $path;
+        } catch ( \Throwable $e ) {
+            return false;
+        }
         if ( ! is_array( $config ) ) {
             return false;
         }
@@ -2185,7 +2190,7 @@ class Manager {
 
     private static function set_runtime_desired_enabled( bool $enabled ): bool {
         $value = $enabled ? '1' : '0';
-        update_option( self::RUNTIME_ENABLED_OPTION, $value, false );
+        InstallationScope::update_option( self::RUNTIME_ENABLED_OPTION, $value, false );
         self::flush_runtime_option_cache( self::RUNTIME_ENABLED_OPTION );
 
         return self::option_value_persisted( self::RUNTIME_ENABLED_OPTION, $value );
@@ -2205,7 +2210,7 @@ class Manager {
             $layer = self::LAYER_NONE;
         }
 
-        update_option( self::RUNTIME_LAYER_OPTION, $layer, false );
+        InstallationScope::update_option( self::RUNTIME_LAYER_OPTION, $layer, false );
         self::flush_runtime_option_cache( self::RUNTIME_LAYER_OPTION );
 
         return self::option_value_persisted( self::RUNTIME_LAYER_OPTION, $layer );
@@ -2243,14 +2248,14 @@ class Manager {
             return $stored_value === null ? null : (string) $stored_value;
         }
 
-        $value = get_option( $option_name, self::OPTION_MISSING );
+        $value = InstallationScope::get_option( $option_name, self::OPTION_MISSING );
         return $value === self::OPTION_MISSING ? null : (string) $value;
     }
 
     private static function runtime_options_table_identifier(): ?string {
         global $wpdb;
 
-        $table_name = isset( $wpdb->options ) ? (string) $wpdb->options : '';
+        $table_name = isset( $wpdb->options ) ? (string) InstallationScope::options_table() : '';
         if (
             $table_name === ''
             || strlen( $table_name ) > 64
@@ -2264,9 +2269,9 @@ class Manager {
 
     private static function flush_runtime_option_cache( string $option_name ): void {
         if ( function_exists( 'wp_cache_delete' ) ) {
-            wp_cache_delete( $option_name, 'options' );
-            wp_cache_delete( 'alloptions', 'options' );
-            wp_cache_delete( 'notoptions', 'options' );
+            InstallationScope::invalidate_option_cache( $option_name );
+            InstallationScope::invalidate_option_cache( 'alloptions' );
+            InstallationScope::invalidate_option_cache( 'notoptions' );
         }
     }
 
@@ -2285,7 +2290,7 @@ class Manager {
             'runtime_cache_window' => ! empty( $payload['runtime_cache_window'] ),
         ];
 
-        update_option( self::RUNTIME_TRANSITION_OPTION, $state, false );
+        InstallationScope::update_option( self::RUNTIME_TRANSITION_OPTION, $state, false );
         self::flush_runtime_option_cache( self::RUNTIME_TRANSITION_OPTION );
     }
 
@@ -2331,7 +2336,7 @@ class Manager {
             'updated_at' => time(),
         ];
 
-        update_option( self::RUNTIME_MUTATION_OPTION, $payload, false );
+        InstallationScope::update_option( self::RUNTIME_MUTATION_OPTION, $payload, false );
         self::flush_runtime_option_cache( self::RUNTIME_MUTATION_OPTION );
     }
 
@@ -2565,8 +2570,8 @@ class Manager {
     }
 
     private static function mark_bootstrap_version(): void {
-        if ( defined( 'SITEFORT_VERSION' ) ) {
-            update_option( self::BOOTSTRAP_VERSION_OPTION, (string) SITEFORT_VERSION, false );
+        if ( defined( 'SITEFORT_VERSION' ) && InstallationScope::get_option( self::BOOTSTRAP_VERSION_OPTION ) !== (string) SITEFORT_VERSION ) {
+            InstallationScope::update_option( self::BOOTSTRAP_VERSION_OPTION, (string) SITEFORT_VERSION, false );
         }
     }
 

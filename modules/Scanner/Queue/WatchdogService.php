@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace SiteFort\Modules\Scanner\Queue;
 
 use SiteFort\Modules\Scanner\Service\ScannerMaintenanceService;
+use SiteFort\Includes\InstallationScope;
 
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;
@@ -72,11 +73,11 @@ class WatchdogService {
 			return;
 		}
 
-		$migrated = (int) get_option( self::MIGRATION_OPTION, 0 ) >= self::MIGRATION_VERSION;
-		if ( $migrated && ! $force && get_transient( self::PROBE_TRANSIENT ) ) {
+		$migrated = (int) InstallationScope::get_option( self::MIGRATION_OPTION, 0 ) >= self::MIGRATION_VERSION;
+		if ( $migrated && ! $force && InstallationScope::get_transient( self::PROBE_TRANSIENT ) ) {
 			return;
 		}
-		set_transient( self::PROBE_TRANSIENT, 1, DAY_IN_SECONDS );
+		InstallationScope::set_transient( self::PROBE_TRANSIENT, 1, DAY_IN_SECONDS );
 
 		self::load_maintenance_service();
 		if ( ! ScannerMaintenanceService::ensure_scheduled() ) {
@@ -105,7 +106,7 @@ class WatchdogService {
 			return;
 		}
 
-		update_option( self::MIGRATION_OPTION, self::MIGRATION_VERSION, false );
+		InstallationScope::update_option( self::MIGRATION_OPTION, self::MIGRATION_VERSION, false );
 	}
 
 	private static function load_maintenance_service(): void {

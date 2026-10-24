@@ -24,6 +24,14 @@ class MasterKey {
 	/** @var array|null Last error from get() for downstream diagnostics. */
 	private static ?array $last_error = null;
 
+	public const ROTATION_COMMIT_OPTION = 'sitefort_key_rotation_commit';
+	/** @var string|null Database-session lock serializing encryption with persistence. */
+	private static ?string $write_lock = null;
+	private static bool $rotation_writer = false;
+	private static int $scope_depth = 0;
+	private static bool $hold_until_shutdown = false;
+	private static bool $shutdown_registered = false;
+
 	/**
 	 * Load the 32-byte master key or create it on first use.
 	 *
@@ -31,6 +39,10 @@ class MasterKey {
 	 * @throws \RuntimeException If the key cannot be loaded or created.
 	 */
 	public static function get(): string {
+		if ( ! self::$rotation_writer && file_exists( self::rotation_journal_path() ) ) {
+			return self::get_rotation_recovery_key();
+		}
+
 		if ( null !== self::$cache ) {
 			return self::$cache;
 		}
@@ -139,6 +151,209 @@ class MasterKey {
 	 */
 	public static function get_key_file_path(): string {
 		return WP_CONTENT_DIR . '/' . self::DATA_DIR_NAME . '/' . self::KEY_FILE_NAME;
+	}
+
+	public static function rotation_journal_path(): string {
+		return self::get_key_file_path() . '.rotation.php';
+	}
+
+	public static function rotation_backup_path(): string {
+		// A PHP response returns without exposing the recovery key as static text.
+		return self::get_key_file_path() . '.rotation-backup.php';
+	}
+
+	/**
+	 * Serialize encryption through persistence, not just the cipher call. An old
+	 * request must not save old-key ciphertext after rotation has committed.
+	 * MySQL releases this session lock if the connection/process dies.
+	 *
+	 * @throws \RuntimeException When rotation or database failure prevents a safe write.
+	 */
+	public static function prepare_for_encryption( bool $refresh = true ): void {
+		$already_locked = self::$write_lock !== null;
+		self::acquire_write_lock();
+		if ( 0 === self::$scope_depth ) {
+			// The caller persists outside a scope, so keep the lock until shutdown.
+			self::$hold_until_shutdown = true;
+		}
+		if ( ! self::$rotation_writer && file_exists( self::rotation_journal_path() ) ) {
+			// phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- Plain-text message returned through REST; escaped where it is rendered.
+			throw new \RuntimeException( __( 'Encryption key rotation needs recovery. Retry the rotation before changing encrypted data.', 'sitefort' ) );
+		}
+		if ( $refresh && ! $already_locked && ( file_exists( self::get_key_file_path() ) || null !== self::get_configured_constant_key() ) ) {
+			// An older request may have waited while another process rotated.
+			self::$cache = self::read_persisted_key();
+		}
+	}
+
+	/**
+	 * Hold the write lock only while $callback encrypts and persists.
+	 *
+	 * @throws \RuntimeException When the lock is unavailable or rotation needs recovery.
+	 */
+	public static function encryption_scope( callable $callback ) {
+		self::$scope_depth++;
+		try {
+			self::prepare_for_encryption();
+			return $callback();
+		} finally {
+			self::$scope_depth--;
+			if ( 0 === self::$scope_depth && ! self::$hold_until_shutdown && ! self::$rotation_writer ) {
+				self::release_write_lock();
+			}
+		}
+	}
+
+	public static function acquire_write_lock(): void {
+		global $wpdb;
+		if ( self::$write_lock !== null ) {
+			self::assert_write_lock();
+			return;
+		}
+		// Replica-routing drop-ins (HyperDB, LudicrousDB) must keep the lock and its checks on one connection.
+		if ( method_exists( $wpdb, 'send_reads_to_masters' ) ) {
+			$wpdb->send_reads_to_masters();
+		}
+
+		$name = 'sitefort_key_' . substr( hash( 'sha256', ( defined( 'DB_NAME' ) ? DB_NAME : '' ) . '|' . $wpdb->base_prefix ), 0, 48 );
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Installation-wide connection-owned lock; never reclaimed by expiry.
+		$locked = $wpdb->get_var( $wpdb->prepare( 'SELECT GET_LOCK(%s, 2)', $name ) );
+		if ( (string) $locked !== '1' ) {
+			// phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- Plain-text message returned through REST; escaped where it is rendered.
+			throw new \RuntimeException( __( 'Encrypted data is being updated. Please try again in a moment.', 'sitefort' ) );
+		}
+		self::$write_lock = $name;
+		if ( ! self::$shutdown_registered ) {
+			self::$shutdown_registered = true;
+			register_shutdown_function( [ self::class, 'release_write_lock' ] );
+		}
+	}
+
+	public static function assert_write_lock(): void {
+		global $wpdb;
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Detect reconnects before another key/data write.
+		$owned = self::$write_lock !== null ? $wpdb->get_var( $wpdb->prepare( 'SELECT IS_USED_LOCK(%s) = CONNECTION_ID()', self::$write_lock ) ) : null;
+		if ( (string) $owned !== '1' ) {
+			// phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- Plain-text message returned through REST; escaped where it is rendered.
+			throw new \RuntimeException( __( 'The encryption write lock was lost. Please retry after checking database connectivity.', 'sitefort' ) );
+		}
+	}
+
+	public static function release_write_lock(): void {
+		if ( self::$write_lock === null ) {
+			return;
+		}
+		global $wpdb;
+		$name = self::$write_lock;
+		self::$write_lock = null;
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- RELEASE_LOCK cannot delete another connection's lock.
+		$wpdb->get_var( $wpdb->prepare( 'SELECT RELEASE_LOCK(%s)', $name ) );
+	}
+
+	public static function begin_rotation(): void {
+		if ( self::$rotation_writer ) {
+			// phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- Plain-text message returned through REST; escaped where it is rendered.
+			throw new \RuntimeException( __( 'A key rotation is already in progress.', 'sitefort' ) );
+		}
+		self::acquire_write_lock();
+		self::$hold_until_shutdown = true;
+		if ( ! file_exists( self::rotation_journal_path() ) ) {
+			self::$cache = self::read_persisted_key();
+		}
+		self::$rotation_writer = true;
+	}
+
+	public static function end_rotation(): void {
+		self::$rotation_writer = false;
+		// Keep the session lock through shutdown: later hooks may still persist
+		// ciphertext generated by this request.
+	}
+
+	/** Read the on-disk key, including a constant changed after this request booted. */
+	public static function read_persisted_key(): string {
+		if ( null === self::get_configured_constant_key() ) {
+			return self::load_from_file( self::get_key_file_path() );
+		}
+		$path = self::resolve_wp_config_path();
+		$content = is_string( $path ) ? self::read_file_contents( $path ) : false;
+		if ( is_string( $content ) && preg_match( '/define\s*\(\s*[\'\"]SITEFORT_MASTER_KEY[\'\"]\s*,\s*[\'\"]([A-Za-z0-9+\/=]+)[\'\"]\s*\)/', $content, $matches ) ) {
+			$key = base64_decode( $matches[1], true );
+			if ( is_string( $key ) && strlen( $key ) === self::KEY_BYTES ) {
+				return $key;
+			}
+		}
+		// Constants supplied by a host/environment are valid for encryption even
+		// when wp-config.php has no literal define that the rotation tool can edit.
+		$configured = self::get_configured_constant_key();
+		$key = base64_decode( $configured['value'], true );
+		if ( is_string( $key ) && strlen( $key ) === self::KEY_BYTES ) {
+			return $key;
+		}
+		// phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- Plain-text message returned through REST; escaped where it is rendered.
+		throw new \RuntimeException( __( 'The persisted encryption key could not be verified.', 'sitefort' ) );
+	}
+
+	/** @return true|\WP_Error */
+	public static function write_rotation_backup( string $key ) {
+		self::assert_write_lock();
+		return self::write_key_file_payload( self::rotation_backup_path(), $key, 'Rotation recovery', true );
+	}
+
+	/** @return array<string,string>|null */
+	public static function read_rotation_journal(): ?array {
+		$path = self::rotation_journal_path();
+		if ( ! file_exists( $path ) ) {
+			return null;
+		}
+		$raw = self::read_file_contents( $path );
+		$data = is_string( $raw ) && GuardedDataFile::has_guard_prefix( $raw ) ? json_decode( GuardedDataFile::strip_guard( $raw ), true ) : null;
+		if ( ! is_array( $data ) || ! isset( $data['old_hash'], $data['new_hash'], $data['commit'], $data['source'] )
+			|| ! is_string( $data['old_hash'] ) || ! is_string( $data['new_hash'] ) || ! is_string( $data['commit'] ) || ! is_string( $data['source'] )
+			|| ! preg_match( '/^[a-f0-9]{64}$/D', $data['old_hash'] ) || ! preg_match( '/^[a-f0-9]{64}$/D', $data['new_hash'] )
+			|| ! preg_match( '/^[a-f0-9]{64}$/D', $data['commit'] ) || ! in_array( $data['source'], [ 'file', 'constant' ], true ) ) {
+			// phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- Plain-text message returned through REST; escaped where it is rendered.
+			throw new \RuntimeException( __( 'The encryption rotation recovery record is invalid. Preserve its backup files for recovery.', 'sitefort' ) );
+		}
+		return $data;
+	}
+
+	/** Fresh read bypasses WordPress/persistent caches and sees only committed state. */
+	public static function rotation_was_committed( array $journal ): bool {
+		global $wpdb;
+		$table = (string) InstallationScope::options_table();
+		if ( ! preg_match( '/^[A-Za-z0-9_]{1,64}$/D', $table ) ) {
+			throw new \RuntimeException( 'Invalid encryption recovery table.' );
+		}
+		// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared,WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Identifier validated above; value bound; recovery must bypass caches.
+		$value = $wpdb->get_var( $wpdb->prepare( "SELECT option_value FROM `{$table}` WHERE option_name = %s", self::ROTATION_COMMIT_OPTION ) );
+		if ( $wpdb->last_error !== '' ) {
+			// phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- Plain-text message returned through REST; escaped where it is rendered.
+			throw new \RuntimeException( __( 'The database could not verify encryption rotation. Retry after restoring database connectivity.', 'sitefort' ) );
+		}
+		return is_string( $value ) && hash_equals( $journal['commit'], $value );
+	}
+
+	/**
+	 * While a journal exists, database commit state selects the matching key.
+	 * A crash between filesystem replacement and COMMIT must not lock users out.
+	 */
+	public static function get_rotation_recovery_key(): string {
+		$journal = self::read_rotation_journal();
+		$expected = self::rotation_was_committed( $journal ) ? $journal['new_hash'] : $journal['old_hash'];
+		try {
+			$key = self::read_persisted_key();
+			if ( hash_equals( $expected, hash( 'sha256', $key ) ) ) {
+				return $key;
+			}
+		} catch ( \RuntimeException $exception ) {
+			// A verified recovery backup may still match the committed database.
+		}
+		$key = self::load_from_file( self::rotation_backup_path() );
+		if ( ! hash_equals( $expected, hash( 'sha256', $key ) ) ) {
+			// phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- Plain-text message returned through REST; escaped where it is rendered.
+			throw new \RuntimeException( __( 'No encryption key matches the rotation recovery record. Preserve the backups and restore the matching key.', 'sitefort' ) );
+		}
+		return $key;
 	}
 
 	/**
@@ -275,6 +490,7 @@ class MasterKey {
 		];
 
 		// phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- Plain-text exception, not HTML output.
+		// phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- Plain-text message returned through REST; escaped where it is rendered.
 		throw new \RuntimeException( __( 'Cannot persist the SiteFort encryption key locally.', 'sitefort' ) );
 	}
 
@@ -657,6 +873,12 @@ class MasterKey {
 	 * @return true|\WP_Error True on success, WP_Error on failure.
 	 */
 	public static function write_key_file( string $key ) {
+		try {
+			// Restoration must also work when the previous key is unreadable.
+			self::prepare_for_encryption( false );
+		} catch ( \RuntimeException $exception ) {
+			return new \WP_Error( 'encryption_write_busy', $exception->getMessage(), [ 'status' => 409 ] );
+		}
 		if ( strlen( $key ) !== self::KEY_BYTES ) {
 			return new \WP_Error( 'invalid_key', sprintf( /* translators: %d: required key length in bytes. */ __( 'Key must be exactly %d bytes.', 'sitefort' ), self::KEY_BYTES ) );
 		}
@@ -745,8 +967,8 @@ class MasterKey {
 			];
 		}
 
-		$backup = $wp_config . '.sitefort-key-backup-' . self::random_suffix();
-		if ( ! self::copy_path( $wp_config, $backup ) ) {
+		$backup = $wp_config . '.sitefort-key-backup-' . self::random_suffix() . '.php';
+		if ( ! self::copy_path( $wp_config, $backup, 0600 ) ) {
 			return new \WP_Error( 'config_backup_failed', __( 'Could not create backup of wp-config.php.', 'sitefort' ) );
 		}
 

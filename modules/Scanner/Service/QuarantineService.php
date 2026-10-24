@@ -553,6 +553,28 @@ class QuarantineService {
             return new \WP_Error( 'quarantine_destination_unwritable', __( 'SiteFort could not create the quarantine storage path.', 'sitefort' ) );
         }
 
+        try {
+            $item_id = \SiteFort\Includes\MasterKey::encryption_scope(
+                fn() => $this->encrypt_and_record( $validated, $blob_abs_path, $blob_rel_path, $issue_row, $mode, $source_action, $user_id )
+            );
+        } catch ( \RuntimeException $exception ) {
+            return new \WP_Error( 'quarantine_key_busy', $exception->getMessage() );
+        }
+        if ( is_wp_error( $item_id ) ) {
+            return $item_id;
+        }
+
+        $item = QuarantineRepository::get_by_id( (int) $item_id );
+        if ( ! is_array( $item ) ) {
+            @unlink( $blob_abs_path ); // phpcs:ignore WordPress.WP.AlternativeFunctions.unlink_unlink
+            QuarantineRepository::delete_item( (int) $item_id );
+            return new \WP_Error( 'quarantine_manifest_read_failed', __( 'SiteFort could not verify the new quarantine record.', 'sitefort' ) );
+        }
+
+        return $item;
+    }
+
+    private function encrypt_and_record( array $validated, string $blob_abs_path, string $blob_rel_path, array $issue_row, string $mode, string $source_action, int $user_id ) {
         $encrypted = QuarantineCipher::encrypt_file( (string) $validated['absolute_path'], $blob_abs_path );
         if ( is_wp_error( $encrypted ) ) {
             return $encrypted;
@@ -589,14 +611,7 @@ class QuarantineService {
             return new \WP_Error( 'quarantine_manifest_write_failed', __( 'SiteFort could not save the quarantine record.', 'sitefort' ) );
         }
 
-        $item = QuarantineRepository::get_by_id( (int) $item_id );
-        if ( ! is_array( $item ) ) {
-            @unlink( $blob_abs_path ); // phpcs:ignore WordPress.WP.AlternativeFunctions.unlink_unlink
-            QuarantineRepository::delete_item( (int) $item_id );
-            return new \WP_Error( 'quarantine_manifest_read_failed', __( 'SiteFort could not verify the new quarantine record.', 'sitefort' ) );
-        }
-
-        return $item;
+        return (int) $item_id;
     }
 
     private function ensure_storage_ready() {

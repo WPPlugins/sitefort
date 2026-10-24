@@ -13,6 +13,7 @@ use SiteFort\Modules\Firewall\FirewallSettings;
 use SiteFort\Modules\Firewall\IpBlocking;
 use SiteFort\Modules\Firewall\SafeNetwork\SafeNetworkRanges;
 use SiteFort\Modules\Firewall\SearchTrust\SearchTrustScopeBuilder;
+use SiteFort\Includes\InstallationScope;
 
 if ( ! defined( 'ABSPATH' ) ) {
     exit;
@@ -37,8 +38,8 @@ class ConfigWriter {
         if ( $mysqli_runtime ) {
             $managed_state_written = WafRuntimeStore::put( WafRuntimeStore::KEY_BOOTSTRAP_CONFIG, $config );
         } else {
+            // The blocklist index stays for in-WordPress lookups.
             WafRuntimeStore::delete( WafRuntimeStore::KEY_BOOTSTRAP_CONFIG );
-            WafRuntimeStore::delete( WafRuntimeStore::KEY_BLOCKLIST_META );
         }
 
         $data_dir    = Manager::get_data_dir();
@@ -81,8 +82,10 @@ class ConfigWriter {
     /**
      * @return array<string,mixed>
      */
-    public static function build_config( ?array $settings = null, bool $runtime_context = false, bool $refresh_managed_runtime_artifacts = true ): array {
-        global $wpdb;
+    public static function build_config( ?array $settings = null, bool $runtime_context = false, bool $refresh_blocklist_index = true ): array {
+        if ( ! InstallationScope::is_owner() ) {
+            return InstallationScope::on_owner( [ self::class, 'build_config' ], $settings, $runtime_context, $refresh_blocklist_index );
+        }
 
         $settings = is_array( $settings )
             ? FirewallSettings::sanitize( $settings )
@@ -136,8 +139,8 @@ class ConfigWriter {
         );
         $search_exception_scope = SearchTrustScopeBuilder::build_from_wordpress();
         $runtime_storage_backend = Manager::get_runtime_storage_backend();
-        if ( $runtime_storage_backend === 'mysqli' && $refresh_managed_runtime_artifacts ) {
-            BlocklistService::ensure_managed_runtime_artifacts_current();
+        if ( $refresh_blocklist_index ) {
+            BlocklistService::ensure_index_current();
         }
         $verification_secret = SiteFortKeyManager::get_server_verification_secret();
 
@@ -148,8 +151,8 @@ class ConfigWriter {
             'search_trust_dns_verifier_file' => trailingslashit( SITEFORT_PLUGIN_DIR ) . 'modules/Firewall/SearchTrust/SearchTrustDnsVerifier.php',
             'request_provenance_file' => trailingslashit( SITEFORT_PLUGIN_DIR ) . 'includes/RequestProvenance.php',
             'runtime_storage_backend' => $runtime_storage_backend,
-            'db_table_prefix' => isset( $wpdb->prefix ) ? (string) $wpdb->prefix : '',
-            'blog_id' => function_exists( 'get_current_blog_id' ) ? (int) get_current_blog_id() : 1,
+            'db_table_prefix' => InstallationScope::table_prefix(),
+            'blog_id' => InstallationScope::owner_blog_id(),
             'origin_enforcement_mode' => FirewallConfigService::get_origin_enforcement_mode( $settings ),
             'policy' => [
                 'allowlisted_ips' => array_values(
@@ -210,7 +213,7 @@ class ConfigWriter {
      * Build absolute URL paths that may use the temporary admin-IP recovery
      * bypass before WordPress authentication is available.
      *
-     * @return array{ips:array<int,string>,exact_paths:array<int,string>,prefix_paths:array<int,string>}
+     * @return array{ips:array<int,string>,exact_paths:array<int,string>,prefix_paths:array<int,string>,site_prefixed:bool}
      */
     private static function build_admin_recovery_policy(): array {
         $base_path = trim( (string) wp_parse_url( home_url( '/' ), PHP_URL_PATH ), '/' );
@@ -253,6 +256,8 @@ class ConfigWriter {
             ),
             'exact_paths'  => $exact_paths,
             'prefix_paths' => $prefix_paths,
+            // Subdirectory network sites prefix these paths with their own slug.
+            'site_prefixed' => is_multisite() && ! is_subdomain_install(),
         ];
     }
 
@@ -266,7 +271,7 @@ class ConfigWriter {
         }
 
         DataDirectoryProtection::record_runtime_ok();
-        update_option( 'sitefort_waf_policy_signature', $policy_signature, false );
+        InstallationScope::update_option( 'sitefort_waf_policy_signature', $policy_signature, false );
 
         return true;
     }

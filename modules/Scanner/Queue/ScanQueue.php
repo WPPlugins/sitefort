@@ -11,6 +11,7 @@ use SiteFort\Modules\Scanner\Repository\TaskQueueRepository;
 use SiteFort\Modules\Scanner\Service\DatabaseDomainDiscovery;
 use SiteFort\Modules\Scanner\Service\DomainScanState;
 use SiteFort\Modules\Scanner\Service\ScanStatusService;
+use SiteFort\Includes\InstallationScope;
 
 if ( ! defined( 'ABSPATH' ) ) {
     exit;
@@ -24,6 +25,8 @@ class ScanQueue {
     public const SYSTEM_CHECKS = [ 'reputation', 'users', 'content', 'sensitive_data', 'vulnerabilities' ];
     public const SYSTEM_CHECK_PRIORITY = 90;
     public const CONTROLLED_STOP_CODES = [ 'user_stopped', 'console_stopped', 'plugin_deactivated', 'plugin_reset', 'credits_exhausted' ];
+    /** Scan-state field holding the file counts of the last completed scan. */
+    public const FILE_SUMMARY_FIELD = 'last_scan_file_summary';
     private const SYSTEM_CHECK_INITIAL_DELAY_SECONDS = 5;
 
     /** @var ScanQueueRepository */
@@ -160,8 +163,8 @@ class ScanQueue {
         $insert_id = self::$repo->create_if_no_active( $data );
         if ( $insert_id ) {
             // Winner-only reset. These must only run after we own queue creation.
-            delete_transient( 'sitefort_cloud_fail_count' );
-            delete_transient( 'sitefort_last_scan_alert' );
+            InstallationScope::delete_transient( 'sitefort_cloud_fail_count' );
+            InstallationScope::delete_transient( 'sitefort_last_scan_alert' );
             \SiteFort\Includes\SettingsStore::delete_field( \SiteFort\Includes\SettingsStore::COL_STATE, 'last_scan_failure_context' );
 
             if ( class_exists( 'SiteFort\\Modules\\Scanner\\Service\\ScanLogger' ) ) {
@@ -232,9 +235,9 @@ class ScanQueue {
     private static function reset_scan_runtime_tables(): void {
         global $wpdb;
 
-        $cloud_jobs_table  = $wpdb->prefix . 'sitefort_cloud_jobs';
+        $cloud_jobs_table  = InstallationScope::table_prefix() . 'sitefort_cloud_jobs';
         $cloud_jobs_identifier = self::table_identifier( $cloud_jobs_table );
-        $file_states_table = $wpdb->prefix . 'sitefort_file_states';
+        $file_states_table = InstallationScope::table_prefix() . 'sitefort_file_states';
         $file_states_identifier = self::table_identifier( $file_states_table );
 
         $deleted_jobs = 0;
@@ -463,6 +466,13 @@ class ScanQueue {
             return false;
         }
 
+        // Saved before the scan turns complete so the async purge never outruns it.
+        \SiteFort\Includes\SettingsStore::set_field(
+            \SiteFort\Includes\SettingsStore::COL_STATE,
+            self::FILE_SUMMARY_FIELD,
+            ( new FileStateRepository( false ) )->completion_summary( (string) $queue['job_id'] )
+        );
+
         $completed_at = time();
         if ( false === self::$repo->update( $queue['id'], [
             'status'     => 'complete',
@@ -473,7 +483,7 @@ class ScanQueue {
         \SiteFort\Includes\SettingsStore::set_field( \SiteFort\Includes\SettingsStore::COL_STATE, 'last_scan_status', 'complete' );
         \SiteFort\Includes\SettingsStore::set_field( \SiteFort\Includes\SettingsStore::COL_STATE, 'last_scan_time', $completed_at );
         \SiteFort\Includes\SettingsStore::delete_field( \SiteFort\Includes\SettingsStore::COL_STATE, 'last_scan_failure_context' );
-        delete_transient( 'sitefort_last_scan_alert' );
+        InstallationScope::delete_transient( 'sitefort_last_scan_alert' );
 
         $completed_count = (int) \SiteFort\Includes\SettingsStore::get_field( \SiteFort\Includes\SettingsStore::COL_STATE, 'scans_completed', 0 );
         \SiteFort\Includes\SettingsStore::set_field( \SiteFort\Includes\SettingsStore::COL_STATE, 'scans_completed', (string) ( $completed_count + 1 ) );
@@ -531,6 +541,7 @@ class ScanQueue {
         }
 
         self::cleanup_runtime_state( (string) $queue['id'] );
+        \SiteFort\Modules\Scanner\Service\ScannerMaintenanceService::schedule_post_scan_purge();
 
         return $queue;
     }
@@ -792,12 +803,12 @@ class ScanQueue {
             'sitefort_deep_analysis_credit_exhausted_',
             'sitefort_deep_analysis_credit_summary_logged_',
         ] as $prefix ) {
-            delete_transient( $prefix . $scan_id );
+            InstallationScope::delete_transient( $prefix . $scan_id );
         }
 
         // Per-scan resume cursors.
-        delete_option( 'sitefort_user_scan_cursor_' . sanitize_key( $scan_id ) );
-        delete_transient( 'sitefort_sensitive_scan_cursor_' . sanitize_key( $scan_id ) );
+        InstallationScope::delete_option( 'sitefort_user_scan_cursor_' . sanitize_key( $scan_id ) );
+        InstallationScope::delete_transient( 'sitefort_sensitive_scan_cursor_' . sanitize_key( $scan_id ) );
 
 		try {
 			if ( ! ReputationRepository::cleanup_scan( $scan_id ) ) {
@@ -807,6 +818,7 @@ class ScanQueue {
 			sitefort_log( 'SiteFort reputation working-table cleanup failed: ' . $e->getMessage() );
 		}
 		DatabaseDomainDiscovery::reset( $scan_id );
+		\SiteFort\Modules\Scanner\ContentScanner::clear_progress( $scan_id );
 		DomainScanState::clear( $scan_id );
 
         // Scan is terminal; the minute resume ticker has nothing left to do.
@@ -934,7 +946,7 @@ class ScanQueue {
         }
 
         global $wpdb;
-        $table = self::table_identifier( $wpdb->prefix . 'sitefort_scan_queue' );
+        $table = self::table_identifier( InstallationScope::table_prefix() . 'sitefort_scan_queue' );
 
         // phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,PluginCheck.Security.DirectDB.UnescapedDBParameter,WordPress.DB.PreparedSQL.InterpolatedNotPrepared
         $val = (string) $wpdb->get_var(
@@ -947,12 +959,12 @@ class ScanQueue {
 
         $val = trim( $val );
         if ( $val !== '' ) {
-            set_transient( 'sitefort_scan_sig_version_' . $scan_id, $val, DAY_IN_SECONDS );
+            InstallationScope::set_transient( 'sitefort_scan_sig_version_' . $scan_id, $val, DAY_IN_SECONDS );
             $memo[ $scan_id ] = $val;
             return $val;
         }
 
-        $cached = get_transient( 'sitefort_scan_sig_version_' . $scan_id );
+        $cached = InstallationScope::get_transient( 'sitefort_scan_sig_version_' . $scan_id );
         if ( is_string( $cached ) && $cached !== '' ) {
             $memo[ $scan_id ] = $cached;
             return $cached;
@@ -985,7 +997,7 @@ class ScanQueue {
         }
 
         global $wpdb;
-        $table_name = $wpdb->prefix . 'sitefort_scan_queue';
+        $table_name = InstallationScope::table_prefix() . 'sitefort_scan_queue';
         if ( '' === $scan_id || empty( $versions ) || ! \SiteFort\Core\Database\SchemaInspector::has_columns( $table_name, [ 'feed_versions' ] ) ) {
             return;
         }
@@ -1011,7 +1023,7 @@ class ScanQueue {
 
         if ( ! isset( $memo[ $scan_id ] ) ) {
             global $wpdb;
-            $table_name = $wpdb->prefix . 'sitefort_scan_queue';
+            $table_name = InstallationScope::table_prefix() . 'sitefort_scan_queue';
             if ( ! \SiteFort\Core\Database\SchemaInspector::has_columns( $table_name, [ 'feed_versions' ] ) ) {
                 return null;
             }

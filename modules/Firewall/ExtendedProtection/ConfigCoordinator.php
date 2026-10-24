@@ -9,6 +9,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 use SiteFort\Modules\Firewall\FirewallConfigService;
+use SiteFort\Includes\InstallationScope;
 
 if ( ! class_exists( WafRuntimeStore::class, false ) ) {
 	require_once __DIR__ . '/WafRuntimeStore.php';
@@ -27,7 +28,7 @@ final class ConfigCoordinator {
 
 			$effective_settings = FirewallConfigService::load_runtime_effective_settings();
 			$expected_config    = ConfigWriter::build_config( $effective_settings, true, false );
-			$stored_signature_missing = (string) get_option( 'sitefort_waf_policy_signature', '' ) === '';
+			$stored_signature_missing = (string) InstallationScope::get_option( 'sitefort_waf_policy_signature', '' ) === '';
 
 			if ( $stored_signature_missing || self::config_needs_refresh( $expected_config ) || self::managed_runtime_config_needs_refresh( $expected_config ) ) {
 				if ( ! ConfigWriter::write( $effective_settings, false ) ) {
@@ -38,7 +39,7 @@ final class ConfigCoordinator {
 			$expected_signature = self::config_signature( $expected_config );
 
 			return $expected_signature !== ''
-				&& hash_equals( $expected_signature, (string) get_option( 'sitefort_waf_policy_signature', '' ) )
+				&& hash_equals( $expected_signature, (string) InstallationScope::get_option( 'sitefort_waf_policy_signature', '' ) )
 				&& ! self::config_needs_refresh( $expected_config )
 				&& ! self::managed_runtime_config_needs_refresh( $expected_config );
 		} );

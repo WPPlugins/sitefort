@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace SiteFort\Modules\Scanner\FileIntegrity;
 
+use SiteFort\Includes\InstallationScope;
+
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
@@ -65,7 +67,7 @@ class FSMEngine {
 	public function __construct() {
 		global $wpdb;
 		$this->wpdb       = $wpdb;
-		$this->table_name = $wpdb->prefix . 'sitefort_file_states';
+		$this->table_name = InstallationScope::table_prefix() . 'sitefort_file_states';
 	}
 
 	/**

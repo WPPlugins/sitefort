@@ -12,6 +12,7 @@ use SiteFort\Includes\SecretManager;
 use SiteFort\Includes\SettingsStore;
 use SiteFort\Modules\Cloudflare\Manager as CloudflareManager;
 use SiteFort\Modules\Firewall\GeoIP\GeoIPService;
+use SiteFort\Includes\InstallationScope;
 
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;
@@ -130,8 +131,7 @@ final class FirewallSettings {
 	public static function read_geoip_license_key(): string {
 		// Memoize per request; re-validate on a blog-prefix change so multisite
 		// never bleeds secrets.
-		global $wpdb;
-		$prefix = isset( $wpdb->prefix ) ? (string) $wpdb->prefix : '';
+		$prefix = InstallationScope::table_prefix();
 		if ( self::$geoip_secret_prefix !== $prefix ) {
 			self::$geoip_secret_prefix = $prefix;
 			self::$geoip_secret_loaded = false;
@@ -175,8 +175,7 @@ final class FirewallSettings {
 	 * @return void
 	 */
 	private static function prime_geoip_secret_cache( string $value ): void {
-		global $wpdb;
-		self::$geoip_secret_prefix = isset( $wpdb->prefix ) ? (string) $wpdb->prefix : '';
+		self::$geoip_secret_prefix = InstallationScope::table_prefix();
 		self::$geoip_secret_cache  = $value;
 		self::$geoip_secret_loaded = true;
 	}

@@ -10,6 +10,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 
 use SiteFort\Includes\IpDetector;
 use SiteFort\Modules\Firewall\SafeNetwork\SafeNetworkRanges;
+use SiteFort\Includes\InstallationScope;
 
 final class SearchTrustRuntimeResolver {
 	public const STATUS_NONE = 'none';
@@ -175,7 +176,7 @@ final class SearchTrustRuntimeResolver {
 			return false;
 		}
 
-		if ( get_transient( self::DNS_BREAKER_TRANSIENT ) ) {
+		if ( InstallationScope::get_transient( self::DNS_BREAKER_TRANSIENT ) ) {
 			return false;
 		}
 
@@ -187,7 +188,7 @@ final class SearchTrustRuntimeResolver {
 	// $seconds is resolver time only, so page-render time can't trip the breaker.
 	private static function record_dns_duration( float $seconds ): void {
 		if ( $seconds >= self::DNS_SLOW_THRESHOLD ) {
-			set_transient( self::DNS_BREAKER_TRANSIENT, 1, self::DNS_BREAKER_TTL );
+			InstallationScope::set_transient( self::DNS_BREAKER_TRANSIENT, 1, self::DNS_BREAKER_TTL );
 		}
 	}
 
@@ -256,7 +257,7 @@ final class SearchTrustRuntimeResolver {
 		}
 
 		if ( function_exists( 'set_transient' ) ) {
-			set_transient( $cache_key, $cache_value, $ttl );
+			InstallationScope::set_transient( $cache_key, $cache_value, $ttl );
 		}
 	}
 
@@ -269,7 +270,7 @@ final class SearchTrustRuntimeResolver {
 		}
 
 		if ( function_exists( 'set_transient' ) ) {
-			set_transient( $cache_key, $record, SearchTrustCore::get_verified_search_cache_ttl( true ) );
+			InstallationScope::set_transient( $cache_key, $record, SearchTrustCore::get_verified_search_cache_ttl( true ) );
 		}
 	}
 
@@ -289,7 +290,7 @@ final class SearchTrustRuntimeResolver {
 		}
 
 		if ( function_exists( 'get_transient' ) ) {
-			$cached = get_transient( $cache_key );
+			$cached = InstallationScope::get_transient( $cache_key );
 			$record = SearchTrustCore::normalize_verified_search_cache_record( $cached );
 			if ( $record !== null ) {
 				return $record;
@@ -309,7 +310,7 @@ final class SearchTrustRuntimeResolver {
 		$value = $token . '|' . $expires_at;
 		$option_lock_supported = function_exists( 'add_option' ) && function_exists( 'get_option' ) && function_exists( 'delete_option' );
 
-		if ( $option_lock_supported && add_option( $lock_key, $value, '', 'no' ) ) {
+		if ( $option_lock_supported && InstallationScope::add_option( $lock_key, $value, '', 'no' ) ) {
 			return [
 				'type' => 'option',
 				'key' => $lock_key,
@@ -318,12 +319,12 @@ final class SearchTrustRuntimeResolver {
 		}
 
 		if ( $option_lock_supported ) {
-			$current = (string) get_option( $lock_key, '' );
+			$current = (string) InstallationScope::get_option( $lock_key, '' );
 			$parts = explode( '|', $current, 2 );
 			$current_expires_at = isset( $parts[1] ) ? (int) $parts[1] : 0;
 			if ( $current !== '' && ( $current_expires_at <= 0 || $current_expires_at < time() ) ) {
-				delete_option( $lock_key );
-				if ( add_option( $lock_key, $value, '', 'no' ) ) {
+				InstallationScope::delete_option( $lock_key );
+				if ( InstallationScope::add_option( $lock_key, $value, '', 'no' ) ) {
 					return [
 						'type' => 'option',
 						'key' => $lock_key,
@@ -359,9 +360,9 @@ final class SearchTrustRuntimeResolver {
 		}
 
 		if ( $type === 'option' && function_exists( 'get_option' ) && function_exists( 'delete_option' ) ) {
-			$current = (string) get_option( $key, '' );
+			$current = (string) InstallationScope::get_option( $key, '' );
 			if ( str_starts_with( $current, $token . '|' ) ) {
-				delete_option( $key );
+				InstallationScope::delete_option( $key );
 			}
 			return;
 		}

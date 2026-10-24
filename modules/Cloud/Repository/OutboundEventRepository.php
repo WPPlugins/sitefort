@@ -6,6 +6,7 @@ namespace SiteFort\Modules\Cloud\Repository;
 
 use SiteFort\Core\Database\SchemaInspector;
 use SiteFort\Core\Installer;
+use SiteFort\Includes\InstallationScope;
 
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;
@@ -44,7 +45,7 @@ final class OutboundEventRepository {
 
 	public function __construct( ?\wpdb $wpdb = null ) {
 		$this->wpdb       = $wpdb ?: $GLOBALS['wpdb'];
-		$this->table_name = $this->wpdb->prefix . self::TABLE_NAME;
+		$this->table_name = InstallationScope::table_prefix( $this->wpdb ) . self::TABLE_NAME;
 	}
 
 	/**

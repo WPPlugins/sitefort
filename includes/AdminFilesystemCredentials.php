@@ -230,7 +230,7 @@ class AdminFilesystemCredentials {
 
 		ob_start();
 		request_filesystem_credentials(
-			admin_url( 'admin.php?page=sitefort-settings' ),
+			InstallationScope::admin_url( 'admin.php?page=sitefort-settings' ),
 			'',
 			$invalid_credentials,
 			ABSPATH,

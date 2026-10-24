@@ -8,7 +8,7 @@ use SiteFort\Core\Database\SchemaInspector;
 use SiteFort\Includes\DataDirectoryProtection;
 use SiteFort\Includes\SettingsStore;
 use SiteFort\Modules\Hardening\Hardening;
-use WP_Site;
+use SiteFort\Includes\InstallationScope;
 
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;
@@ -18,6 +18,28 @@ if ( ! defined( 'ABSPATH' ) ) {
  * Provision plugin-owned storage and cleanup tasks during lifecycle events.
  */
 class Installer {
+	/** @var array<string,true> Failed DDL in the current provisioning pass. */
+	private static array $provision_failures = [];
+	private static bool $upgrade_checked = false;
+	public const UPGRADE_STATE_OPTION = 'sitefort_multisite_upgrade_state';
+	public const LEGACY_SITES_OPTION = 'sitefort_legacy_storage_sites';
+	public const TABLE_SUFFIXES = [
+		'scan_queue', 'task_queue', 'commands', 'outbound_events', 'audit_log',
+		'file_states', 'cloud_jobs', 'file_index', 'hash_cache', 'verdict_cache_v2',
+		'reputation', 'discovery_state', 'discovery_stack', 'issues', 'issue_instances',
+		'ignored_issues', 'quarantine_items', 'scan_runs', 'scan_status', 'settings',
+		'request_nonces', 'two_factor', 'two_factor_recovery_codes', 'two_factor_sessions',
+		'login_attempts', 'captcha_stats', 'rate_limits', 'blocklist', 'blocklist_ranges',
+		'waf_runtime', 'firewall_events',
+	];
+	/** Tables a plugin reset keeps. It clears every other entry in TABLE_SUFFIXES. */
+	public const RESET_PRESERVED_TABLES = [
+		'settings',         // Reset per column so the site connection and license survive.
+		'commands',         // The console still tracks these command IDs.
+		'outbound_events',  // Pending console events, including the reset audit event, must still deliver.
+		'quarantine_items', // Each row maps to a quarantined file; clearing it would orphan the file.
+		'firewall_events',  // Firewall record with its own retention and purge accounting.
+	];
 	private const SCHEDULED_HOOKS = [
 		'sitefort_daily_scan_cron',
 		'sitefort_weekly_report_cron',
@@ -107,10 +129,6 @@ class Installer {
 		self::create_waf_runtime_table();
 	}
 
-	public static function ensure_blocklist_ranges_table_schema(): void {
-		self::create_blocklist_ranges_table();
-	}
-
 	public static function ensure_command_queue_table_schema(): void {
 		\SiteFort\Modules\Cloud\Services\CommandQueue::ensure_table();
 	}
@@ -136,50 +154,100 @@ class Installer {
 	 * Remove a scheduled hook from both WP-Cron and Action Scheduler, including argument variants.
 	 */
 	public static function clear_scheduled_hook_everywhere( string $hook ): void {
-		wp_clear_scheduled_hook( $hook );
-
-		if ( function_exists( '_get_cron_array' ) ) {
-			$crons = _get_cron_array();
-			if ( is_array( $crons ) ) {
-				foreach ( $crons as $timestamp => $cron_hooks ) {
-					if ( ! isset( $cron_hooks[ $hook ] ) || ! is_array( $cron_hooks[ $hook ] ) ) {
-						continue;
-					}
-
-					foreach ( $cron_hooks[ $hook ] as $event ) {
-						$args = [];
-						if ( is_array( $event ) && isset( $event['args'] ) && is_array( $event['args'] ) ) {
-							$args = $event['args'];
-						}
-
-						wp_unschedule_event( (int) $timestamp, $hook, $args );
-					}
-				}
-			}
-		}
+		InstallationScope::wp_unschedule_hook( $hook );
 
 		if ( function_exists( 'as_unschedule_all_actions' ) ) {
-			as_unschedule_all_actions( $hook );
+			InstallationScope::as_unschedule_all_actions( $hook );
 		}
 	}
 
-	/**
-	 * Activation hook.
-	 *
-	 * Code to run on plugin activation.
-	 * This is typically used to set up default options, create database tables,
-	 * schedule cron jobs, etc.
-	 *
-	 * @since    1.0.0
-	 */
+	/** Provision installation storage and schedules on activation. */
 	public static function activate( bool $network_wide = false ): void {
-		if ( is_multisite() && $network_wide ) {
-			self::provision_network_sites();
+		if ( is_multisite() ) {
+			if ( ! $network_wide ) {
+				wp_die( esc_html__( 'Activate SiteFort from Network Admin to protect the shared WordPress installation.', 'sitefort' ) );
+			}
+			if ( (int) get_current_network_id() !== (int) get_main_network_id() ) {
+				$owner_plugins = get_network_option( get_main_network_id(), 'active_sitewide_plugins', [] );
+				if ( ! isset( $owner_plugins[ plugin_basename( SITEFORT_PLUGIN_FILE ) ] ) ) {
+					wp_die( esc_html__( 'Activate SiteFort on the primary WordPress network first. It owns the shared security workers and cloud connection.', 'sitefort' ) );
+				}
+			}
+			try {
+				self::adopt_network_storage( 'network_activation' );
+			} catch ( \RuntimeException $error ) {
+				wp_die( esc_html( $error->getMessage() ) );
+			}
 			return;
 		}
 
 		self::provision_current_site( 'activation' );
 		self::schedule_cloudflare_reconcile_if_enabled();
+	}
+
+	/** Upgrade already-active networks without requiring deactivation/reactivation. */
+	public static function maybe_upgrade_network_installation(): void {
+		if ( ! is_multisite() || InstallationScope::is_network_installation() || self::$upgrade_checked ) {
+			return;
+		}
+		self::$upgrade_checked = true;
+		$plugins = get_network_option( get_main_network_id(), 'active_sitewide_plugins', [] );
+		if ( ! isset( $plugins[ plugin_basename( SITEFORT_PLUGIN_FILE ) ] ) ) {
+			return;
+		}
+		$state = get_blog_option( InstallationScope::owner_blog_id(), self::UPGRADE_STATE_OPTION, [] );
+		if ( is_array( $state ) && (int) ( $state['retry_at'] ?? 0 ) > time() ) {
+			return;
+		}
+		try {
+			self::adopt_network_storage( 'network_upgrade' );
+		} catch ( \RuntimeException $error ) {
+			InstallationScope::invalidate_option_cache( 'sitefort_multisite_schema' );
+			if ( InstallationScope::is_network_installation() ) {
+				return;
+			}
+			update_blog_option( InstallationScope::owner_blog_id(), self::UPGRADE_STATE_OPTION, [
+				'status' => 'blocked', 'message' => $error->getMessage(), 'retry_at' => time() + MINUTE_IN_SECONDS,
+			] );
+		}
+	}
+
+	private static function adopt_network_storage( string $runner ): void {
+		InstallationScope::provision_shared( static function () use ( $runner ): void {
+			global $wpdb;
+			$lock = 'sf_adopt_' . substr( hash( 'sha256', DB_NAME . '|' . $wpdb->base_prefix ), 0, 48 );
+			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Named lock serializes the one-time storage adoption.
+			if ( '1' !== (string) $wpdb->get_var( $wpdb->prepare( 'SELECT GET_LOCK(%s, 2)', $lock ) ) ) {
+				throw new \RuntimeException( esc_html__( 'Another request is upgrading SiteFort storage. Existing per-site protection remains active; retry shortly.', 'sitefort' ) );
+			}
+			try {
+				InstallationScope::invalidate_option_cache( 'sitefort_multisite_schema' );
+				if ( 'network_upgrade' === $runner && InstallationScope::is_network_installation() ) {
+					return;
+				}
+				$legacy_sites = self::assert_adoptable_storage();
+				$previous = InstallationScope::get_option( self::LEGACY_SITES_OPTION, [] );
+				$legacy_sites = array_values( array_unique( array_merge( (array) $previous, $legacy_sites ) ) );
+				if ( ! InstallationScope::update_option( self::LEGACY_SITES_OPTION, $legacy_sites, false )
+					&& InstallationScope::get_option( self::LEGACY_SITES_OPTION ) !== $legacy_sites ) {
+					throw new \RuntimeException( esc_html__( 'SiteFort could not save its legacy storage inventory. Existing data has been preserved.', 'sitefort' ) );
+				}
+				if ( ! InstallationScope::get_option( 'sitefort_installation_id' ) ) {
+					InstallationScope::add_option( 'sitefort_installation_id', wp_generate_uuid4(), '', false );
+				}
+				self::provision_current_site( $runner );
+				self::schedule_cloudflare_reconcile_if_enabled();
+				InstallationScope::update_option( 'sitefort_multisite_schema', 1, false );
+				if ( ! InstallationScope::is_network_installation() ) {
+					throw new \RuntimeException( esc_html__( 'SiteFort could not confirm its shared storage upgrade. Existing data has been preserved.', 'sitefort' ) );
+				}
+				InstallationScope::update_option( self::UPGRADE_STATE_OPTION, [ 'status' => 'ready', 'completed_at' => time() ], false );
+			} finally {
+				// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Releases the adoption lock.
+				$wpdb->get_var( $wpdb->prepare( 'SELECT RELEASE_LOCK(%s)', $lock ) );
+			}
+		} );
+		InstallationScope::use_shared_storage();
 	}
 
 	/**
@@ -200,30 +268,9 @@ class Installer {
 			return;
 		}
 
-		if ( ! wp_next_scheduled( 'sitefort_cf_reconcile' ) ) {
-			wp_schedule_single_event( time() + 30, 'sitefort_cf_reconcile' );
+		if ( ! InstallationScope::wp_next_scheduled( 'sitefort_cf_reconcile' ) ) {
+			InstallationScope::wp_schedule_single_event( time() + 30, 'sitefort_cf_reconcile' );
 		}
-	}
-
-	/**
-	 * Provision plugin storage for a newly created multisite site.
-	 *
-	 * @param WP_Site             $new_site New site instance.
-	 * @param array<string,mixed> $args     Site initialization arguments.
-	 */
-	public static function initialize_new_site( WP_Site $new_site, array $args = [] ): void {
-		unset( $args );
-
-		if ( ! is_multisite() ) {
-			return;
-		}
-
-		$blog_id = isset( $new_site->blog_id ) ? (int) $new_site->blog_id : 0;
-		if ( $blog_id <= 0 ) {
-			return;
-		}
-
-		self::provision_site( $blog_id, 'site_init' );
 	}
 
 	/**
@@ -240,16 +287,26 @@ class Installer {
 		}
 	}
 
-	/**
-	 * Deactivation hook.
-	 *
-	 * Code to run on plugin deactivation.
-	 * This is typically used to clean up options, remove cron jobs, etc.
-	 * Data removal should ideally be handled in an uninstall script.
-	 *
-	 * @since    1.0.0
-	 */
-	public static function deactivate() {
+	/** Stop shared workers when the last active network deactivates SiteFort. */
+	public static function deactivate( bool $network_wide = false ) {
+		if ( is_multisite() ) {
+			global $wpdb;
+			$plugin = plugin_basename( SITEFORT_PLUGIN_FILE );
+			$needle = '%' . $wpdb->esc_like( 's:' . strlen( $plugin ) . ':"' . $plugin . '";' ) . '%';
+			// Another network still enforces the shared policy; keep its storage and schedules.
+			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Live activation state across networks; no API covers other networks.
+			$other_active = $wpdb->get_var( $wpdb->prepare( "SELECT meta_id FROM {$wpdb->sitemeta} WHERE meta_key = 'active_sitewide_plugins' AND site_id <> %d AND meta_value LIKE %s LIMIT 1", get_current_network_id(), $needle ) );
+			if ( (int) get_current_network_id() === (int) get_main_network_id() && ( $other_active || $wpdb->last_error !== '' ) ) {
+				wp_die( esc_html__( 'Deactivate SiteFort on the secondary networks first. The primary network runs the shared scans, cloud sync and maintenance workers.', 'sitefort' ) );
+			}
+			if ( $other_active ) {
+				return;
+			}
+		}
+		InstallationScope::on_owner( static function (): void { self::deactivate_shared(); } );
+	}
+
+	private static function deactivate_shared(): void {
 		// Fire notification before cleanup (modules are loaded via plugins_loaded).
 		do_action( 'sitefort_plugin_deactivating' );
 
@@ -288,6 +345,7 @@ class Installer {
 	 * Provision the current site with plugin-owned schema and default posture.
 	 */
 	private static function provision_current_site( string $runner ): void {
+		self::$provision_failures = [];
 		self::ensure_runtime_directories();
 		\SiteFort\Modules\Firewall\Firewall::invalidate_runtime_assets_reconcile_cache();
 
@@ -300,7 +358,6 @@ class Installer {
 
 		self::create_file_states_table();
 		self::create_cloud_jobs_table();
-		self::create_hash_cache_table();
 		self::create_file_index_table();
 
 		\SiteFort\Modules\Scanner\Schema\IssueStoreSchema::ensure();
@@ -313,7 +370,6 @@ class Installer {
 		self::create_login_attempts_table();
 		self::create_captcha_stats_table();
 		self::create_rate_limits_table();
-		self::create_blocklist_table();
 		self::ensure_command_queue_table_schema();
 		self::ensure_outbound_events_table_schema();
 		self::ensure_firewall_events_table_schema();
@@ -322,7 +378,10 @@ class Installer {
 		self::seed_hardening_defaults();
 		\SiteFort\Modules\Firewall\FirewallLogger::reset_table_state();
 
-		\SiteFort\Core\Database\MigrationManager::run_migrations( $runner );
+		$migrated = \SiteFort\Core\Database\MigrationManager::run_migrations( $runner );
+		if ( is_multisite() && ( ! $migrated || self::$provision_failures ) ) {
+			throw new \RuntimeException( esc_html__( 'SiteFort could not finish creating its shared security storage. Check database permissions and retry network activation. Existing data has been preserved.', 'sitefort' ) );
+		}
 
 		$hardening = Hardening::get_saved_settings();
 		if ( ! empty( $hardening['rename_login_url_enabled'] ) ) {
@@ -338,7 +397,11 @@ class Installer {
 		SchemaInspector::flush_cache( $table_name );
 
 		if ( SchemaInspector::table_exists( $table_name ) ) {
-			return SchemaInspector::ensure_table_uses_innodb( $table_name );
+			$ready = SchemaInspector::ensure_table_uses_innodb( $table_name );
+			if ( ! $ready ) {
+				self::$provision_failures[ $table_name ] = true;
+			}
+			return $ready;
 		}
 
 		sitefort_log(
@@ -346,57 +409,67 @@ class Installer {
 			. $table_name
 			. ( $wpdb->last_error !== '' ? ': ' . sanitize_text_field( $wpdb->last_error ) : '' )
 		);
+		self::$provision_failures[ $table_name ] = true;
 
 		return false;
 	}
 
 	/**
-	 * Provision every site on the network during network activation.
+	 * The main site's storage becomes the installation's. Subsite tables left by
+	 * older releases are ignored unless they hold a connection or enrollments.
 	 */
-	private static function provision_network_sites(): void {
-		$page = 1;
-
-		do {
-			$site_ids = get_sites(
-				[
-					'fields'                 => 'ids',
-					'number'                 => 100,
-					'paged'                  => $page,
-					'update_site_cache'      => false,
-					'update_site_meta_cache' => false,
-				]
-			);
-
-			if ( empty( $site_ids ) ) {
-				break;
-			}
-
-			foreach ( $site_ids as $site_id ) {
-				self::provision_site( (int) $site_id, 'network_activation' );
-			}
-
-			$page++;
-		} while ( count( $site_ids ) === 100 );
-	}
-
-	/**
-	 * Provision a specific multisite blog in isolation.
-	 */
-	private static function provision_site( int $blog_id, string $runner ): void {
-		if ( $blog_id <= 0 ) {
-			return;
+	private static function assert_adoptable_storage(): array {
+		if ( InstallationScope::is_network_installation() ) {
+			return [];
 		}
-
-		switch_to_blog( $blog_id );
-		try {
-			SettingsStore::reset_cache();
-			\SiteFort\Modules\Firewall\FirewallLogger::reset_table_state();
-			self::provision_current_site( $runner );
-		} finally {
-			SettingsStore::reset_cache();
-			\SiteFort\Modules\Firewall\FirewallLogger::reset_table_state();
-			restore_current_blog();
+		global $wpdb;
+		$base = (string) $wpdb->base_prefix;
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- One-time inventory of legacy per-site tables during activation.
+		$tables = $wpdb->get_col( $wpdb->prepare( 'SELECT TABLE_NAME FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME LIKE %s', $wpdb->esc_like( $base ) . '%sitefort_%' ) );
+		if ( $wpdb->last_error !== '' ) {
+			throw new \RuntimeException( esc_html__( 'SiteFort could not inspect existing site storage. Check database permissions and retry network activation.', 'sitefort' ) );
 		}
+		$conflicts = [];
+		$legacy_sites = [];
+		foreach ( (array) $tables as $table ) {
+			// Other base prefixes, such as Plugin Check's pc_ tables, never match.
+			if ( ! preg_match( '/^' . preg_quote( $base, '/' ) . '([0-9]+)_sitefort_([a-z0-9_]+)$/D', (string) $table, $match )
+				|| ! in_array( $match[2], self::TABLE_SUFFIXES, true ) ) {
+				continue;
+			}
+			$legacy_sites[ (int) $match[1] ] = true;
+			if ( ! in_array( $match[2], [ 'settings', 'two_factor' ], true ) ) {
+				continue;
+			}
+			$identifier = SchemaInspector::table_identifier( (string) $table );
+			if ( 'settings' === $match[2] ) {
+				// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared,WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,PluginCheck.Security.DirectDB.UnescapedDBParameter -- Validated plugin table identifier.
+				$cloud = json_decode( (string) $wpdb->get_var( "SELECT cloud_settings FROM {$identifier} WHERE id = 1" ), true );
+				$held = is_array( $cloud ) && ( ! empty( $cloud['site_token_enc'] ) || ! empty( $cloud['site_secret_enc'] ) || ! empty( $cloud['license_key'] ) );
+			} else {
+				// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared,WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,PluginCheck.Security.DirectDB.UnescapedDBParameter -- Validated plugin table identifier.
+				$held = (bool) $wpdb->get_var( "SELECT 1 FROM {$identifier} WHERE is_enabled = 1 AND confirmed_at IS NOT NULL LIMIT 1" );
+			}
+			if ( $wpdb->last_error !== '' ) {
+				throw new \RuntimeException( esc_html__( 'SiteFort could not inspect existing site storage. Check database permissions and retry network activation.', 'sitefort' ) );
+			}
+			if ( $held ) {
+				$conflicts[ (int) $match[1] ] = true;
+			}
+		}
+		if ( $conflicts ) {
+			throw new \RuntimeException( esc_html( sprintf(
+				/* translators: %s: comma-separated site IDs. */
+				_n(
+					'Site %s has its own SiteFort connection or two-factor enrollments from an earlier per-site setup. Contact SiteFort support to migrate it before network activation. No data has been changed.',
+					'Sites %s have their own SiteFort connection or two-factor enrollments from an earlier per-site setup. Contact SiteFort support to migrate them before network activation. No data has been changed.',
+					count( $conflicts ),
+					'sitefort'
+				),
+				implode( ', ', array_keys( $conflicts ) )
+			) ) );
+		}
+		return array_keys( $legacy_sites );
 	}
 
 	/**
@@ -405,7 +478,7 @@ class Installer {
 	private static function create_queue_table() {
 		global $wpdb;
 
-		$table_name = $wpdb->prefix . 'sitefort_scan_queue';
+		$table_name = InstallationScope::table_prefix() . 'sitefort_scan_queue';
 		$charset_collate = SchemaInspector::validated_charset_collate( $wpdb );
 
 		$sql = "CREATE TABLE $table_name (
@@ -443,7 +516,7 @@ class Installer {
 	private static function create_task_queue_table() {
 		global $wpdb;
 
-		$table_name = $wpdb->prefix . 'sitefort_task_queue';
+		$table_name = InstallationScope::table_prefix() . 'sitefort_task_queue';
 		$charset_collate = SchemaInspector::validated_charset_collate( $wpdb );
 
 		$sql = "CREATE TABLE $table_name (
@@ -478,7 +551,7 @@ class Installer {
 	private static function create_outbound_events_table(): void {
 		global $wpdb;
 
-		$table_name      = $wpdb->prefix . 'sitefort_outbound_events';
+		$table_name      = InstallationScope::table_prefix() . 'sitefort_outbound_events';
 		$charset_collate = SchemaInspector::validated_charset_collate( $wpdb );
 
 		$sql = "CREATE TABLE $table_name (
@@ -522,7 +595,7 @@ class Installer {
 	private static function create_audit_table() {
 		global $wpdb;
 
-		$table_name       = $wpdb->prefix . 'sitefort_audit_log';
+		$table_name       = InstallationScope::table_prefix() . 'sitefort_audit_log';
 		$charset_collate  = SchemaInspector::validated_charset_collate( $wpdb );
 
 		$sql = "CREATE TABLE $table_name (
@@ -551,7 +624,7 @@ class Installer {
 	private static function create_file_states_table() {
 		global $wpdb;
 
-		$table_name      = $wpdb->prefix . 'sitefort_file_states';
+		$table_name      = InstallationScope::table_prefix() . 'sitefort_file_states';
 		$charset_collate = SchemaInspector::validated_charset_collate( $wpdb );
 		$scan_file_unique_key = SchemaInspector::table_exists( $table_name )
 			? ''
@@ -583,18 +656,15 @@ class Installer {
 			updated_at int(10) UNSIGNED NOT NULL,
 			available_at int(10) UNSIGNED NOT NULL DEFAULT 0 COMMENT 'Earliest time a deferred file-state row may be processed',
 			PRIMARY KEY  (id),
-			KEY idx_scan_id (scan_id),
-			KEY idx_state (state),
 			KEY idx_scan_state_created (scan_id, state, created_at),
 			KEY idx_scan_state_available (scan_id, state, available_at, created_at),
 			KEY idx_scan_state_manifest_wait (scan_id, state, error_code, available_at),
+			KEY idx_scan_state_upload_ready (scan_id, state, upload_attempt, updated_at, created_at),
 			KEY idx_scan_created (scan_id, created_at),
+			KEY idx_scan_skip_reason (scan_id, skip_reason),
 			KEY idx_runtime_cleanup (updated_at, scan_id),
 			KEY idx_file_path (file_path(191)),
-			KEY idx_file_hash (file_hash),
-			KEY idx_cloud_job (cloud_job_id),
-			KEY idx_hash_status (hash_status),
-			KEY idx_signature (scanned_with_signature)$scan_file_unique_key
+			KEY idx_cloud_job (cloud_job_id)$scan_file_unique_key
 		) $charset_collate;";
 
 		self::apply_table_schema( $table_name, $sql );
@@ -606,7 +676,7 @@ class Installer {
 	private static function create_settings_table() {
 		global $wpdb;
 
-		$table_name = $wpdb->prefix . 'sitefort_settings';
+		$table_name = InstallationScope::table_prefix() . 'sitefort_settings';
 		$charset_collate = SchemaInspector::validated_charset_collate( $wpdb );
 
 		// Activation and runtime provisioning use the same settings schema.
@@ -625,7 +695,7 @@ class Installer {
 	private static function create_waf_runtime_table(): void {
 		global $wpdb;
 
-		$table_name      = $wpdb->prefix . 'sitefort_waf_runtime';
+		$table_name      = InstallationScope::table_prefix() . 'sitefort_waf_runtime';
 		$charset_collate = SchemaInspector::validated_charset_collate( $wpdb );
 
 		$sql = "CREATE TABLE $table_name (
@@ -647,7 +717,7 @@ class Installer {
 	private static function create_request_nonces_table() {
 		global $wpdb;
 
-		$table_name = $wpdb->prefix . 'sitefort_request_nonces';
+		$table_name = InstallationScope::table_prefix() . 'sitefort_request_nonces';
 		$charset_collate = SchemaInspector::validated_charset_collate( $wpdb );
 
 		$sql = "CREATE TABLE $table_name (
@@ -671,7 +741,7 @@ class Installer {
     private static function create_cloud_jobs_table() {
         global $wpdb;
 
-        $table_name = $wpdb->prefix . 'sitefort_cloud_jobs';
+        $table_name = InstallationScope::table_prefix() . 'sitefort_cloud_jobs';
         $charset_collate = SchemaInspector::validated_charset_collate( $wpdb );
 
         $sql = "CREATE TABLE $table_name (
@@ -705,7 +775,7 @@ class Installer {
     private static function create_scan_status_table() {
         global $wpdb;
 
-        $table_name = $wpdb->prefix . 'sitefort_scan_status';
+        $table_name = InstallationScope::table_prefix() . 'sitefort_scan_status';
         $charset_collate = SchemaInspector::validated_charset_collate( $wpdb );
 
         $sql = "CREATE TABLE $table_name (
@@ -726,38 +796,12 @@ class Installer {
     }
 
     /**
-     * Create minimal signed hash cache table (v2.2).
-     *
-     * Verdicts:
-     * - verified: repo-verified content (not tied to signature version)
-     * - safe: signature-verified content (invalidated on signature updates)
-     */
-    private static function create_hash_cache_table() {
-        global $wpdb;
-
-        $table_name = $wpdb->prefix . 'sitefort_hash_cache';
-        $charset_collate = SchemaInspector::validated_charset_collate( $wpdb );
-
-        $sql = "CREATE TABLE $table_name (
-            file_hash varchar(64) NOT NULL COMMENT 'SHA-256 hash (hex)',
-            verdict varchar(16) NOT NULL COMMENT 'verified|safe',
-            last_seen_at int(10) UNSIGNED NOT NULL COMMENT 'Unix timestamp',
-            proof varbinary(128) NOT NULL COMMENT 'Signed proof blob (v1)',
-            PRIMARY KEY (file_hash),
-            KEY idx_verdict (verdict),
-            KEY idx_last_seen (last_seen_at)
-        ) $charset_collate;";
-
-        self::apply_table_schema( $table_name, $sql );
-    }
-
-    /**
      * Create the two-factor authentication table.
      */
     private static function create_two_factor_table() {
         global $wpdb;
 
-        $table_name = $wpdb->prefix . 'sitefort_two_factor';
+        $table_name = InstallationScope::table_prefix() . 'sitefort_two_factor';
         $charset_collate = SchemaInspector::validated_charset_collate( $wpdb );
 
         $sql = "CREATE TABLE $table_name (
@@ -792,7 +836,7 @@ class Installer {
     private static function create_two_factor_recovery_codes_table() {
         global $wpdb;
 
-        $table_name = $wpdb->prefix . 'sitefort_two_factor_recovery_codes';
+        $table_name = InstallationScope::table_prefix() . 'sitefort_two_factor_recovery_codes';
         $charset_collate = SchemaInspector::validated_charset_collate( $wpdb );
 
         $sql = "CREATE TABLE $table_name (
@@ -816,7 +860,7 @@ class Installer {
     private static function create_two_factor_sessions_table() {
         global $wpdb;
 
-        $table_name = $wpdb->prefix . 'sitefort_two_factor_sessions';
+        $table_name = InstallationScope::table_prefix() . 'sitefort_two_factor_sessions';
         $charset_collate = SchemaInspector::validated_charset_collate( $wpdb );
 
         $sql = "CREATE TABLE $table_name (
@@ -865,7 +909,7 @@ class Installer {
     private static function create_login_attempts_table() {
         global $wpdb;
 
-        $table_name = $wpdb->prefix . 'sitefort_login_attempts';
+        $table_name = InstallationScope::table_prefix() . 'sitefort_login_attempts';
         $charset_collate = SchemaInspector::validated_charset_collate( $wpdb );
 
         $sql = "CREATE TABLE $table_name (
@@ -889,7 +933,7 @@ class Installer {
 	private static function create_captcha_stats_table(): void {
 		global $wpdb;
 
-		$table_name = $wpdb->prefix . 'sitefort_captcha_stats';
+		$table_name = InstallationScope::table_prefix() . 'sitefort_captcha_stats';
 		$charset_collate = SchemaInspector::validated_charset_collate( $wpdb );
 		$sql = "CREATE TABLE $table_name (
 			id bigint(20) UNSIGNED NOT NULL AUTO_INCREMENT,
@@ -914,7 +958,7 @@ class Installer {
     private static function create_rate_limits_table() {
         global $wpdb;
 
-        $table_name = $wpdb->prefix . 'sitefort_rate_limits';
+        $table_name = InstallationScope::table_prefix() . 'sitefort_rate_limits';
         $charset_collate = SchemaInspector::validated_charset_collate( $wpdb );
 
         $sql = "CREATE TABLE $table_name (
@@ -932,55 +976,6 @@ class Installer {
     }
 
     /**
-     * Create the community blocklist table for indexed IP lookups.
-     */
-    private static function create_blocklist_table() {
-        global $wpdb;
-
-        $table_name      = $wpdb->prefix . 'sitefort_blocklist';
-        $charset_collate = SchemaInspector::validated_charset_collate( $wpdb );
-
-        $sql = "CREATE TABLE $table_name (
-            id bigint(20) UNSIGNED NOT NULL AUTO_INCREMENT,
-            host varchar(45) NOT NULL,
-            type varchar(10) NOT NULL DEFAULT 'ip',
-            source varchar(20) NOT NULL DEFAULT 'cloud',
-            created_at int(10) UNSIGNED NOT NULL,
-            PRIMARY KEY (id),
-            UNIQUE KEY uk_host (host),
-            KEY idx_type (type),
-            KEY idx_source (source)
-        ) $charset_collate;";
-
-        self::apply_table_schema( $table_name, $sql );
-    }
-
-    /**
-     * Create the indexed CIDR range table used by managed-host WAF bootstrap.
-     */
-    private static function create_blocklist_ranges_table(): void {
-        global $wpdb;
-
-        $table_name      = $wpdb->prefix . 'sitefort_blocklist_ranges';
-        $charset_collate = SchemaInspector::validated_charset_collate( $wpdb );
-
-        $sql = "CREATE TABLE $table_name (
-            id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
-            family tinyint(1) unsigned NOT NULL,
-            range_start varbinary(16) NOT NULL,
-            range_end varbinary(16) NOT NULL,
-            host varchar(45) NOT NULL,
-            created_at int(10) unsigned NOT NULL,
-            PRIMARY KEY  (id),
-            UNIQUE KEY uk_host (host),
-            KEY idx_family_start (family, range_start),
-            KEY idx_family_end (family, range_end)
-        ) $charset_collate;";
-
-        self::apply_table_schema( $table_name, $sql );
-    }
-
-    /**
      * Create the firewall events log table.
      *
      * Records every blocked request with full context for dashboard analytics,
@@ -990,7 +985,7 @@ class Installer {
     public static function create_firewall_events_table(): void {
         global $wpdb;
 
-        $table           = $wpdb->prefix . 'sitefort_firewall_events';
+        $table           = InstallationScope::table_prefix() . 'sitefort_firewall_events';
         $charset_collate = SchemaInspector::validated_charset_collate( $wpdb );
 
         $sql = "CREATE TABLE $table (
@@ -1082,7 +1077,7 @@ class Installer {
     private static function create_file_index_table() {
         global $wpdb;
 
-        $table_name = $wpdb->prefix . 'sitefort_file_index';
+        $table_name = InstallationScope::table_prefix() . 'sitefort_file_index';
         $charset_collate = SchemaInspector::validated_charset_collate( $wpdb );
 
         $sql = "CREATE TABLE $table_name (
@@ -1103,14 +1098,14 @@ class Installer {
 	private static function create_reputation_table(): void {
 		global $wpdb;
 
-		$table_name      = $wpdb->prefix . 'sitefort_reputation';
+		$table_name      = InstallationScope::table_prefix() . 'sitefort_reputation';
 		$charset_collate = SchemaInspector::validated_charset_collate( $wpdb );
 
 		$sql = "CREATE TABLE $table_name (
 			id bigint(20) UNSIGNED NOT NULL AUTO_INCREMENT,
 			scan_id binary(32) NOT NULL,
 			record_type char(1) NOT NULL,
-			entity_key varchar(32) NOT NULL DEFAULT '',
+			entity_key varchar(64) NOT NULL DEFAULT '',
 			domain varchar(253) NOT NULL DEFAULT '',
 			domain_hash binary(32) NOT NULL,
 			severity varchar(10) NOT NULL DEFAULT '',

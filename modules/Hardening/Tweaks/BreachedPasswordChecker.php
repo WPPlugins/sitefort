@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace SiteFort\Modules\Hardening\Tweaks;
 
 use SiteFort\Modules\AuditLog\AuditLog;
+use SiteFort\Includes\InstallationScope;
 
 if ( ! defined( 'ABSPATH' ) ) {
     exit;
@@ -191,7 +192,7 @@ class BreachedPasswordChecker {
      */
     private function query_hibp_api( string $prefix, bool $force_refresh = false ): ?array {
         $transient_key = 'sitefort_hibp_' . $prefix;
-        $cached        = $force_refresh ? false : get_transient( $transient_key );
+        $cached        = $force_refresh ? false : InstallationScope::get_transient( $transient_key );
 
         if ( false !== $cached && is_array( $cached ) ) {
             return $cached;
@@ -223,7 +224,7 @@ class BreachedPasswordChecker {
         $results = $this->parse_response( $body );
 
         // Cache for 1 hour.
-        set_transient( $transient_key, $results, HOUR_IN_SECONDS );
+        InstallationScope::set_transient( $transient_key, $results, HOUR_IN_SECONDS );
 
         return $results;
     }

@@ -6,6 +6,7 @@ namespace SiteFort\Modules\Firewall\ExtendedProtection;
 
 use SiteFort\Core\Database\SchemaInspector;
 use SiteFort\Core\Installer;
+use SiteFort\Includes\InstallationScope;
 
 if ( ! defined( 'ABSPATH' ) ) {
     exit;
@@ -26,6 +27,75 @@ class WafRuntimeStore {
 
     private static bool $table_ready = false;
     private static ?string $context_prefix = null;
+
+    /** Commits related rows together; any failure keeps the old rows. */
+    public static function atomic( callable $write ): bool {
+        if ( ! self::ensure_table() || ! SchemaInspector::table_uses_innodb( self::table_name() ) ) {
+            return false;
+        }
+
+        global $wpdb;
+        // phpcs:ignore WordPress.DB.DirectDatabaseQuery -- Runtime publication owns this short transaction.
+        if ( $wpdb->query( 'START TRANSACTION' ) === false ) {
+            return false;
+        }
+        try {
+            // phpcs:ignore WordPress.DB.DirectDatabaseQuery -- Publish all related rows only after every write succeeded.
+            if ( $write() === true && $wpdb->query( 'COMMIT' ) !== false ) {
+                return true;
+            }
+        } catch ( \Throwable $error ) {
+            // Rolled back below.
+        }
+        // phpcs:ignore WordPress.DB.DirectDatabaseQuery -- Restore the previous committed runtime state.
+        $wpdb->query( 'ROLLBACK' );
+        return false;
+    }
+
+    /**
+     * One statement, so metadata and data come from the same commit.
+     *
+     * @param string[] $keys
+     * @return array<string,array>
+     */
+    public static function get_many( array $keys ): array {
+        self::sync_context();
+        $keys = array_values( array_unique( $keys ) );
+        if ( $keys === [] || count( $keys ) > 32 ) {
+            return [];
+        }
+        foreach ( $keys as $key ) {
+            if ( ! is_string( $key ) || ! self::is_valid_key( $key ) ) {
+                return [];
+            }
+        }
+        try {
+            if ( ! SchemaInspector::table_exists( self::table_name() ) ) {
+                return [];
+            }
+            $table = esc_sql( self::table_identifier() );
+        } catch ( \InvalidArgumentException $error ) {
+            return [];
+        }
+        global $wpdb;
+        // phpcs:ignore WordPress.DB.DirectDatabaseQuery,WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Validated table and prepared runtime keys; one consistent statement snapshot.
+        $rows = $wpdb->get_results( $wpdb->prepare( "SELECT `runtime_key`, `payload`, `payload_hash`, `expires_at` FROM {$table} WHERE `runtime_key` IN (" . implode( ',', array_fill( 0, count( $keys ), '%s' ) ) . ')', $keys ), ARRAY_A );
+        $result = [];
+        foreach ( is_array( $rows ) ? $rows : [] as $row ) {
+            $payload = $row['payload'] ?? null;
+            $hash = $row['payload_hash'] ?? '';
+            if ( ! is_string( $payload ) || ! is_string( $hash ) || strlen( $hash ) !== 64
+                || ! hash_equals( $hash, hash( 'sha256', $payload ) )
+                || ( (int) ( $row['expires_at'] ?? 0 ) > 0 && (int) $row['expires_at'] <= time() ) ) {
+                continue;
+            }
+            $decoded = json_decode( $payload, true );
+            if ( is_array( $decoded ) ) {
+                $result[ (string) $row['runtime_key'] ] = $decoded;
+            }
+        }
+        return $result;
+    }
 
     /**
      * Persist a runtime payload by key.
@@ -242,9 +312,7 @@ class WafRuntimeStore {
     }
 
     private static function table_name(): string {
-        global $wpdb;
-
-        $table = (string) $wpdb->prefix . self::TABLE;
+        $table = (string) InstallationScope::table_prefix() . self::TABLE;
         if (
             $table === ''
             || strlen( $table ) > self::MAX_IDENTIFIER_LENGTH
@@ -261,9 +329,7 @@ class WafRuntimeStore {
     }
 
     private static function sync_context(): void {
-        global $wpdb;
-
-        $prefix = isset( $wpdb->prefix ) ? (string) $wpdb->prefix : '';
+        $prefix = InstallationScope::table_prefix();
         if ( self::$context_prefix === $prefix ) {
             return;
         }

@@ -9,12 +9,8 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 use SiteFort\Includes\SecretManager;
+use SiteFort\Includes\InstallationScope;
 
-/**
- * CloudSettings
- *
- * Stores cloud connection settings in the shared settings table with encrypted secrets.
- */
 class CloudSettings {
 
     // Backup storage for site_uuid so dropping the plugin table doesn't regenerate identity.
@@ -28,7 +24,7 @@ class CloudSettings {
         'processed_command_ids',
     ];
     private static $table_ready = false;
-    /** @var string|null Table-prefix context for the current request caches (multisite). */
+    /** @var string|null Installation prefix for request caches. */
     private static ?string $context_prefix = null;
     private static $rest_url_populate_scheduled = false;
     /** @var array<string, mixed> */
@@ -49,6 +45,10 @@ class CloudSettings {
      */
     public static function get_all(): array {
         self::sync_context();
+
+        if ( file_exists( \SiteFort\Includes\MasterKey::rotation_journal_path() ) ) {
+            self::reset_cache();
+        }
 
         if ( self::$all_settings_loaded ) {
             return self::$all_settings_cache;
@@ -117,17 +117,17 @@ class CloudSettings {
         // Stable site UUID is required for seat binding.
         if ( empty( $settings['site_uuid'] ) ) {
             // First try the wp_options fallback (survives plugin table drops).
-            $opt = function_exists( 'get_option' ) ? get_option( self::OPTION_SITE_UUID, '' ) : '';
+            $opt = function_exists( 'get_option' ) ? InstallationScope::get_option( self::OPTION_SITE_UUID, '' ) : '';
             $opt = is_string( $opt ) ? sanitize_text_field( $opt ) : '';
             if ( $opt !== '' ) {
                 $settings['site_uuid'] = $opt;
             } else {
                 $settings['site_uuid'] = function_exists( 'wp_generate_uuid4' )
                     ? wp_generate_uuid4()
-                    : md5( (string) home_url() . ':' . (string) time() );
+                    : md5( (string) InstallationScope::home_url() . ':' . (string) time() );
                 if ( function_exists( 'update_option' ) ) {
                     // autoload=false: avoid adding unnecessary autoload bloat.
-                    update_option( self::OPTION_SITE_UUID, (string) $settings['site_uuid'], false );
+                    InstallationScope::update_option( self::OPTION_SITE_UUID, (string) $settings['site_uuid'], false );
                 }
             }
             $stored['site_uuid'] = $settings['site_uuid'];
@@ -181,10 +181,17 @@ class CloudSettings {
      */
     public static function save( array $settings ): bool {
         self::ensure_table();
-        $prepared = self::prepare_for_storage( $settings );
-        $ok = self::persist( $prepared );
-        self::persist_site_uuid_option( $prepared );
-        return $ok;
+        try {
+            return \SiteFort\Includes\MasterKey::encryption_scope( static function () use ( $settings ): bool {
+                $prepared = self::prepare_for_storage( $settings );
+                $ok = self::persist( $prepared );
+                self::persist_site_uuid_option( $prepared );
+                return $ok;
+            } );
+        } catch ( \RuntimeException $exception ) {
+            self::$last_persist_error = $exception->getMessage();
+            return false;
+        }
     }
 
     /**
@@ -264,7 +271,7 @@ class CloudSettings {
         }
 
         try {
-            return (string) get_rest_url();
+            return InstallationScope::rest_url();
         } catch ( \Throwable $e ) {
             return '';
         }
@@ -298,16 +305,9 @@ class CloudSettings {
         );
     }
 
-    /**
-     * Reset request-local caches when the blog prefix changes on multisite, so a
-     * switch_to_blog() never serves the previous blog's cloud settings.
-     *
-     * @return void
-     */
+    /** Reset request caches when the installation table prefix changes. */
     private static function sync_context(): void {
-        global $wpdb;
-
-        $prefix = isset( $wpdb->prefix ) ? (string) $wpdb->prefix : '';
+        $prefix = InstallationScope::table_prefix();
         if ( self::$context_prefix === $prefix ) {
             return;
         }
@@ -346,6 +346,26 @@ class CloudSettings {
     private static function get_stored_settings( bool $strip_retired = true ): array {
         self::sync_context();
 
+        if ( file_exists( \SiteFort\Includes\MasterKey::rotation_journal_path() ) ) {
+            global $wpdb;
+            $table = (string) InstallationScope::table_prefix() . 'sitefort_settings';
+            if ( ! preg_match( '/^[A-Za-z0-9_]{1,64}$/D', $table ) ) {
+                throw new \RuntimeException( 'Invalid encrypted settings table.' );
+            }
+            // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared,WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- During recovery, avoid storing/repopulating stale ciphertext in persistent caches.
+            $raw = $wpdb->get_var( "SELECT cloud_settings FROM `{$table}` WHERE id = 1" );
+            if ( $wpdb->last_error !== '' ) {
+                // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- Plain-text message returned through REST; escaped where it is rendered.
+                throw new \RuntimeException( __( 'Cloud credentials could not be read during encryption recovery.', 'sitefort' ) );
+            }
+            $stored = $raw === null || $raw === '' ? [] : json_decode( $raw, true );
+            if ( ! is_array( $stored ) ) {
+                // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- Plain-text message returned through REST; escaped where it is rendered.
+                throw new \RuntimeException( __( 'Cloud credential storage is invalid.', 'sitefort' ) );
+            }
+            return $strip_retired ? self::strip_retired_keys( $stored ) : $stored;
+        }
+
         if ( ! self::$stored_settings_loaded ) {
             self::set_stored_settings_cache(
                 \SiteFort\Includes\SettingsStore::get_service_settings( 'cloud_settings' )
@@ -371,6 +391,15 @@ class CloudSettings {
         self::$all_settings_loaded    = false;
     }
 
+    /** Invalidate decrypted credentials after a transactional key rotation. */
+    public static function reset_cache(): void {
+        self::$stored_settings_cache = [];
+        self::$stored_settings_loaded = false;
+        self::$all_settings_cache = [];
+        self::$all_settings_loaded = false;
+        \SiteFort\Includes\SettingsStore::invalidate_cache( 'cloud_settings' );
+    }
+
     /**
      * Persist the cloud settings payload without touching scanner settings.
      *
@@ -379,6 +408,25 @@ class CloudSettings {
      */
     private static function persist( array $settings ): bool {
         self::sync_context();
+
+        try {
+            return \SiteFort\Includes\MasterKey::encryption_scope( static fn(): bool => self::persist_locked( $settings ) );
+        } catch ( \RuntimeException $exception ) {
+            self::$last_persist_error = $exception->getMessage();
+            return false;
+        }
+    }
+
+    private static function persist_locked( array $settings ): bool {
+        // Metadata-only callers can carry ciphertext read before rotation.
+        // Reject that stale snapshot instead of restoring old credentials.
+        foreach ( [ 'site_token_enc' => self::SECRET_CONTEXT_SITE_TOKEN, 'site_secret_enc' => self::SECRET_CONTEXT_SITE_SECRET ] as $field => $context ) {
+            if ( isset( $settings[ $field ] ) && $settings[ $field ] !== ''
+                && SecretManager::decrypt( (string) $settings[ $field ], $context ) === false ) {
+                self::$last_persist_error = __( 'Cloud credentials changed during this request. Reload and retry the update.', 'sitefort' );
+                return false;
+            }
+        }
 
         if ( false === wp_json_encode( $settings ) ) {
             self::$last_persist_error = __( 'Cloud settings could not be JSON-encoded for database persistence.', 'sitefort' );
@@ -524,7 +572,7 @@ class CloudSettings {
         if ( $uuid === '' ) {
             return;
         }
-        update_option( self::OPTION_SITE_UUID, $uuid, false );
+        InstallationScope::update_option( self::OPTION_SITE_UUID, $uuid, false );
     }
 
     /**

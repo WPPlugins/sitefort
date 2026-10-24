@@ -6,17 +6,16 @@ use SiteFort\Modules\Cloud\SecureApi;
 use SiteFort\Modules\Cloud\Service\CloudSettings;
 if ( ! defined( 'ABSPATH' ) ) { exit; }
 
-/**
- * Two-step v2 destination lookup: 4-byte prefix screening, then confirmation of the full
- * hashes whose prefix matched. Intel resolves a group from the listed hashes it contains,
- * and every hash it can list is returned by screening, so unmatched hashes are never sent.
- */
+/** Hash-prefix screening and full-hash confirmation for external destinations. */
 final class DestinationLookup {
     public const CONFIRM_GROUPS = 100;
+    private const CONFIRM_CACHE_LIMIT = 1000;
     private const SCOPES = [ 'exact_host', 'host_subtree', 'exact_url', 'exact_path', 'path_prefix' ];
 
     private $api;
     private $scan_id;
+    /** Worker-local verdicts, keyed by generation and hash set. */
+    private array $confirmed = [];
 
     public function __construct( string $scan_id ) {
         $settings = CloudSettings::get_all();
@@ -46,39 +45,69 @@ final class DestinationLookup {
     }
 
     /**
-     * Confirm up to CONFIRM_GROUPS destinations. Group IDs are blinded per request so Intel
-     * cannot correlate the same destination across requests or sites.
+     * Confirm matching hash sets and return results under the original destination IDs.
      *
      * @param array<int,array{id:string,hashes:array<string,string>}> $groups Matched hash => local scope.
      * @return array{coverage:string,results:array<int,array<string,string>>}|\WP_Error Results only for listed or allowed destinations.
      */
     public function confirm( array $groups, string $generation ) {
         if ( ! $groups || count( $groups ) > self::CONFIRM_GROUPS ) { return self::invalid(); }
-        $key = random_bytes( 32 );
+        $key = null;
         $local = [];
+        $by_id = [];
         $payload = [];
+        $signatures = [];
+        $resolved = [];
         foreach ( $groups as $group ) {
+            $hashes = $group['hashes'];
+            ksort( $hashes, SORT_STRING );
+            $signature = $generation . ':' . hash( 'sha256', (string) wp_json_encode( $hashes ) );
+            $signatures[ $group['id'] ] = $signature;
+            if ( isset( $resolved[ $signature ] ) ) { continue; }
+            if ( isset( $this->confirmed[ $signature ] ) ) {
+                $resolved[ $signature ] = $this->confirmed[ $signature ];
+                continue;
+            }
+            if ( isset( $local[ $signature ] ) ) { continue; }
+            $key ??= random_bytes( 32 );
             $blinded = hash_hmac( 'sha256', $group['id'], $key );
-            $local[ $blinded ] = $group;
-            $payload[] = [ 'id' => $blinded, 'hashes' => array_keys( $group['hashes'] ) ];
+            $local[ $signature ] = $hashes;
+            $by_id[ $blinded ] = $signature;
+            $payload[] = [ 'id' => $blinded, 'hashes' => array_keys( $hashes ) ];
         }
-        $body = [ 'canonicalization_version' => 2, 'generation' => $generation, 'groups' => $payload ];
-        if ( $this->scan_id !== '' ) { $body['scan_id'] = $this->scan_id; }
-        $response = $this->api->post( 'services/intelligence/reputation/v2/confirm', $body, SecureApi::SCANNER_WORKER_TIMEOUT_SECONDS, SecureApi::SCANNER_WORKER_MAX_ATTEMPTS );
-        if ( is_wp_error( $response ) ) { return $response; }
-        if ( ! self::valid_meta( $response, $generation ) || ! is_array( $response['results'] ?? null ) || count( $response['results'] ) !== count( $local ) ) { return self::invalid(); }
-        $seen = [];
+        if ( $payload ) {
+            $body = [ 'canonicalization_version' => 2, 'generation' => $generation, 'groups' => $payload ];
+            if ( $this->scan_id !== '' ) { $body['scan_id'] = $this->scan_id; }
+            $response = $this->api->post( 'services/intelligence/reputation/v2/confirm', $body, SecureApi::SCANNER_WORKER_TIMEOUT_SECONDS, SecureApi::SCANNER_WORKER_MAX_ATTEMPTS );
+            if ( is_wp_error( $response ) ) { return $response; }
+            if ( ! self::valid_meta( $response, $generation ) || ! is_array( $response['results'] ?? null ) || count( $response['results'] ) !== count( $local ) ) { return self::invalid(); }
+            $seen = [];
+            foreach ( $response['results'] as $row ) {
+                $blinded = is_array( $row ) ? ( $row['id'] ?? null ) : null;
+                if ( ! is_string( $blinded ) || ! isset( $by_id[ $blinded ] ) || isset( $seen[ $blinded ] ) ) { return self::invalid(); }
+                $seen[ $blinded ] = true;
+                $signature = $by_id[ $blinded ];
+                $verdict = $row['verdict'] ?? '';
+                if ( $verdict !== 'no_match' && ( ! in_array( $verdict, [ 'listed', 'allowed' ], true ) || ! self::valid_match( $row, $local[ $signature ] ) ) ) { return self::invalid(); }
+                $resolved[ $signature ] = [
+                    'coverage' => $response['coverage'],
+                    'result' => array_intersect_key( $row, array_flip( [ 'verdict', 'full_hash', 'match_scope', 'category', 'severity' ] ) ),
+                ];
+            }
+            // Cache only after the entire response passes validation.
+            foreach ( array_keys( $local ) as $signature ) {
+                $this->confirmed[ $signature ] = $resolved[ $signature ];
+            }
+            while ( count( $this->confirmed ) > self::CONFIRM_CACHE_LIMIT ) { unset( $this->confirmed[ array_key_first( $this->confirmed ) ] ); }
+        }
+        $coverage = 'complete';
         $results = [];
-        foreach ( $response['results'] as $row ) {
-            $blinded = is_array( $row ) ? ( $row['id'] ?? null ) : null;
-            if ( ! is_string( $blinded ) || ! isset( $local[ $blinded ] ) || isset( $seen[ $blinded ] ) ) { return self::invalid(); }
-            $seen[ $blinded ] = true;
-            $verdict = $row['verdict'] ?? '';
-            if ( $verdict === 'no_match' ) { continue; }
-            if ( ! in_array( $verdict, [ 'listed', 'allowed' ], true ) || ! self::valid_match( $row, $local[ $blinded ]['hashes'] ) ) { return self::invalid(); }
-            $results[] = [ 'id' => $local[ $blinded ]['id'], 'verdict' => $verdict ] + array_intersect_key( $row, array_flip( [ 'full_hash', 'match_scope', 'category', 'severity' ] ) );
+        foreach ( $groups as $group ) {
+            $value = $resolved[ $signatures[ $group['id'] ] ];
+            if ( $value['coverage'] === 'limited' ) { $coverage = 'limited'; }
+            if ( $value['result']['verdict'] !== 'no_match' ) { $results[] = [ 'id' => $group['id'] ] + $value['result']; }
         }
-        return [ 'coverage' => $response['coverage'], 'results' => $results ];
+        return [ 'coverage' => $coverage, 'results' => $results ];
     }
 
     private static function valid_match( array $row, array $hashes ): bool {

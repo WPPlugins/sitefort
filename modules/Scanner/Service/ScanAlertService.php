@@ -9,6 +9,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 use SiteFort\Modules\Scanner\Service\ScanLogger;
+use SiteFort\Includes\InstallationScope;
 
 /**
  * Centralized handler for critical scan failures.
@@ -70,6 +71,6 @@ class ScanAlertService {
 
         // The primary failure communication is via ScanQueue status='failed'.
         // This transient is for out-of-band alerts if the DB is unreadable.
-        set_transient( 'sitefort_last_scan_alert', self::build_alert_payload( $type, $message, $context ), 300 );
+        InstallationScope::set_transient( 'sitefort_last_scan_alert', self::build_alert_payload( $type, $message, $context ), 300 );
     }
 }

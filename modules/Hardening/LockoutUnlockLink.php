@@ -11,6 +11,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 use SiteFort\Includes\IpDetector;
 use SiteFort\Includes\SettingsStore;
 use SiteFort\Modules\AuditLog\AuditLog;
+use SiteFort\Includes\InstallationScope;
 
 /**
  * Signed unlock links for login-lockout notification emails.
@@ -216,7 +217,7 @@ class LockoutUnlockLink {
 			return false;
 		}
 
-		return (int) get_transient( 'sitefort_unlock_fails_' . md5( $ip ) ) >= 10;
+		return (int) InstallationScope::get_transient( 'sitefort_unlock_fails_' . md5( $ip ) ) >= 10;
 	}
 
 	private static function record_invalid_attempt( string $ip ): void {
@@ -225,7 +226,7 @@ class LockoutUnlockLink {
 		}
 
 		$key = 'sitefort_unlock_fails_' . md5( $ip );
-		set_transient( $key, (int) get_transient( $key ) + 1, 15 * MINUTE_IN_SECONDS );
+		InstallationScope::set_transient( $key, (int) InstallationScope::get_transient( $key ) + 1, 15 * MINUTE_IN_SECONDS );
 	}
 
 	private static function render_confirm_page( string $token, string $type, string $identifier ): void {

@@ -11,6 +11,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 use SiteFort\Includes\RemoteUrlValidator;
 use SiteFort\Includes\SecretManager;
 use SiteFort\Modules\Cloud\Services\OutboundEventDispatcher;
+use SiteFort\Includes\InstallationScope;
 
 /**
  * Webhook Delivery - sends security notifications to Slack, Discord, or generic webhooks.
@@ -370,14 +371,14 @@ class WebhookDelivery {
 	 */
 	private function get_action_url( string $event_type ): string {
 		if ( in_array( $event_type, [ 'security.firewall_block', 'security.login_lockout' ], true ) ) {
-			return admin_url( 'admin.php?page=sitefort-firewall' );
+			return InstallationScope::admin_url( 'admin.php?page=sitefort-firewall' );
 		}
 
 		if ( in_array( $event_type, [ 'security.scan_completed', 'security.vuln_detected', 'security.scan_failure' ], true ) ) {
-			return admin_url( 'admin.php?page=sitefort-scanner' );
+			return InstallationScope::admin_url( 'admin.php?page=sitefort-scanner' );
 		}
 
-		return admin_url( 'admin.php?page=sitefort-settings&tab=notifications' );
+		return InstallationScope::admin_url( 'admin.php?page=sitefort-settings&tab=notifications' );
 	}
 
 	/**

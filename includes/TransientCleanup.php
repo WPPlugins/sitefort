@@ -60,7 +60,7 @@ final class TransientCleanup {
 	 */
 	public static function clear_known_cache_transients(): void {
 		foreach ( self::CACHE_TRANSIENT_KEYS as $key ) {
-			delete_transient( $key );
+			InstallationScope::delete_transient( $key );
 		}
 
 		\SiteFort\Includes\IpProbe::clear_shared_state();
@@ -71,11 +71,11 @@ final class TransientCleanup {
 	 */
 	public static function clear_reset_runtime_state(): void {
 		self::clear_known_cache_transients();
-		delete_transient( 'sitefort_state_dirty' );
+		InstallationScope::delete_transient( 'sitefort_state_dirty' );
 		LockoutRegistry::clear_all_lockouts();
 
 		foreach ( self::RESET_OPTION_KEYS as $key ) {
-			delete_option( $key );
+			InstallationScope::delete_option( $key );
 		}
 	}
 }

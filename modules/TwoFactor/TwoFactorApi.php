@@ -16,6 +16,7 @@ use WP_REST_Server;
 use WP_REST_Request;
 use WP_REST_Response;
 use WP_Error;
+use SiteFort\Includes\InstallationScope;
 
 class TwoFactorApi {
 
@@ -535,24 +536,27 @@ class TwoFactorApi {
 			);
 		}
 
-		$response  = [ 'method' => $method ];
-		$encrypted = null;
-		if ( 'totp' === $method ) {
-			try {
-				$secret    = TOTPProvider::generate_secret();
-				$encrypted = SecretManager::encrypt( $secret, TOTPProvider::SECRET_CONTEXT );
-			} catch ( \SodiumException|\RuntimeException $e ) {
-				return new WP_Error(
-					'sitefort_2fa_setup_error',
-					__( '2FA setup couldn’t start. Try again.', 'sitefort' ),
-					[ 'status' => 500 ]
-				);
-			}
+		$response = [ 'method' => $method ];
+		$secret   = 'totp' === $method ? TOTPProvider::generate_secret() : null;
+		try {
+			$saved = \SiteFort\Includes\MasterKey::encryption_scope( static fn(): bool => EnrollmentStore::start_pending(
+				$user_id,
+				$method,
+				null === $secret ? null : SecretManager::encrypt( $secret, TOTPProvider::SECRET_CONTEXT )
+			) );
+		} catch ( \SodiumException|\RuntimeException $e ) {
+			return new WP_Error(
+				'sitefort_2fa_setup_error',
+				__( '2FA setup couldn’t start. Try again.', 'sitefort' ),
+				[ 'status' => 500 ]
+			);
+		}
+		if ( null !== $secret ) {
 			$response['secret'] = $secret;
 			$response['qr_svg'] = TOTPProvider::qr_data_uri( $secret, $user );
 		}
 
-		if ( ! EnrollmentStore::start_pending( $user_id, $method, $encrypted ) ) {
+		if ( ! $saved ) {
 			return new WP_Error(
 				'sitefort_2fa_setup_error',
 				__( 'Two-factor setup could not be saved. Please try again.', 'sitefort' ),
@@ -622,6 +626,7 @@ class TwoFactorApi {
 				[ 'status' => 500 ]
 			);
 		}
+		SessionAssurance::mark_current_session( $user_id );
 
 		do_action( 'sitefort_2fa_method_changed', $user_id, [
 			'username'        => $user->user_login,
@@ -805,7 +810,7 @@ class TwoFactorApi {
 		$window  = max( MINUTE_IN_SECONDS, absint( $limits['limit_login_attempts_window'] ?? 300 ) );
 		$lockout = max( MINUTE_IN_SECONDS, absint( $limits['limit_login_attempts_lockout'] ?? 1800 ) );
 		$key     = 'sitefort_2fa_pw_attempts_' . $user->ID;
-		$state   = get_transient( $key );
+		$state   = InstallationScope::get_transient( $key );
 		$state   = is_array( $state ) ? $state : [ 'count' => 0, 'locked_until' => 0 ];
 
 		if ( (int) $state['locked_until'] > time() ) {
@@ -813,17 +818,17 @@ class TwoFactorApi {
 		}
 
 		if ( wp_check_password( $password, $user->user_pass, $user->ID ) ) {
-			delete_transient( $key );
+			InstallationScope::delete_transient( $key );
 			return null;
 		}
 
 		$state['count'] = (int) $state['count'] + 1;
 		if ( $state['count'] >= $max ) {
 			$state['locked_until'] = time() + $lockout;
-			set_transient( $key, $state, $lockout );
+			InstallationScope::set_transient( $key, $state, $lockout );
 			return self::password_locked_error( (int) $state['locked_until'] );
 		}
-		set_transient( $key, $state, $window );
+		InstallationScope::set_transient( $key, $state, $window );
 
 		return new WP_Error( 'sitefort_2fa_invalid_password', __( 'Incorrect password.', 'sitefort' ), [ 'status' => 403 ] );
 	}

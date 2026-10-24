@@ -482,9 +482,10 @@ class DatabasePrefixChanger {
 		if ( is_multisite() ) {
 			$blogs_table = $this->escape_identifier( $table_prefix . 'blogs' );
 			// phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,PluginCheck.Security.DirectDB.UnescapedDBParameter,WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+			// Every site's tables were renamed; site 1 keeps its roles in the base options table above.
 			$blog_ids = $wpdb->get_col(
 				"SELECT blog_id FROM `{$blogs_table}`
-				 WHERE archived = '0' AND spam = '0'
+				 WHERE blog_id > 1
 				 ORDER BY blog_id DESC"
 			);
 			// phpcs:enable WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,PluginCheck.Security.DirectDB.UnescapedDBParameter,WordPress.DB.PreparedSQL.InterpolatedNotPrepared

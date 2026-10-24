@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace SiteFort\Modules\Scanner\Repository;
 
+use SiteFort\Includes\InstallationScope;
+
 if ( ! defined( 'ABSPATH' ) ) {
     exit;
 }
@@ -18,6 +20,7 @@ class ScanQueueRepository {
     /** @var array<string, mixed>|null */
     private static ?array $active_job_cache = null;
     private static bool $active_job_loaded = false;
+    private static string $active_job_scope = '';
 
     /**
      * Escape a plugin-owned table identifier for direct interpolation.
@@ -38,7 +41,7 @@ class ScanQueueRepository {
      */
     public function create_if_no_active( array $data ) {
         global $wpdb;
-        $table = $wpdb->prefix . self::TABLE_NAME;
+        $table = InstallationScope::table_prefix() . self::TABLE_NAME;
         $table_identifier = self::table_identifier( $table );
 
         $defaults = [
@@ -150,7 +153,7 @@ class ScanQueueRepository {
      */
     public static function ensure_tables() {
         global $wpdb;
-        $table = $wpdb->prefix . self::TABLE_NAME;
+        $table = InstallationScope::table_prefix() . self::TABLE_NAME;
         $table_identifier = self::table_identifier( $table );
         $charset_collate = \SiteFort\Core\Database\SchemaInspector::validated_charset_collate( $wpdb );
 
@@ -229,14 +232,14 @@ class ScanQueueRepository {
      */
     public function find_by_job_id( $job_id ) {
         global $wpdb;
-        $table = $wpdb->prefix . self::TABLE_NAME;
+        $table = InstallationScope::table_prefix() . self::TABLE_NAME;
 
-        // phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+        // phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.PreparedSQL.InterpolatedNotPrepared,PluginCheck.Security.DirectDB.UnescapedDBParameter
         $row = $wpdb->get_row( 
             $wpdb->prepare( "SELECT * FROM {$table} WHERE job_id = %s", $job_id ), 
             ARRAY_A 
         );
-        // phpcs:enable WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+        // phpcs:enable WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.PreparedSQL.InterpolatedNotPrepared,PluginCheck.Security.DirectDB.UnescapedDBParameter
 
         return $row ?: null;
     }
@@ -247,12 +250,17 @@ class ScanQueueRepository {
      * @return array|null
      */
     public function find_active() {
+        $scope = InstallationScope::table_prefix();
+        if ( self::$active_job_scope !== $scope ) {
+            self::invalidate_active_job_cache();
+            self::$active_job_scope = $scope;
+        }
         if ( self::$active_job_loaded ) {
             return self::$active_job_cache;
         }
 
         global $wpdb;
-        $table = self::table_identifier( $wpdb->prefix . self::TABLE_NAME );
+        $table = self::table_identifier( InstallationScope::table_prefix() . self::TABLE_NAME );
 
         // phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.PreparedSQL.InterpolatedNotPrepared,PluginCheck.Security.DirectDB.UnescapedDBParameter
         $row = $wpdb->get_row(
@@ -281,7 +289,7 @@ class ScanQueueRepository {
      */
     public function update( $job_id, array $data, array $format = [] ) {
         global $wpdb;
-        $table = $wpdb->prefix . self::TABLE_NAME;
+        $table = InstallationScope::table_prefix() . self::TABLE_NAME;
         
         // Add updated_at if not present
         if ( ! isset( $data['updated_at'] ) ) {
@@ -311,7 +319,7 @@ class ScanQueueRepository {
      */
     public function update_active( array $data ) {
         global $wpdb;
-        $table = self::table_identifier( $wpdb->prefix . self::TABLE_NAME );
+        $table = self::table_identifier( InstallationScope::table_prefix() . self::TABLE_NAME );
 
         if ( ! isset( $data['updated_at'] ) ) {
             $data['updated_at'] = time();
@@ -361,7 +369,7 @@ class ScanQueueRepository {
      */
     public function increment_cloud_error( string $job_id ): int {
         global $wpdb;
-        $table = self::table_identifier( $wpdb->prefix . self::TABLE_NAME );
+        $table = self::table_identifier( InstallationScope::table_prefix() . self::TABLE_NAME );
         $now = time();
 
         // phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.PreparedSQL.InterpolatedNotPrepared,PluginCheck.Security.DirectDB.UnescapedDBParameter

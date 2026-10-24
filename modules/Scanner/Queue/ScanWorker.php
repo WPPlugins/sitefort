@@ -12,6 +12,7 @@ use SiteFort\Modules\Cloud\Services\CloudScanner;
 
 
 use SiteFort\Includes\SiteFortKeyManager;
+use SiteFort\Includes\InstallationScope;
 
 if ( ! defined( 'ABSPATH' ) ) { exit; }
 
@@ -95,8 +96,8 @@ class ScanWorker {
 
 		$preflight_key = 'sitefort_scan_preflight_' . $scan_id;
 		$admission_key = self::admission_transient_key( $scan_id );
-		set_transient( $preflight_key, true, HOUR_IN_SECONDS );
-		set_transient(
+		InstallationScope::set_transient( $preflight_key, true, HOUR_IN_SECONDS );
+		InstallationScope::set_transient(
 			$admission_key,
 			[
 				'scan_id'           => $scan_id,
@@ -104,9 +105,9 @@ class ScanWorker {
 			],
 			DAY_IN_SECONDS
 		);
-		if ( true !== get_transient( $preflight_key ) || ! is_array( get_transient( $admission_key ) ) ) {
-			delete_transient( $preflight_key );
-			delete_transient( $admission_key );
+		if ( true !== InstallationScope::get_transient( $preflight_key ) || ! is_array( InstallationScope::get_transient( $admission_key ) ) ) {
+			InstallationScope::delete_transient( $preflight_key );
+			InstallationScope::delete_transient( $admission_key );
 			self::attempt_finish_admission_session( $scan_id, 1, $cloud );
 
 			return new \WP_Error(
@@ -120,7 +121,7 @@ class ScanWorker {
 
 	public static function heartbeat_admission_session( string $scan_id, bool $force = false ): bool {
 		$key = self::admission_transient_key( $scan_id );
-		$marker = get_transient( $key );
+		$marker = InstallationScope::get_transient( $key );
 		if ( ! is_array( $marker ) ) {
 			return false;
 		}
@@ -130,7 +131,7 @@ class ScanWorker {
 		}
 
 		$marker['last_heartbeat_at'] = time();
-		set_transient( $key, $marker, DAY_IN_SECONDS );
+		InstallationScope::set_transient( $key, $marker, DAY_IN_SECONDS );
 		if ( ! class_exists( CloudScanner::class ) ) {
 			require_once dirname( dirname( __DIR__ ) ) . '/Cloud/Services/CloudScanner.php';
 		}
@@ -179,12 +180,12 @@ class ScanWorker {
 		$response = $cloud->finish_scan_session( $scan_id );
 		if ( ! is_wp_error( $response ) ) {
             \SiteFort\Modules\Scanner\Service\ScanCachePolicy::forget( $scan_id );
-			delete_transient( $key );
+			InstallationScope::delete_transient( $key );
 			return true;
 		}
 
 		// Preserve evidence of the admitted session even if its original marker expired.
-		set_transient(
+		InstallationScope::set_transient(
 			$key,
 			[
 				'scan_id'           => $scan_id,
@@ -458,7 +459,7 @@ class ScanWorker {
 		}
 
 		nocache_headers();
-		header( 'Content-Type: application/json; charset=' . get_option( 'blog_charset' ) );
+		header( 'Content-Type: application/json; charset=' . \get_option( 'blog_charset' ) );
 		echo wp_json_encode( [
 			'success' => true,
 			'data'    => [ 'status' => 'accepted' ],
@@ -505,11 +506,11 @@ class ScanWorker {
 		}
 
 		$key = 'sitefort_worker_sig_' . substr( hash( 'sha256', $signature ), 0, 32 );
-		if ( get_transient( $key ) ) {
+		if ( InstallationScope::get_transient( $key ) ) {
 			return false;
 		}
 
-		set_transient( $key, 1, 120 );
+		InstallationScope::set_transient( $key, 1, 120 );
 		return true;
 	}
 
@@ -522,11 +523,11 @@ class ScanWorker {
 	 */
 	private static function log_loopback_auth_failure( string $reason, string $source ): void {
 		$throttle_key = 'sitefort_worker_auth_fail_log_' . $reason;
-		if ( get_transient( $throttle_key ) ) {
+		if ( InstallationScope::get_transient( $throttle_key ) ) {
 			return;
 		}
 
-		set_transient( $throttle_key, 1, 60 );
+		InstallationScope::set_transient( $throttle_key, 1, 60 );
 
 		self::log( sprintf( 'Worker auth rejected (%s). Source=%s.', $reason, $source ?: 'none' ) );
 	}
@@ -536,6 +537,9 @@ class ScanWorker {
 	 * @return array Result of this worker tick.
 	 */
 	public static function run( ?string $scan_id = null ) {
+		if ( ! InstallationScope::is_owner() ) {
+			return InstallationScope::on_owner( [ self::class, 'run' ], $scan_id );
+		}
 		if ( ! class_exists( TaskRunner::class ) ) {
 			require_once __DIR__ . '/TaskRunner.php';
 		}
@@ -676,7 +680,7 @@ class ScanWorker {
 					'signature_version'    => $pinned_version,
 					'status'               => 'ready',
                     'hash_cache_epoch' => ( \SiteFort\Modules\Scanner\Service\ScanCachePolicy::get( $scan_id ) )['epoch'] ?? '',
-					'credit_limit_reached' => (bool) get_transient( 'sitefort_deep_analysis_credit_exhausted_' . $scan_id ),
+					'credit_limit_reached' => (bool) InstallationScope::get_transient( 'sitefort_deep_analysis_credit_exhausted_' . $scan_id ),
 				];
 			}
 		}
@@ -688,29 +692,6 @@ class ScanWorker {
 			return $preflight;
 		}
 
-        // Receipt trust comes exclusively from bundled keys and the signed scan policy.
-        // Older APIs without a policy remain usable through authenticated live checking.
-
-		$hash_cache_epoch = (string) ( $preflight['hash_cache_epoch'] ?? '' );
-		if ( $persist_side_effects && $hash_cache_epoch !== '' ) {
-			if ( class_exists( '\SiteFort\\Modules\\Scanner\\Service\\ScannerSettings' ) ) {
-				$settings = \SiteFort\Modules\Scanner\Service\ScannerSettings::get_all();
-				$prev_epoch = (string) ( $settings['hash_cache_epoch'] ?? '' );
-				if ( $prev_epoch !== '' && $prev_epoch !== $hash_cache_epoch ) {
-					if ( ! class_exists( '\SiteFort\\Modules\\Scanner\\Repository\\HashCacheRepository' ) ) {
-						require_once dirname( __DIR__ ) . '/Repository/HashCacheRepository.php';
-					}
-					if ( class_exists( '\SiteFort\\Modules\\Scanner\\Repository\\HashCacheRepository' ) ) {
-						// Epoch changes are an explicit server signal to drop all cached proofs.
-						$repo = new \SiteFort\Modules\Scanner\Repository\HashCacheRepository();
-						$deleted = $repo->invalidate_all();
-						self::log( sprintf( 'Hash cache epoch updated (%s -> %s). Invalidated %d cache entries.', $prev_epoch, $hash_cache_epoch, $deleted ) );
-					}
-				}
-				\SiteFort\Modules\Scanner\Service\ScannerSettings::set_internal_setting( 'hash_cache_epoch', $hash_cache_epoch );
-			}
-		}
-
 		$signature_version = $preflight['signature_version'] ?? null;
 
 		if ( ! $signature_version ) {
@@ -720,24 +701,11 @@ class ScanWorker {
 			);
 		}
 
-		if ( $persist_side_effects && class_exists( '\SiteFort\\Modules\\Scanner\\Service\\ScannerSettings' ) ) {
-			$settings = \SiteFort\Modules\Scanner\Service\ScannerSettings::get_all();
-			$prev_sig = (string) ( $settings['malware_sig_version'] ?? '' );
-			if ( ! empty( $prev_sig ) && $prev_sig !== '0.0.0' && $prev_sig !== $signature_version ) {
-				if ( class_exists( '\SiteFort\\Modules\\Scanner\\Repository\\HashCacheRepository' ) ) {
-					$repo = new \SiteFort\Modules\Scanner\Repository\HashCacheRepository();
-					$deleted = $repo->invalidate_safe();
-					self::log( sprintf( 'Signature updated (%s -> %s). Invalidated %d SAFE cache entries.', $prev_sig, $signature_version, $deleted ) );
-				}
-			}
-			\SiteFort\Modules\Scanner\Service\ScannerSettings::set_internal_setting( 'malware_sig_version', $signature_version );
-		}
-
 		if ( $persist_side_effects && $scan_id !== '' ) {
-			set_transient( 'sitefort_scan_sig_version_' . $scan_id, $signature_version, HOUR_IN_SECONDS );
+			InstallationScope::set_transient( 'sitefort_scan_sig_version_' . $scan_id, $signature_version, HOUR_IN_SECONDS );
 
 			global $wpdb;
-			$table_name = $wpdb->prefix . 'sitefort_scan_queue';
+			$table_name = InstallationScope::table_prefix() . 'sitefort_scan_queue';
 			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Persists the resolved signature version to the plugin-owned scan queue record.
 			$wpdb->update(
 				$table_name,
@@ -776,10 +744,10 @@ class ScanWorker {
 				if ( $scan_id !== '' ) {
 					$transient_key = 'sitefort_deep_analysis_credit_exhausted_' . $scan_id;
 					if ( $credit_limit_reached ) {
-						set_transient( $transient_key, true, DAY_IN_SECONDS );
-						delete_transient( 'sitefort_credit_exhausted_' . $scan_id );
+						InstallationScope::set_transient( $transient_key, true, DAY_IN_SECONDS );
+						InstallationScope::delete_transient( 'sitefort_credit_exhausted_' . $scan_id );
 					} else {
-						delete_transient( $transient_key );
+						InstallationScope::delete_transient( $transient_key );
 					}
 				}
 			}

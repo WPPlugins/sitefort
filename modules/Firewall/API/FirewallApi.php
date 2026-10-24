@@ -26,6 +26,7 @@ use SiteFort\Modules\Firewall\LockoutManager;
 use WP_REST_Server;
 use WP_REST_Request;
 use WP_REST_Response;
+use SiteFort\Includes\InstallationScope;
 
 if ( ! defined( 'ABSPATH' ) ) { exit; }
 
@@ -35,7 +36,7 @@ class FirewallApi {
     // Country codes are cosmetic; cap lookups so a slow disk can't slow the log.
     private const GEOIP_MAX_LOOKUPS = 100;
     private const GEOIP_TIME_BUDGET = 0.05;
-    private const EVENT_COLUMNS = 'id, event_time, ip_address, request_uri, http_method, http_status, attack_type, user_agent';
+    private const EVENT_COLUMNS = 'id, blog_id, event_time, ip_address, request_uri, http_method, http_status, attack_type, user_agent';
 
     public function register_routes() {
         // --- Existing routes ---
@@ -333,8 +334,8 @@ class FirewallApi {
         $since       = (int) $request->get_param( 'since' );
         $until       = (int) $request->get_param( 'until' );
 
-        $where  = [ 'blog_id = %d' ];
-        $params = [ get_current_blog_id() ];
+        $where  = is_multisite() ? [ 'blog_id >= %d' ] : [ 'blog_id = %d' ];
+        $params = [ is_multisite() ? 0 : get_current_blog_id() ];
 
         if ( $since > 0 ) {
             $where[]  = 'event_time >= %d';
@@ -394,6 +395,7 @@ class FirewallApi {
     private static function event_item( array $row ): array {
         return [
             'id'          => (int) $row['id'],
+            'blog_id' => (int) ( $row['blog_id'] ?? 0 ),
             'timestamp'   => gmdate( 'Y-m-d\TH:i:s\Z', (int) $row['event_time'] ),
             'event_time'  => (int) $row['event_time'],
             'ip_address'  => (string) $row['ip_address'],
@@ -435,7 +437,7 @@ class FirewallApi {
         }
 
         global $wpdb;
-        $table = self::table_identifier( $wpdb->prefix . 'sitefort_firewall_events' );
+        $table = self::table_identifier( InstallationScope::table_prefix() . 'sitefort_firewall_events' );
 
         $per_page = (int) $request->get_param( 'per_page' );
         $page     = (int) $request->get_param( 'page' );
@@ -454,11 +456,11 @@ class FirewallApi {
             $total  = null;
             // One extra group tells whether a next page exists.
             $groups = $wpdb->get_results( $wpdb->prepare(
-                "SELECT ip_address, SUBSTRING_INDEX(request_uri, '?', 1) AS path, attack_type, http_status, http_method,
+                "SELECT blog_id, ip_address, SUBSTRING_INDEX(request_uri, '?', 1) AS path, attack_type, http_status, http_method,
                         COUNT(*) AS cnt, MIN(event_time) AS first_seen, MAX(event_time) AS last_seen, MAX(id) AS sample_id,
                         COUNT(DISTINCT user_agent) AS ua_count, COUNT(DISTINCT request_uri) AS uri_count
                  FROM {$table} {$where_sql}
-                 GROUP BY ip_address, path, attack_type, http_status, http_method
+                 GROUP BY blog_id, ip_address, path, attack_type, http_status, http_method
                  ORDER BY last_seen DESC, sample_id DESC
                  LIMIT %d OFFSET %d",
                 ...array_merge( $params, [ $per_page + 1, $offset ] )
@@ -561,7 +563,7 @@ class FirewallApi {
         }
 
         global $wpdb;
-        $table = self::table_identifier( $wpdb->prefix . 'sitefort_firewall_events' );
+        $table = self::table_identifier( InstallationScope::table_prefix() . 'sitefort_firewall_events' );
         [ $where_sql, $params ] = self::event_filter_where( $request );
 
         // phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.PreparedSQL.InterpolatedNotPrepared,WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare,WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber,PluginCheck.Security.DirectDB.UnescapedDBParameter
@@ -709,7 +711,7 @@ class FirewallApi {
      * Time-budgeted; reports `remaining` so the app keeps calling until drained.
      */
     public function clear_events(): WP_REST_Response {
-        $result = FirewallLogger::clear_events( get_current_blog_id() );
+        $result = FirewallLogger::clear_events( is_multisite() ? 0 : get_current_blog_id() );
         if ( $result === null ) {
             return new WP_REST_Response( [
                 'success' => false,
@@ -718,8 +720,8 @@ class FirewallApi {
         }
 
         // Drop pending WAF file logs too or the next ingest refills the table.
-        // The files are not blog-scoped; main site only.
-        if ( ! is_multisite() || is_main_site() ) {
+        // The files are installation-wide; only the owner clears them.
+        if ( InstallationScope::is_owner() ) {
             $data_dir = WP_CONTENT_DIR . '/sitefort-data';
             $pending  = glob( $data_dir . '/waf-blocks.*.php' ) ?: [];
             $pending[] = $data_dir . '/waf-blocks.php';
@@ -975,7 +977,7 @@ class FirewallApi {
         // Recompute on the next real admin request. Readiness must not be cached
         // from here: REMOTE_ADDR is IntelEngine's address, not a visitor's.
         IpDetector::reset_cache();
-        delete_transient( IpDetector::READINESS_TRANSIENT );
+        InstallationScope::delete_transient( IpDetector::READINESS_TRANSIENT );
         Firewall::invalidate_runtime_assets_reconcile_cache();
 
         return new WP_REST_Response( $result, 200 );
@@ -1270,7 +1272,7 @@ class FirewallApi {
             return new WP_REST_Response(
                 [
                     'success' => false,
-                    'message' => __( 'Failed to save community blocklist settings.', 'sitefort' ),
+                    'message' => __( 'Failed to save network threat protection settings.', 'sitefort' ),
                 ],
                 500
             );
@@ -1661,11 +1663,12 @@ class FirewallApi {
     // Helpers
 
     /**
-     * Trigger an immediate sync when blocklist is newly enabled.
+     * When the blocklist is newly enabled, an empty list downloads in the background; an existing
+     * list is re-published locally and follows the regular schedule. The save never waits on the feed.
      *
      * @param array<string,mixed> $previous_settings
      * @param array<string,mixed> $new_settings
-     * @return array{triggered: bool, success: bool, stats?: array<string,mixed>, error?: string}
+     * @return array{triggered: bool, queued?: bool, success: bool}
      */
     private function maybe_sync_blocklist_on_enable( array $previous_settings, array $new_settings ): array {
         $was_enabled = ! empty( $previous_settings['blocklist_enabled'] );
@@ -1677,21 +1680,13 @@ class FirewallApi {
             ];
         }
 
-        try {
-            $stats = ( new BlocklistService( $new_settings ) )->sync();
+        $queued = ( new BlocklistService( $new_settings ) )->on_enabled();
 
-            return [
-                'triggered' => true,
-                'success'   => true,
-                'stats'     => is_array( $stats ) ? $stats : [],
-            ];
-        } catch ( \Throwable $throwable ) {
-            return [
-                'triggered' => true,
-                'success'   => false,
-                'error'     => sanitize_text_field( $throwable->getMessage() ),
-            ];
-        }
+        return [
+            'triggered' => $queued,
+            'queued'    => $queued,
+            'success'   => true,
+        ];
     }
 
     /**

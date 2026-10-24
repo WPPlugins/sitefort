@@ -17,13 +17,7 @@ use SiteFort\Modules\Headers\Headers;
 use SiteFort\Modules\TwoFactor\TwoFactor;
 
 /**
- * Handles bulk import and export of SiteFort plugin settings.
- *
- * Export produces a versioned JSON-serialisable array with all secret
- * values stripped. Import validates version compatibility, whitelists
- * allowed setting columns, sanitises incoming values with per-module
- * rules, applies changes in order, and reports explicit rollback failures
- * when a later write cannot be fully restored.
+ * Export settings without secrets; validate imports and roll back failed writes.
  */
 class ImportExport {
 
@@ -51,9 +45,7 @@ class ImportExport {
 	];
 
 	/**
-	 * Keys that must NEVER be exported or imported.
-	 *
-	 * Secrets are preserved from local storage during import.
+	 * Exclude these keys from exports and preserve local values during imports.
 	 */
 	private const SECRET_KEYS = [
 		'captcha_secret_key',
@@ -169,7 +161,7 @@ class ImportExport {
 					);
 				}
 
-				if ( ! empty( $merged['rename_login_url_enabled'] ) && '' === get_option( 'permalink_structure' ) ) {
+				if ( ! empty( $merged['rename_login_url_enabled'] ) && '' === \get_option( 'permalink_structure' ) ) {
 					return new \WP_Error(
 						'import_login_requires_pretty_permalinks',
 						__( 'Login URL renaming requires pretty permalinks.', 'sitefort' ),
@@ -527,7 +519,7 @@ class ImportExport {
 	 * @param array $data Input array.
 	 * @return array Cleaned array.
 	 */
-	private function strip_secrets( array $data ): array {
+	public function strip_secrets( array $data ): array {
 		$secrets = array_flip( self::SECRET_KEYS );
 
 		foreach ( $data as $key => $value ) {

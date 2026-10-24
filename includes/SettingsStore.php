@@ -84,6 +84,7 @@ class SettingsStore {
 
     /** Object-cache group for settings queries. */
     private const CACHE_GROUP = 'sitefort_settings';
+    private static bool $global_group = false;
 
     /** Cache TTL in seconds. Writes invalidate affected entries. */
     private const CACHE_TTL = 300;
@@ -209,7 +210,7 @@ class SettingsStore {
             return;
         }
 
-        if ( get_option( 'sitefort_settings_migrated' ) ) {
+        if ( InstallationScope::get_option( 'sitefort_settings_migrated' ) ) {
             return;
         }
 
@@ -232,7 +233,7 @@ class SettingsStore {
         // Migrate module settings (each option becomes a full column).
         foreach ( $option_to_column as $option_key => $mapping ) {
             [ $column ] = $mapping;
-            $value = get_option( $option_key, null );
+            $value = InstallationScope::get_option( $option_key, null );
             if ( null !== $value && is_array( $value ) ) {
                 // Only write if the column is currently empty.
                 $existing = self::load_column( $column );
@@ -264,7 +265,7 @@ class SettingsStore {
         $state_changed = false;
 
         foreach ( $state_keys as $option_key => $state_key ) {
-            $value = get_option( $option_key, null );
+            $value = InstallationScope::get_option( $option_key, null );
             if ( null !== $value && ! array_key_exists( $state_key, $state ) ) {
                 $state[ $state_key ] = $value;
                 $state_changed = true;
@@ -278,7 +279,7 @@ class SettingsStore {
 
         // Mark as migrated (store in wp_options; this flag must survive table operations).
         $version = defined( 'SITEFORT_VERSION' ) ? SITEFORT_VERSION : '0';
-        update_option( 'sitefort_settings_migrated', $version, false );
+        InstallationScope::update_option( 'sitefort_settings_migrated', $version, false );
     }
 
     /**
@@ -349,7 +350,7 @@ class SettingsStore {
             self::$bucket_loaded = [];
 
             foreach ( array_keys( self::BUCKET_COLUMNS ) as $bucket ) {
-                wp_cache_delete( self::cache_key( $bucket ), self::CACHE_GROUP );
+                wp_cache_delete( self::cache_key( $bucket ), self::cache_group() );
             }
             return;
         }
@@ -360,7 +361,7 @@ class SettingsStore {
 
         $bucket = self::bucket_for_column( $column );
         unset( self::$cache[ $column ], self::$bucket_cache[ $bucket ], self::$bucket_loaded[ $bucket ] );
-        wp_cache_delete( self::cache_key( $bucket ), self::CACHE_GROUP );
+        wp_cache_delete( self::cache_key( $bucket ), self::cache_group() );
     }
 
     /**
@@ -388,7 +389,7 @@ class SettingsStore {
 
         $cache_key = self::cache_key( $bucket );
         $found     = false;
-        $cached    = wp_cache_get( $cache_key, self::CACHE_GROUP, false, $found );
+        $cached    = wp_cache_get( $cache_key, self::cache_group(), false, $found );
         if ( $found && is_array( $cached ) ) {
             self::$bucket_cache[ $bucket ]  = $cached;
             self::$bucket_loaded[ $bucket ] = true;
@@ -417,7 +418,7 @@ class SettingsStore {
 
         self::$bucket_cache[ $bucket ]  = is_array( $row ) ? $row : [];
         self::$bucket_loaded[ $bucket ] = true;
-        wp_cache_set( $cache_key, self::$bucket_cache[ $bucket ], self::CACHE_GROUP, self::CACHE_TTL );
+        wp_cache_set( $cache_key, self::$bucket_cache[ $bucket ], self::cache_group(), self::CACHE_TTL );
 
         return self::$bucket_cache[ $bucket ];
     }
@@ -453,9 +454,15 @@ class SettingsStore {
         return is_array( $decoded ) ? $decoded : [];
     }
 
-    /**
-     * Object-cache key scoped by blog prefix and query group.
-     */
+    /** Table names in cache keys keep the shared cache scoped to this installation. */
+    private static function cache_group(): string {
+        if ( ! self::$global_group ) {
+            wp_cache_add_global_groups( [ self::CACHE_GROUP ] );
+            self::$global_group = true;
+        }
+        return self::CACHE_GROUP;
+    }
+
     private static function cache_key( string $bucket ): string {
         try {
             return 'group:' . self::table_name() . ':' . $bucket;
@@ -577,13 +584,13 @@ class SettingsStore {
         // When SITEFORT_VERSION is not defined (non-standard load): use the
         // schema-version marker so dbDelta does not run on every request.
         if ( $current_version !== '' ) {
-            if ( get_option( self::SCHEMA_VERSION_OPTION ) === $current_version ) {
+            if ( InstallationScope::get_option( self::SCHEMA_VERSION_OPTION ) === $current_version ) {
                 if ( \SiteFort\Core\Database\SchemaInspector::table_engine_ready( $table ) ) {
                     self::$table_ready = true;
                     return true;
                 }
             }
-        } elseif ( get_option( self::SCHEMA_VERSION_OPTION ) !== false ) {
+        } elseif ( InstallationScope::get_option( self::SCHEMA_VERSION_OPTION ) !== false ) {
             if ( \SiteFort\Core\Database\SchemaInspector::table_engine_ready( $table ) ) {
                 self::$table_ready = true;
                 return true;
@@ -598,7 +605,7 @@ class SettingsStore {
         \SiteFort\Core\Database\SchemaInspector::flush_cache( $table );
         \SiteFort\Core\Database\SchemaInspector::ensure_table_uses_innodb( $table );
 
-		update_option( self::SCHEMA_VERSION_OPTION, $current_version !== '' ? $current_version : '0', true );
+		InstallationScope::update_option( self::SCHEMA_VERSION_OPTION, $current_version !== '' ? $current_version : '0', true );
         self::$table_ready = true;
         return true;
     }
@@ -636,7 +643,7 @@ class SettingsStore {
      */
     public static function mark_schema_current(): void {
         $current_version = defined( 'SITEFORT_VERSION' ) ? SITEFORT_VERSION : '';
-        update_option( self::SCHEMA_VERSION_OPTION, $current_version !== '' ? $current_version : '0', true );
+        InstallationScope::update_option( self::SCHEMA_VERSION_OPTION, $current_version !== '' ? $current_version : '0', true );
     }
 
     /** Marker recording the version the boot flags were last autoloaded at. */
@@ -674,21 +681,19 @@ class SettingsStore {
         }
 
         $version = defined( 'SITEFORT_VERSION' ) ? SITEFORT_VERSION : '';
-        if ( get_option( self::BOOT_AUTOLOAD_VERSION_OPTION ) === $version ) {
+        if ( InstallationScope::get_option( self::BOOT_AUTOLOAD_VERSION_OPTION ) === $version ) {
             return;
         }
 
         foreach ( self::BOOT_AUTOLOAD_FLAGS as $flag ) {
-            wp_set_option_autoload( $flag, true );
+            InstallationScope::on_owner( 'wp_set_option_autoload', $flag, true );
         }
 
-        update_option( self::BOOT_AUTOLOAD_VERSION_OPTION, $version, true );
+        InstallationScope::update_option( self::BOOT_AUTOLOAD_VERSION_OPTION, $version, true );
     }
 
     private static function table_name(): string {
-        global $wpdb;
-
-        $table = (string) $wpdb->prefix . self::TABLE;
+        $table = (string) InstallationScope::table_prefix() . self::TABLE;
         if (
             $table === ''
             || strlen( $table ) > self::MAX_IDENTIFIER_LENGTH
@@ -704,13 +709,9 @@ class SettingsStore {
         return '`' . str_replace( '`', '``', self::table_name() ) . '`';
     }
 
-    /**
-     * Reset per-request caches when execution switches to a different blog.
-     */
+    /** Reset request caches when the installation table prefix changes. */
     private static function sync_context(): void {
-        global $wpdb;
-
-        $prefix = isset( $wpdb->prefix ) ? (string) $wpdb->prefix : '';
+        $prefix = InstallationScope::table_prefix();
         if ( self::$context_prefix === $prefix ) {
             return;
         }

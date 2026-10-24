@@ -1,5 +1,5 @@
 {
-  "buildVersion": "1.8.9",
+  "buildVersion": "2.0.0",
   "style": "style.css",
   "entries": {
     "dashboard": "pages/dashboard.js",
@@ -11,7 +11,6 @@
     "audit-log": "pages/audit-log.js",
     "settings": "pages/settings.js",
     "tools": "pages/tools.js",
-    "network": "pages/network.js",
     "account-security": "pages/account-security.js"
   },
   "translationChunks": {
@@ -87,11 +86,6 @@
       "chunks/shared.js",
       "chunks/vendor-react.js"
     ],
-    "pages/network.js": [
-      "chunks/renderAdminPage.js",
-      "chunks/shared.js",
-      "chunks/vendor-react.js"
-    ],
     "pages/account-security.js": [
       "chunks/AccountTwoFactor.js",
       "chunks/shared.js",
@@ -107,9 +101,7 @@
     "sitefort-vulnerability": "vulnerability",
     "sitefort-audit-log": "audit-log",
     "sitefort-settings": "settings",
-    "sitefort-tools": "tools",
-    "sitefort-network": "network"
+    "sitefort-tools": "tools"
   },
-  "defaultEntry": "dashboard",
-  "networkEntry": "network"
+  "defaultEntry": "dashboard"
 }

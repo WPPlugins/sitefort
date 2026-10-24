@@ -11,6 +11,7 @@ use SiteFort\Includes\DataDirectoryProtection;
 use SiteFort\Includes\GuardedDataFile;
 use SiteFort\Modules\Scanner\Repository\ScanStatusRepository;
 use SiteFort\Modules\Scanner\Queue\ScanQueue;
+use SiteFort\Includes\InstallationScope;
 
 if ( ! defined( 'ABSPATH' ) ) {
     exit;
@@ -54,10 +55,10 @@ class ScanLogger {
         $base_dir = WP_CONTENT_DIR . '/sitefort-data/scan-logs';
         DataDirectoryProtection::ensure_local_protection( $base_dir );
 
-        $token = get_option( self::TOKEN_OPTION, '' );
+        $token = InstallationScope::get_option( self::TOKEN_OPTION, '' );
         if ( empty( $token ) || ! is_string( $token ) ) {
             $token = wp_generate_password( 16, false, false );
-            update_option( self::TOKEN_OPTION, $token, false );
+            InstallationScope::update_option( self::TOKEN_OPTION, $token, false );
         }
 
         $path = $base_dir . '/' . self::FILE_PREFIX . $token . self::FILE_SUFFIX;
@@ -174,7 +175,7 @@ class ScanLogger {
             'last_hash' => $message_hash,
         ];
         self::$throttle_cache[ $cache_key ] = $next_state;
-        set_transient( $transient_key, $next_state, max( 60, $interval_seconds * 4 ) );
+        InstallationScope::set_transient( $transient_key, $next_state, max( 60, $interval_seconds * 4 ) );
 
         self::write_log( $message, $level, $type, $scan_id );
         return true;
@@ -210,14 +211,14 @@ class ScanLogger {
         foreach ( $keys as $key ) {
             $cache_key = self::get_throttle_cache_key( $scan_id, (string) $key );
             unset( self::$throttle_cache[ $cache_key ] );
-            delete_transient( self::get_throttle_transient_key( $cache_key ) );
+            InstallationScope::delete_transient( self::get_throttle_transient_key( $cache_key ) );
         }
     }
 
     private static function get_throttle_state( string $scan_id, string $key ): array {
         $cache_key = self::get_throttle_cache_key( $scan_id, $key );
         if ( ! array_key_exists( $cache_key, self::$throttle_cache ) ) {
-            $stored = get_transient( self::get_throttle_transient_key( $cache_key ) );
+            $stored = InstallationScope::get_transient( self::get_throttle_transient_key( $cache_key ) );
             self::$throttle_cache[ $cache_key ] = is_array( $stored ) ? $stored : [];
         }
 
@@ -387,14 +388,14 @@ class ScanLogger {
         [ $base_key, $peak_key ] = self::memory_keys( $scan_id );
 
         $baseline = self::$memory_baseline > 0 ? min( self::$memory_baseline, $peak ) : $peak;
-        $stored_baseline = get_transient( $base_key );
+        $stored_baseline = InstallationScope::get_transient( $base_key );
         if ( false === $stored_baseline || $baseline < (int) $stored_baseline ) {
-            set_transient( $base_key, $baseline, 3 * HOUR_IN_SECONDS );
+            InstallationScope::set_transient( $base_key, $baseline, 3 * HOUR_IN_SECONDS );
         }
 
-        $stored_max = (int) get_transient( $peak_key );
+        $stored_max = (int) InstallationScope::get_transient( $peak_key );
         if ( $peak > $stored_max ) {
-            set_transient( $peak_key, $peak, 3 * HOUR_IN_SECONDS );
+            InstallationScope::set_transient( $peak_key, $peak, 3 * HOUR_IN_SECONDS );
         }
     }
 
@@ -453,12 +454,12 @@ class ScanLogger {
             self::persist_memory_peak( $scan_id, $peak );
             [ $base_key, $peak_key ] = self::memory_keys( $scan_id );
 
-            $stored_max = (int) get_transient( $peak_key );
+            $stored_max = (int) InstallationScope::get_transient( $peak_key );
             $max_peak   = max( $peak, $stored_max );
-            $baseline   = (int) get_transient( $base_key );
+            $baseline   = (int) InstallationScope::get_transient( $base_key );
 
-            delete_transient( $base_key );
-            delete_transient( $peak_key );
+            InstallationScope::delete_transient( $base_key );
+            InstallationScope::delete_transient( $peak_key );
             self::$memory_finalized[ $scan_id ] = true;
 
             if ( $baseline > 0 ) {

@@ -348,6 +348,11 @@ class SensitivePathDetector {
                     $this->window,
                     substr( $uri, 0, 190 )
                 ),
+                'details'  => [
+                    'count'  => $count,
+                    'window' => $this->window,
+                    'uri'    => $uri,
+                ],
                 'duration' => $this->ban_duration,
             ]
         );

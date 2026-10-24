@@ -10,6 +10,7 @@ use SiteFort\Includes\RequestInput;
 use SiteFort\Modules\Firewall\FirewallLogger;
 use SiteFort\Modules\Hardening\Hardening;
 use SiteFort\Modules\Hardening\LockoutRegistry;
+use SiteFort\Includes\InstallationScope;
 
 if ( ! defined( 'ABSPATH' ) ) { exit; }
 
@@ -150,6 +151,9 @@ class WordPressTweaks {
             //    with a generic error that does not reveal which field conflicts.
             //    Priority 99 so other plugins add their errors first.
             $loader->add_filter( 'registration_errors', $this, 'hide_registration_enumeration', 99, 3 );
+            if ( is_multisite() ) {
+                $loader->add_filter( 'wpmu_validate_user_signup', $this, 'hide_multisite_signup_enumeration', 99, 1 );
+            }
 
             if ( $this->has_woocommerce() ) {
                 $loader->add_filter( 'woocommerce_registration_errors', $this, 'hide_woocommerce_registration_enumeration', 99, 3 );
@@ -439,7 +443,7 @@ class WordPressTweaks {
 
         $ip = IpDetector::get_ip();
         if ( $ip !== '' ) {
-            $lockout_start_time = get_transient( 'sitefort_lockout_' . md5( $ip ) );
+            $lockout_start_time = InstallationScope::get_transient( 'sitefort_lockout_' . md5( $ip ) );
             if ( false !== $lockout_start_time ) {
                 $time_remaining = ( (int) $lockout_start_time + $lockout_duration ) - time();
                 if ( $time_remaining > 0 ) {
@@ -449,13 +453,13 @@ class WordPressTweaks {
                     ];
                 }
 
-                delete_transient( 'sitefort_lockout_' . md5( $ip ) );
+                InstallationScope::delete_transient( 'sitefort_lockout_' . md5( $ip ) );
                 LockoutRegistry::clear_ip_lockout( $ip );
             }
         }
 
         foreach ( Hardening::get_user_lockout_key_candidates( $this->get_submitted_login_identifier() ) as $username ) {
-            $lockout_start_time = get_transient( 'sitefort_lockout_user_' . md5( $username ) );
+            $lockout_start_time = InstallationScope::get_transient( 'sitefort_lockout_user_' . md5( $username ) );
             if ( false !== $lockout_start_time ) {
                 $time_remaining = ( (int) $lockout_start_time + $lockout_duration ) - time();
                 if ( $time_remaining > 0 ) {
@@ -465,7 +469,7 @@ class WordPressTweaks {
                     ];
                 }
 
-                delete_transient( 'sitefort_lockout_user_' . md5( $username ) );
+                InstallationScope::delete_transient( 'sitefort_lockout_user_' . md5( $username ) );
                 LockoutRegistry::clear_user_lockouts( [ $username ] );
             }
         }
@@ -565,6 +569,46 @@ class WordPressTweaks {
             self::CORE_REGISTRATION_ENUMERATION_CODES,
             __( '<strong>Error:</strong> Registration could not be completed with the provided information. Please try a different username or email address.', 'sitefort' )
         );
+    }
+
+    /** Core files signup conflicts under field codes, so its exact messages are matched instead. */
+    public function hide_multisite_signup_enumeration( $result ) {
+        if ( is_admin() || ! is_array( $result ) || ! ( ( $result['errors'] ?? null ) instanceof \WP_Error ) ) {
+            return $result;
+        }
+        // phpcs:disable WordPress.WP.I18n.MissingArgDomain -- Core's own signup messages, compared as translated.
+        $conflicts = [
+            'user_name'  => [
+                __( 'Sorry, that username already exists!' ),
+                __( 'That username is currently reserved but may be available in a couple of days.' ),
+            ],
+            'user_email' => [
+                sprintf(
+                    /* translators: %s: Link to the login page. */
+                    __( '<strong>Error:</strong> This email address is already registered. <a href="%s">Log in</a> with this address or choose another one.' ), wp_login_url()
+                ),
+                __( 'That email address is pending activation and is not available for new registration. If you made a previous attempt with this email address, please check your inbox for an activation email. If left unconfirmed, it will become available in a couple of days.' ),
+            ],
+        ];
+        // phpcs:enable WordPress.WP.I18n.MissingArgDomain
+        $errors = $result['errors'];
+        $masked = new \WP_Error();
+        $found  = false;
+        foreach ( $errors->get_error_codes() as $code ) {
+            foreach ( $errors->get_error_messages( $code ) as $message ) {
+                if ( in_array( $message, $conflicts[ $code ] ?? [], true ) ) {
+                    $found = true;
+                    continue;
+                }
+                $masked->add( $code, $message, $errors->get_error_data( $code ) );
+            }
+        }
+        if ( ! $found ) {
+            return $result;
+        }
+        $masked->add( 'user_name', __( 'Registration could not be completed with the provided information. Please try a different username or email address.', 'sitefort' ) );
+        $result['errors'] = $masked;
+        return $result;
     }
 
     /**
@@ -1788,7 +1832,7 @@ class WordPressTweaks {
      * @return array{required_score:int,penalty_strings:array<int,string>}
      */
     private function build_password_strength_context( ?\WP_User $user = null, ?\stdClass $context = null ): array {
-        $penalty_strings = [ get_option( 'admin_email', '' ) ];
+        $penalty_strings = [ \get_option( 'admin_email', '' ) ];
         $source          = $user ?? $context;
 
         if ( $source ) {
@@ -1841,7 +1885,7 @@ class WordPressTweaks {
         }
 
         // Registration has no user yet, so fall back to the default new-user role.
-        return in_array( get_option( 'default_role', 'subscriber' ), $roles, true );
+        return in_array( \get_option( 'default_role', 'subscriber' ), $roles, true );
     }
 
     /**

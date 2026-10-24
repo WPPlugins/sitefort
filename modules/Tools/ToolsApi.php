@@ -21,6 +21,7 @@ use SiteFort\Modules\Hardening\Hardening;
 use SiteFort\Modules\Cloud\Service\CloudSettings;
 use SiteFort\Modules\Firewall\ExtendedProtection\Manager as ExtendedProtectionManager;
 use SiteFort\Modules\Firewall\FirewallConfigService;
+use SiteFort\Includes\InstallationScope;
 
 /**
  * REST API endpoints for the Security Tools module.
@@ -554,11 +555,12 @@ class ToolsApi {
 		$result   = $rotation->rotate();
 
 		if ( is_wp_error( $result ) ) {
-			$status = in_array(
-				$result->get_error_code(),
-				[ 'writes_disabled', 'config_not_found', 'config_not_writable', 'dir_not_writable' ],
-				true
-			) ? 400 : 500;
+			$code = $result->get_error_code();
+			$conflicts = [ 'rotation_in_progress', 'rotation_multisite_unsupported', 'previous_rotation_incomplete', 'scan_active', 'rotation_recovery_required', 'rotation_quarantine_retained', 'rotation_storage_unsupported', 'rotation_secret_invalid', 'rotation_limit' ];
+			$status = in_array( $code, $conflicts, true ) ? 409 : 500;
+			if ( in_array( $code, [ 'writes_disabled', 'config_not_found', 'config_not_writable', 'dir_not_writable' ], true ) ) {
+				$status = 400;
+			}
 
 			return new WP_REST_Response(
 				[
@@ -570,12 +572,22 @@ class ToolsApi {
 			);
 		}
 
-		do_action( 'sitefort_tools_action_completed', 'rotate_encryption_key' );
+		if ( ! empty( $result['rotated'] ) ) {
+			do_action( 'sitefort_tools_action_completed', 'rotate_encryption_key' );
+		}
 
+		$message = empty( $result['rotated'] )
+			? __( 'The interrupted encryption key rotation was rolled back safely. Retry to start a new rotation.', 'sitefort' )
+			: __( 'Encryption key rotated successfully. All stored credentials have been re-encrypted.', 'sitefort' );
+		if ( ! empty( $result['rotated'] ) && empty( $result['runtime_ready'] ) ) {
+			$message .= ' ' . __( 'The early firewall configuration still needs to refresh.', 'sitefort' );
+		}
 		return new WP_REST_Response( [
 			'success' => true,
-			'message' => __( 'Encryption key rotated successfully. All secrets have been re-encrypted.', 'sitefort' ),
+			'message' => $message,
 			'source'  => $result['source'],
+			'rotated' => ! empty( $result['rotated'] ),
+			'runtime_ready' => ! empty( $result['runtime_ready'] ),
 		] );
 	}
 
@@ -589,10 +601,8 @@ class ToolsApi {
 	 * @return WP_REST_Response
 	 */
 	public function handle_status( WP_REST_Request $request ): WP_REST_Response {
-		global $wpdb;
-
 		// Current database prefix.
-		$current_prefix = $wpdb->prefix;
+		$current_prefix = InstallationScope::table_prefix();
 
 		// Whether default administrator identifiers still exist.
 		$user_id_1_exists      = (bool) get_user_by( 'id', 1 );
@@ -867,7 +877,7 @@ class ToolsApi {
 			$proxy_value .= $proxy_header !== '' ? ' (' . $proxy_header . ')' : ' (header missing)';
 		}
 		$proxy_warning = $proxy_mode === 'manual' && $proxy_header === '';
-		$ip_readiness  = get_transient( IpDetector::READINESS_TRANSIENT );
+		$ip_readiness  = InstallationScope::get_transient( IpDetector::READINESS_TRANSIENT );
 		$proxy_detail  = $proxy_warning
 			? __('Manual mode requires a trusted header selection.', 'sitefort')
 			: 'Proxy/IP detection configuration is valid.';
@@ -1129,7 +1139,7 @@ class ToolsApi {
 			'checks'      => $filesystem_checks,
 		];
 
-		$settings_table  = $wpdb->prefix . 'sitefort_settings';
+		$settings_table  = InstallationScope::table_prefix() . 'sitefort_settings';
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- SHOW TABLES verifies that the plugin's settings table exists.
 		$settings_exists = (string) $wpdb->get_var(
 			$wpdb->prepare( 'SHOW TABLES LIKE %s', $settings_table )
@@ -1336,7 +1346,7 @@ class ToolsApi {
 		$engine_rows = $wpdb->get_results(
 			$wpdb->prepare(
 				'SHOW TABLE STATUS LIKE %s',
-				$wpdb->esc_like( $wpdb->prefix . 'sitefort_' ) . '%'
+				$wpdb->esc_like( InstallationScope::table_prefix() . 'sitefort_' ) . '%'
 			),
 			ARRAY_A
 		);

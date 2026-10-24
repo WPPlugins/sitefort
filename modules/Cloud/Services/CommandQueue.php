@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace SiteFort\Modules\Cloud\Services;
 
+use SiteFort\Includes\InstallationScope;
+
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
@@ -52,9 +54,7 @@ class CommandQueue {
 	 * Register worker hooks.
 	 */
 	public static function register_hooks(): void {
-		// The table is provisioned at activation and every queue operation
-		// self-ensures storage, so only re-verify the schema in privileged
-		// contexts rather than on every front-end request.
+		// Queue operations initialize storage; skip schema checks on public requests.
 		if ( \SiteFort\Includes\RequestContext::is_privileged() ) {
 			self::ensure_storage();
 		}
@@ -70,7 +70,7 @@ class CommandQueue {
 	 */
 	public static function ensure_table(): void {
 		self::create_or_upgrade_table();
-		update_option( self::SCHEMA_VERSION_OPTION, self::SCHEMA_VERSION, true );
+		InstallationScope::update_option( self::SCHEMA_VERSION_OPTION, self::SCHEMA_VERSION, true );
 	}
 
 	/**
@@ -251,8 +251,8 @@ class CommandQueue {
 			'command_status'   => $status,
 			'ack_mode'         => (string) ( $record['ack_mode'] ?? self::ACK_MODE_TERMINAL ),
 			'result'           => empty( $result ) ? (object) [] : $result,
-			'error'            => (string) ( $record['error'] ?? '' ),
-			'error_code'       => (string) ( $record['error_code'] ?? '' ),
+			'error'            => self::bounded_result_text( (string) ( $record['error'] ?? '' ), 1024 ),
+			'error_code'       => self::bounded_result_text( (string) ( $record['error_code'] ?? '' ), 128 ),
 			'executor_version' => (string) ( $record['executor_version'] ?? CommandExecutor::VERSION ),
 			'created_at'       => (int) ( $record['created_at'] ?? 0 ),
 			'updated_at'       => (int) ( $record['updated_at'] ?? 0 ),
@@ -413,9 +413,9 @@ class CommandQueue {
 	 * @return void
 	 */
 	private static function schedule( string $command_id ): void {
-		if ( ! wp_next_scheduled( self::WORKER_HOOK, [ $command_id ] ) ) {
+		if ( ! InstallationScope::wp_next_scheduled( self::WORKER_HOOK, [ $command_id ] ) ) {
 			// Due immediately; scheduling even 1s ahead makes spawn_cron() a no-op.
-			wp_schedule_single_event( time(), self::WORKER_HOOK, [ $command_id ] );
+			InstallationScope::wp_schedule_single_event( time(), self::WORKER_HOOK, [ $command_id ] );
 		}
 
 		spawn_cron();
@@ -425,8 +425,8 @@ class CommandQueue {
 	 * Keep command cleanup available even when no new commands arrive.
 	 */
 	private static function ensure_maintenance_scheduled(): void {
-		if ( ! wp_next_scheduled( self::MAINTENANCE_HOOK ) ) {
-			wp_schedule_event( time() + 300, 'hourly', self::MAINTENANCE_HOOK );
+		if ( ! InstallationScope::wp_next_scheduled( self::MAINTENANCE_HOOK ) ) {
+			InstallationScope::wp_schedule_event( time() + 300, 'hourly', self::MAINTENANCE_HOOK );
 		}
 	}
 
@@ -497,8 +497,8 @@ class CommandQueue {
 				'params'           => $params_json,
 				'status'           => sanitize_text_field( (string) ( $record['status'] ?? 'accepted' ) ),
 				'result'           => $result_json,
-				'error'            => sanitize_text_field( (string) ( $record['error'] ?? '' ) ),
-				'error_code'       => sanitize_text_field( (string) ( $record['error_code'] ?? '' ) ),
+				'error'            => sanitize_text_field( self::bounded_result_text( (string) ( $record['error'] ?? '' ), 1024 ) ),
+				'error_code'       => sanitize_text_field( self::bounded_result_text( (string) ( $record['error_code'] ?? '' ), 128 ) ),
 				'ack_mode'         => self::normalize_ack_mode( (string) ( $record['ack_mode'] ?? self::ACK_MODE_TERMINAL ) ),
 				'executor_version' => sanitize_text_field( (string) ( $record['executor_version'] ?? CommandExecutor::VERSION ) ),
 				'created_at'       => (int) ( $record['created_at'] ?? time() ),
@@ -785,7 +785,7 @@ class CommandQueue {
 
 		$record = self::get( $command_id );
 		if ( $notify && is_array( $record ) && self::should_send_ack( $record ) ) {
-			CommandAckService::succeeded( $command_id, $result );
+			CommandAckService::succeeded( $command_id, $record['result'] );
 		}
 		return true;
 	}
@@ -829,7 +829,7 @@ class CommandQueue {
 
 		$record = self::get( $command_id );
 		if ( $notify && is_array( $record ) && self::should_send_ack( $record ) ) {
-			CommandAckService::failed( $command_id, $error, $error_code, $result );
+			CommandAckService::failed( $command_id, $record['error'], $record['error_code'], $record['result'] );
 		}
 		return true;
 	}
@@ -844,10 +844,10 @@ class CommandQueue {
 			return;
 		}
 
-		$schema_version = (string) get_option( self::SCHEMA_VERSION_OPTION, '' );
+		$schema_version = (string) InstallationScope::get_option( self::SCHEMA_VERSION_OPTION, '' );
 		if ( self::SCHEMA_VERSION !== $schema_version ) {
 			self::create_or_upgrade_table();
-			update_option( self::SCHEMA_VERSION_OPTION, self::SCHEMA_VERSION, true );
+			InstallationScope::update_option( self::SCHEMA_VERSION_OPTION, self::SCHEMA_VERSION, true );
 		}
 		self::migrate_legacy_option();
 		self::$storage_ready = true;
@@ -859,7 +859,7 @@ class CommandQueue {
 	 * @return void
 	 */
 	private static function migrate_legacy_option(): void {
-		$legacy = get_option( self::LEGACY_OPTION_KEY, null );
+		$legacy = InstallationScope::get_option( self::LEGACY_OPTION_KEY, null );
 		if ( ! is_array( $legacy ) ) {
 			return;
 		}
@@ -872,7 +872,7 @@ class CommandQueue {
 			self::save_record( self::normalize_legacy_record( $command_id, $record ) );
 		}
 
-		delete_option( self::LEGACY_OPTION_KEY );
+		InstallationScope::delete_option( self::LEGACY_OPTION_KEY );
 	}
 
 	/**
@@ -966,11 +966,12 @@ class CommandQueue {
 		return is_array( $decoded ) ? $decoded : [];
 	}
 
+	private static function bounded_result_text( string $text, int $bytes ): string {
+		return function_exists( 'mb_strcut' ) ? mb_strcut( $text, 0, $bytes, 'UTF-8' ) : wp_check_invalid_utf8( substr( $text, 0, $bytes ), true );
+	}
+
 	/**
-	 * Normalize command result payloads before local persistence.
-	 *
-	 * @param string              $command Command name.
-	 * @param array<string,mixed> $result  Raw command result.
+	 * @param array<string,mixed> $result
 	 * @return array<string,mixed>
 	 */
 	private static function normalize_result_for_storage( string $command, array $result ): array {
@@ -982,43 +983,43 @@ class CommandQueue {
 
 		if ( 'settings.export' === $command ) {
 			$data = isset( $result['data'] ) && is_array( $result['data'] ) ? $result['data'] : [];
-			return [
+			$summary = [
 				'ok'            => ! empty( $result['ok'] ),
 				'exported_at'   => (int) ( $result['exported_at'] ?? 0 ),
-				'sections'      => array_values( array_map( 'strval', array_keys( $data ) ) ),
+				'sections'      => array_map( static fn( $key ): string => self::bounded_result_text( (string) $key, 128 ), array_keys( array_slice( $data, 0, 20, true ) ) ),
 				'section_count' => count( $data ),
 				'truncated'     => true,
 			];
-		}
-
-		if ( 'audit.query' === $command ) {
+		} elseif ( 'audit.query' === $command ) {
 			$entries = isset( $result['entries'] ) && is_array( $result['entries'] ) ? $result['entries'] : [];
-			return [
+			$summary = [
 				'ok'        => ! empty( $result['ok'] ),
 				'count'     => (int) ( $result['count'] ?? count( $entries ) ),
 				'truncated' => ! empty( $entries ),
 			];
-		}
+		} else {
+			$summary = [
+				'ok'        => ! empty( $result['ok'] ),
+				'truncated' => true,
+				'keys'      => array_map( static fn( $key ): string => self::bounded_result_text( (string) $key, 128 ), array_keys( array_slice( $result, 0, 10, true ) ) ),
+			];
 
-		$summary = [
-			'ok'        => ! empty( $result['ok'] ),
-			'truncated' => true,
-			'keys'      => array_values(
-				array_slice(
-					array_map( 'strval', array_keys( $result ) ),
-					0,
-					10
-				)
-			),
-		];
-
-		foreach ( [ 'scan_id', 'scan_type', 'console_enabled', 'count', 'message' ] as $key ) {
-			if ( isset( $result[ $key ] ) && ( is_scalar( $result[ $key ] ) || null === $result[ $key ] ) ) {
-				$summary[ $key ] = $result[ $key ];
+			foreach ( [ 'scan_id', 'scan_type', 'console_enabled', 'count', 'message', 'delivery_token' ] as $key ) {
+				if ( isset( $result[ $key ] ) && is_scalar( $result[ $key ] ) ) {
+					$summary[ $key ] = is_string( $result[ $key ] ) ? self::bounded_result_text( $result[ $key ], 512 ) : $result[ $key ];
+				}
 			}
 		}
 
-		return $summary;
+		// JSON escaping can exceed the limit even after truncating string bytes.
+		foreach ( [ 'keys', 'message', 'sections', 'scan_id', 'scan_type', 'count', 'console_enabled', 'delivery_token' ] as $key ) {
+			$encoded_summary = wp_json_encode( $summary );
+			if ( is_string( $encoded_summary ) && strlen( $encoded_summary ) <= self::MAX_RESULT_BYTES ) {
+				return $summary;
+			}
+			unset( $summary[ $key ] );
+		}
+		return [ 'ok' => ! empty( $result['ok'] ), 'truncated' => true ];
 	}
 
 	/**
@@ -1171,8 +1172,7 @@ class CommandQueue {
 	 * @return string
 	 */
 	private static function table_name(): string {
-		global $wpdb;
-		return $wpdb->prefix . self::TABLE_NAME;
+		return InstallationScope::table_prefix() . self::TABLE_NAME;
 	}
 
 	/**

@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace SiteFort\Modules\Scanner\Service;
 
+use SiteFort\Includes\InstallationScope;
+
 if ( ! defined( 'ABSPATH' ) ) { exit; }
 
 class QuarantineCleanupService {
@@ -13,8 +15,8 @@ class QuarantineCleanupService {
     public static function register(): void {
         add_action( self::HOOK, [ __CLASS__, 'run' ] );
 
-        if ( ! wp_next_scheduled( self::HOOK ) ) {
-            wp_schedule_event( time() + HOUR_IN_SECONDS, 'daily', self::HOOK );
+        if ( ! InstallationScope::wp_next_scheduled( self::HOOK ) ) {
+            InstallationScope::wp_schedule_event( time() + HOUR_IN_SECONDS, 'daily', self::HOOK );
         }
     }
 

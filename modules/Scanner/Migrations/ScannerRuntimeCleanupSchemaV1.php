@@ -6,6 +6,7 @@ namespace SiteFort\Modules\Scanner\Migrations;
 
 use SiteFort\Core\Database\Migration;
 use SiteFort\Core\Database\SchemaInspector;
+use SiteFort\Includes\InstallationScope;
 
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;
@@ -79,13 +80,11 @@ final class ScannerRuntimeCleanupSchemaV1 implements Migration {
 	 * @return array<string,array<int,string>>
 	 */
 	private function tables(): array {
-		global $wpdb;
-
 		return [
-			$wpdb->prefix . 'sitefort_scan_queue'  => [ 'status', 'updated_at', 'job_id' ],
-			$wpdb->prefix . 'sitefort_file_states' => [ 'updated_at', 'scan_id' ],
-			$wpdb->prefix . 'sitefort_task_queue'  => [ 'updated_at', 'scan_id' ],
-			$wpdb->prefix . 'sitefort_cloud_jobs'  => [ 'created_at', 'scan_id' ],
+			InstallationScope::table_prefix() . 'sitefort_scan_queue'  => [ 'status', 'updated_at', 'job_id' ],
+			InstallationScope::table_prefix() . 'sitefort_file_states' => [ 'updated_at', 'scan_id' ],
+			InstallationScope::table_prefix() . 'sitefort_task_queue'  => [ 'updated_at', 'scan_id' ],
+			InstallationScope::table_prefix() . 'sitefort_cloud_jobs'  => [ 'created_at', 'scan_id' ],
 		];
 	}
 }

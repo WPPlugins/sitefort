@@ -9,6 +9,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 use SiteFort\Includes\SettingsStore;
+use SiteFort\Includes\InstallationScope;
 
 /**
  * Structured IP lockout manager.
@@ -62,6 +63,7 @@ class LockoutManager {
                     'type'       => 'ban',
                     'source'     => $m['source'] ?? 'manual',
                     'reason'     => $m['reason'] ?? '',
+                    'details'    => $this->entry_details( $m ),
                     'created_at' => $m['created_at'] ?? null,
                     'expires_at' => $expires_at,
                     'status'     => $status,
@@ -78,6 +80,7 @@ class LockoutManager {
                     'type'       => 'allow',
                     'source'     => $m['source'] ?? 'manual',
                     'reason'     => $m['reason'] ?? '',
+                    'details'    => $this->entry_details( $m ),
                     'created_at' => $m['created_at'] ?? null,
                     'expires_at' => null,
                     'status'     => 'active',
@@ -120,6 +123,7 @@ class LockoutManager {
      * @param array  $options {
      *     @type string $source   Origin: 'manual', 'waf', 'rate_limit', 'login'. Default 'manual'.
      *     @type string $reason   Human-readable reason. Default ''.
+     *     @type array  $details  Structured trigger data for automatic bans: count, window (seconds), uri.
      *     @type int    $duration Duration in days. 0 = permanent. Default 0.
      * }
      * @return array{success: bool, message: string, code?: string}
@@ -206,6 +210,10 @@ class LockoutManager {
             'created_at' => time(),
             'expires_at' => $expires_at,
         ];
+        $details = self::sanitize_details( $options['details'] ?? null );
+        if ( $details !== null ) {
+            $meta[ $ip ]['details'] = $details;
+        }
 
         $persist_result = $this->persist_lockout_state( $original_settings, $settings, $original_meta, $meta );
         if ( ! $persist_result['success'] ) {
@@ -542,12 +550,62 @@ class LockoutManager {
     }
 
     /**
+     * Keep only the known trigger fields so the admin UI can format them per locale.
+     *
+     * @param mixed $details
+     * @return array{count?: int, window?: int, uri?: string}|null
+     */
+    private static function sanitize_details( $details ): ?array {
+        if ( ! is_array( $details ) ) {
+            return null;
+        }
+
+        $clean = [];
+        if ( isset( $details['count'] ) && (int) $details['count'] > 0 ) {
+            $clean['count'] = (int) $details['count'];
+        }
+        if ( isset( $details['window'] ) && (int) $details['window'] > 0 ) {
+            $clean['window'] = (int) $details['window'];
+        }
+        if ( isset( $details['uri'] ) && is_string( $details['uri'] ) && $details['uri'] !== '' ) {
+            $clean['uri'] = sanitize_text_field( substr( $details['uri'], 0, 190 ) );
+        }
+
+        return $clean === [] ? null : $clean;
+    }
+
+    /**
+     * Structured details for an entry. Bans stored before details existed only carry the
+     * English reason sentence, so the two automatic formats are parsed back out of it.
+     *
+     * @param array<string,mixed> $meta
+     * @return array{count?: int, window?: int, uri?: string}|null
+     */
+    private function entry_details( array $meta ): ?array {
+        $details = self::sanitize_details( $meta['details'] ?? null );
+        if ( $details !== null ) {
+            return $details;
+        }
+
+        $source = (string) ( $meta['source'] ?? '' );
+        $reason = (string) ( $meta['reason'] ?? '' );
+        if ( $source === 'sensitive_path' && preg_match( '/^Sensitive path probe threshold reached \((\d+) requests within (\d+) seconds\)\. Last URI: (.*)$/', $reason, $m ) ) {
+            return self::sanitize_details( [ 'count' => $m[1], 'window' => $m[2], 'uri' => $m[3] ] );
+        }
+        if ( $source === 'rate_limit' && preg_match( '/^Scanner-pattern 404 volume: (\d+) probe requests within (\d+) minutes\.$/', $reason, $m ) ) {
+            return self::sanitize_details( [ 'count' => $m[1], 'window' => (int) $m[2] * MINUTE_IN_SECONDS ] );
+        }
+
+        return null;
+    }
+
+    /**
      * Load metadata from wp_options.
      *
      * @return array<string, array>
      */
     private function get_meta(): array {
-        $meta = get_option( self::META_OPTION, [] );
+        $meta = InstallationScope::get_option( self::META_OPTION, [] );
         return is_array( $meta ) ? $meta : [];
     }
 
@@ -616,7 +674,7 @@ class LockoutManager {
     private function save_meta( array $meta ): bool {
         $meta = $this->normalize_meta_for_save( $meta );
 
-        $current = get_option( self::META_OPTION, [] );
+        $current = InstallationScope::get_option( self::META_OPTION, [] );
         if ( ! is_array( $current ) ) {
             $current = [];
         }
@@ -626,7 +684,7 @@ class LockoutManager {
             return true;
         }
 
-        return update_option( self::META_OPTION, $meta, false );
+        return InstallationScope::update_option( self::META_OPTION, $meta, false );
     }
 
     /**

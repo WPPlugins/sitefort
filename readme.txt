@@ -4,7 +4,7 @@ Tags: security, malware scanner, firewall, 2fa, vulnerability
 Requires at least: 6.0
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 1.8.9
+Stable tag: 2.0.0
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -24,7 +24,7 @@ Security hardening, firewall protection, login security, 2FA, and vulnerability 
 ### Core WordPress Security Features
 
 * **WordPress Security Hardening:** Reduces common exposure through XML-RPC, user enumeration, sensitive files, direct PHP execution, REST access, security headers, and other WordPress security controls.
-* **Firewall & Bot Protection:** Blocks vulnerability probes, abusive requests, malicious traffic, and unwanted automation with IP, country, rate limiting, and configurable bot controls. Supported rules can also sync to Cloudflare for edge enforcement.
+* **Firewall & Bot Protection:** Blocks known malicious IPs using network threat intelligence, filters vulnerability probes and abusive bots, and limits excessive requests. Includes configurable firewall rules and optional Cloudflare edge protection.
 * **Login Security & 2FA:** Protects WordPress login, WooCommerce customer accounts, and membership account access with two-factor authentication, CAPTCHA, brute-force lockouts, a custom login URL, breached-password checks, and password policies.
 * **Vulnerability Scanner:** Checks WordPress core, plugins, and themes for known vulnerabilities, affected versions, severity, CVE references where available, and remediation guidance.
 * **Cloud-Assisted Malware Scanner:** Detects backdoors, web shells, injected code, malicious redirects, SEO spam, and suspicious file changes, with deep threat analysis in the cloud to reduce server load.
@@ -56,7 +56,7 @@ SiteFort combines hash-first file verification with cloud-assisted deep threat a
 * **Sensitive File Exposure:** Identifies publicly accessible backups, logs, configuration files, debug files, and other sensitive files commonly targeted by attackers.
 * **Domain & IP Reputation:** Checks the site domain and server IP against supported blocklists and abuse intelligence.
 
-Database pattern checks run locally. External-destination reputation checks build a bounded working index of up to 100,000 HTTP/HTTPS destinations from posts and options. Host, URL, and path expressions are hashed locally. Four-byte SHA-256 prefixes are screened first; only candidate full hashes for possible matches are sent for confirmation against one intelligence snapshot. The existing scan worker continues bounded pages until the inventory is checked, then clears the working index. Database values, full URLs, credentials, query strings, and fragments are not uploaded for this check.
+Database and content checks run locally. External link reputation checks use hashed data rather than uploading plaintext URLs or database content.
 
 ### Login Security & 2FA
 
@@ -76,7 +76,7 @@ SiteFort filters malicious and abusive traffic early, with clear controls for IP
 * **Sensitive Path Probe Protection:** Blocks requests probing for commonly targeted sensitive paths, including WordPress configuration backups, database dumps, debug logs, installer files, `.env`, and `.git`.
 * **Rate Limiting & 404 Controls:** Reduces abusive request bursts, repeated missing-page requests, and automated scanning activity.
 * **Bot & User-Agent Controls:** Block or allow selected bots, crawlers, scanners, and user agents with configurable firewall rules.
-* **Community Threat Intelligence:** Blocks known malicious IPs identified across the SiteFort network, helping stop repeat bad actors before they reach the site.
+* **Network Threat Protection:** Automatically blocks known malicious IPs using threat intelligence shared across the SiteFort network, including threats identified on other protected websites.
 * **Vulnerability Probe Protection:** Blocks automated requests searching for vulnerable plugins, themes, backup files, and configuration leaks.
 * **Cloudflare Sync:** Synchronizes supported IP, country, and user-agent rules to Cloudflare, with temporary edge blocks for repeat attackers where supported.
 * **Traffic Log:** Review firewall traffic, blocked requests, bot activity, rate-limit events, and rule matches from the firewall dashboard.
@@ -141,7 +141,7 @@ SiteFort supports shared hosting, managed WordPress hosting, VPS, and dedicated 
 
 ### Free vs Pro
 
-**SiteFort Free** includes security hardening, firewall and bot protection, login security and 2FA, vulnerability scanning, activity logging, and 10,000 monthly cloud scan credits. Pro removes the cloud analysis limit and adds automation, repair, monitoring, alerts, and reporting.
+**SiteFort Free** includes security hardening, firewall and bot protection, network threat protection, login security and 2FA, vulnerability scanning, activity logging, and 10,000 monthly cloud file-analysis credits. Pro removes the cloud analysis limit and adds automation, repair, monitoring, alerts, and reporting.
 
 **SiteFort Pro adds:**
 
@@ -161,10 +161,10 @@ See the [WordPress Security Plugin Comparison](https://securewp.net/wordpress-se
 
 1. Install and activate SiteFort from **Plugins > Add New**, or upload the plugin ZIP file.
 2. Open **SiteFort** in wp-admin and complete the setup wizard.
-3. Optional: activate with an email address or license key to enable cloud-assisted scanning, vulnerability intelligence, and community threat data.
+3. Optional: activate a free SiteFort account to enable cloud-assisted scanning, vulnerability checks, and network threat protection.
 4. Review the recommended hardening, firewall, bot protection, login security, and 2FA settings.
 5. Run the first security scan and review the findings.
-6. Optional: connect Cloudflare from **Settings > Integrations** for supported edge firewall rules.
+6. Optional: configure Cloudflare protection under **SiteFort > Firewall > Protection** to extend supported firewall rules and repeat-offender blocking to the edge.
 
 For manual installation, upload the extracted `sitefort` folder to `/wp-content/plugins/` and activate SiteFort from the **Plugins** screen.
 
@@ -174,6 +174,13 @@ For manual installation, upload the extracted `sitefort` folder to `/wp-content/
 
 = Can I try SiteFort before installing it? =
 Yes. A disposable WordPress demo with SiteFort preinstalled is available at https://demo.securewp.net/. No signup or installation is required, and the demo resets when the session ends.
+
+= How does SiteFort work on WordPress multisite? =
+Network-activate SiteFort and manage it from Network Admin. The installation shares one security policy, cloud connection, file scanner, IP-ban store and account 2FA enrollment. Subsites inherit protection automatically; they do not need separate manual activation. Existing plan limits and shared scan credits still apply.
+
+Database-content checks traverse active sites in resumable batches and keep each finding tied to its source site. Site administrators cannot change the shared policy; account owners can still manage their personal 2FA. Cloudflare synchronization applies to its configured zone, which may not include every mapped domain.
+
+For multiple WordPress networks sharing one installation, activate the primary network first and deactivate it last. Shared early-firewall and server rules affect the shared installation. Fresh multisite setup is supported; automatic consolidation of old per-site connections and conversion of an already connected standalone site require a separate reviewed workflow.
 
 = Does SiteFort support WooCommerce, membership sites, and custom login pages? =
 Yes. When SiteFort 2FA and WooCommerce are enabled, customers can manage two-factor authentication from My Account → Account security. SiteFort can also add 2FA management to membership sites, LMS dashboards, client portals, and other custom account pages. CAPTCHA protection supports WooCommerce login and registration and can also be added to supported custom login and registration forms. See the [SiteFort hardening documentation](https://securewp.net/docs/hardening/) for custom integration details.
@@ -205,8 +212,9 @@ Yes. SiteFort supports shared hosting, managed WordPress hosting, VPS, dedicated
 = Is SiteFort Console required? =
 No. Site-level security features are available directly from the WordPress dashboard. SiteFort Console is optional for centralized multi-site visibility, reporting, alert routing, uptime and SSL monitoring, and team workflows.
 
-= Is license activation required to use SiteFort? =
-No. SiteFort can be used without license activation for security hardening and other local core protections. A license is required for cloud-assisted malware scanning, vulnerability intelligence, and the community threat feed.
+= Do I need a SiteFort account? =
+No account is required for local security hardening, firewall controls, login protection, or 2FA.
+A free SiteFort account is required for cloud-assisted scanning, vulnerability checks, and network threat protection. No paid subscription is required.
 
 = How is SiteFort Pro activated? =
 Open **SiteFort > Settings > License and Plan** and activate using the email address associated with the purchase or a license key. An existing free license associated with the same email upgrades in place.
@@ -214,7 +222,7 @@ Open **SiteFort > Settings > License and Plan** and activate using the email add
 == Screenshots ==
 
 1. **WordPress Malware Scanner:** Scan progress and findings across files, malware, accounts, content, reputation, vulnerabilities, and remediation actions.
-2. **Firewall & Bot Protection:** Bot policy presets, rate limiting, community threat intelligence, and Cloudflare Sync.
+2. **Firewall & Bot Protection:** Bot policy presets, rate limiting, Network Threat Protection, and Cloudflare Sync.
 3. **Firewall Rule Builder:** IP and CIDR rules, country blocking, bot controls, and user-agent rules.
 4. **Login Security:** Custom login URL, brute-force protection, CAPTCHA, and password security controls.
 5. **Two-Factor Authentication:** Role-based 2FA, authenticator app setup, email codes, and recovery codes.
@@ -234,14 +242,17 @@ Optional integrations are not contacted unless they are enabled or used.
 = SiteFort Cloud =
 
 * **Servers:** securewp.net, intel.securewp.net, console.securewp.net
-* **Used for:** License activation, service metadata, cloud malware analysis, vulnerability intelligence, firewall intelligence, reputation checks, community blocklist sync, clean-file repair, and optional Console sync.
-* **Data sent:** Email address, license key or token, site URL, WordPress and plugin versions, installed plugin and theme names and versions, file hashes, scan results, vulnerability findings, reputation status, firewall metadata, blocked IP addresses, and security configuration metadata.
-* **Malware scanning:** File hashes are sent first. Only unknown or suspicious files may be uploaded for deeper analysis and are deleted after processing. Database pattern checks run locally. External-destination reputation checks hash host, URL, and path expressions locally and screen four-byte SHA-256 prefixes. Only the full SHA-256 hashes whose prefix matched are sent for confirmation, under a per-request random identifier. Plaintext destination hostnames and URLs are not sent by this lookup. Its bounded working index stores local hostname context and hashes, and is cleared when the scan finishes. Database values, full URLs, credentials, query strings, and fragments are not uploaded for this check. If `wp-config.php` requires analysis, sensitive configuration values are removed before upload.
-* **Firewall IP verification:** Works without an account. After an administrator opens a firewall screen (or runs a re-check), SiteFort asks intel.securewp.net to send one request back to the site, so it can tell which server header carries the real visitor IP. The request contains the site's probe URL, a one-time token, and a one-time signing key. It repeats about once a day, sooner after a failed attempt or a hosting change.
-* **Temporary storage:** SiteFort Cloud may return temporary `*.amazonaws.com` upload or download URLs for malware analysis or clean-file repair.
+* **Used for:** Account activation, cloud malware analysis, vulnerability and reputation checks, Network Threat Protection, file repair, and optional Console sync.
+* **Data sent:** Depending on the features used, SiteFort may send account email, license credentials, site URL, WordPress and plugin versions, installed components and versions, file hashes, scan findings, vulnerability and reputation results, attacker IP addresses, security events, and relevant configuration metadata.
+* **Malware scanning:** File hashes are checked first. Only unknown or suspicious files may be uploaded for cloud analysis and are deleted after processing. Database checks run locally. Sensitive configuration values are removed before uploading `wp-config.php`.
+* **Reputation checks:** External URLs and domains are hashed locally. SiteFort checks four-byte SHA-256 prefixes and sends full hashes only for possible matches. Plaintext URLs, database content, credentials, and query strings are not uploaded for this check. Temporary lookup data is cleared after scanning.
+* **Firewall IP verification:** Works without an account. SiteFort uses a signed test request through intel.securewp.net to identify the correct visitor IP header, including when the site operates behind a proxy or CDN.
+* **Network Threat Protection:** Requires a connected SiteFort account. SiteFort receives signed threat lists of known malicious IPs and ranges and shares detected attacking IPs with relevant security event details to improve protection across the network. Reports do not include request contents, passwords, cookies, or form data. Submitted reports are evaluated before contributing to network-wide blocking.
+* **Temporary storage:** SiteFort Cloud may provide temporary `*.amazonaws.com` URLs for malware analysis and clean-file restoration.
 * **Privacy:** https://securewp.net/privacy-policy/
 * **Terms:** https://securewp.net/terms-and-conditions/
-* **Storage provider policies:** AWS privacy https://aws.amazon.com/privacy/ and terms https://aws.amazon.com/service-terms/; Cloudflare privacy https://www.cloudflare.com/privacypolicy/ and terms https://www.cloudflare.com/website-terms/
+* **Storage provider policies:** AWS: https://aws.amazon.com/privacy/ and https://aws.amazon.com/service-terms/; Cloudflare: https://www.cloudflare.com/privacypolicy/ and https://www.cloudflare.com/website-terms/
+
 
 = Optional integrations =
 
@@ -260,6 +271,16 @@ Optional integrations are not contacted unless they are enabled or used.
 Some SiteFort checks send loopback requests to the protected site's own public URL, including security-header and public-file exposure checks. These requests contact the protected site itself, not a third-party service.
 
 == Changelog ==
+
+= 2.0.0 - 2026-10-24 =
+* Added WordPress Multisite support. Manage security settings for the network from Network Admin and connect the network to SiteFort Console with a single account. New sites inherit the network's protection settings.
+* Extended database scans to all sites in a multisite network. Interrupted scans resume from their last saved progress.
+* Renamed Community IP Blocklist to Network Threat Protection. Connect your site to a SiteFort account to receive threat intelligence updates. The threat list is downloaded only when it changes.
+* Added support for updating plugins and deactivating them across a network from SiteFort Console. Plugin activation and theme changes remain under local control in Network Admin.
+* Standardized settings screens and added warnings when leaving a page with unsaved changes.
+* Fixed scan exclusions such as wp-content/cache/* being ignored when entered without a leading slash.
+* Updated the Audit Log to identify events from deleted user accounts rather than attribute them to "System".
+* Improved security-key recovery after an interrupted update and strengthened verification of incoming requests.
 
 = 1.8.9 - 2026-10-21 =
 * Fixed scan caching to reduce repeat checks for unchanged files and reject outdated or mismatched results.
@@ -336,5 +357,5 @@ Some SiteFort checks send loopback requests to the protected site's own public U
 
 == Upgrade Notice ==
 
-= 1.8.9 =
-Simpler, more reliable Cloudflare Sync with automatic IP limits and one switch, plus faster scan caching.
+= 2.0.0 =
+For WordPress Multisite, activate SiteFort from Network Admin. Network Threat Protection requires a connected SiteFort account. The first scan after updating rebuilds the scan cache. This update changes stored data; downgrading to version 1.8.x is not supported.

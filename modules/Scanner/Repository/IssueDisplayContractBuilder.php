@@ -61,10 +61,19 @@ class IssueDisplayContractBuilder {
     }
 
 	private static function build_external_domain_subject( array $data ): array {
+		$blog_id = (int) ( $data['blog_id'] ?? 0 );
+		if ( is_multisite() && $blog_id > 0 && $blog_id !== (int) get_current_blog_id() && get_site( $blog_id ) ) {
+			switch_to_blog( $blog_id );
+			try {
+				return self::build_external_domain_subject( $data );
+			} finally {
+				restore_current_blog();
+			}
+		}
 		$entity_type = sanitize_key( (string) ( $data['entity_type'] ?? '' ) );
 		if ( $entity_type === 'post' ) {
 			$post_id = max( 0, (int) ( $data['post_id'] ?? 0 ) );
-			$post = $post_id > 0 ? get_post( $post_id ) : null;
+			$post = $post_id > 0 && ( ! is_multisite() || $blog_id <= 0 || get_site( $blog_id ) ) ? get_post( $post_id ) : null;
 			if ( $post instanceof \WP_Post ) {
 				$post_type = get_post_type_object( $post->post_type );
 				$label = $post_type && isset( $post_type->labels->singular_name )
@@ -228,6 +237,18 @@ class IssueDisplayContractBuilder {
     }
 
     private static function resolve_authorized_content_edit_url( array $data ): string {
+        $blog_id = (int) ( $data['blog_id'] ?? 0 );
+        if ( is_multisite() && $blog_id > 0 && $blog_id !== (int) get_current_blog_id() ) {
+            if ( ! get_site( $blog_id ) ) {
+                return '';
+            }
+            switch_to_blog( $blog_id );
+            try {
+                return self::resolve_authorized_content_edit_url( $data );
+            } finally {
+                restore_current_blog();
+            }
+        }
         $edit_url = trim( (string) ( $data['edit_url'] ?? '' ) );
         if ( $edit_url === '' || ! function_exists( 'current_user_can' ) ) {
             return '';

@@ -102,7 +102,7 @@ final class SearchTrustScopeBuilder {
 			return null;
 		}
 
-		$permalink_structure = (string) get_option( 'permalink_structure' );
+		$permalink_structure = (string) \get_option( 'permalink_structure' );
 		if ( $permalink_structure === '' ) {
 			return null;
 		}

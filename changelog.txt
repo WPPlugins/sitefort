@@ -1,4 +1,14 @@
 == Changelog ==
+= 2.0.0 - 2026-10-24 =
+* Added WordPress Multisite support. Manage security settings for the network from Network Admin and connect the network to SiteFort Console with a single account. New sites inherit the network's protection settings.
+* Extended database scans to all sites in a multisite network. Interrupted scans resume from their last saved progress.
+* Renamed Community IP Blocklist to Network Threat Protection. Connect your site to a SiteFort account to receive threat intelligence updates. The threat list is downloaded only when it changes.
+* Added support for updating plugins and deactivating them across a network from SiteFort Console. Plugin activation and theme changes remain under local control in Network Admin.
+* Standardized settings screens and added warnings when leaving a page with unsaved changes.
+* Fixed scan exclusions such as wp-content/cache/* being ignored when entered without a leading slash.
+* Updated the Audit Log to identify events from deleted user accounts rather than attribute them to "System".
+* Improved security-key recovery after an interrupted update and strengthened verification of incoming requests.
+
 = 1.8.9 - 2026-10-21 =
 * Fixed scan caching to reduce repeat checks for unchanged files and reject outdated or mismatched results.
 * Fixed duplicate Console sync requests and improved retry handling during outages and rate limits.

@@ -93,5 +93,5 @@ $sitefort_preheader      = sprintf( $sitefort_summary_format, number_format_i18n
 <p><?php esc_html_e( 'Review the affected components and available updates, starting with Critical and High severity vulnerabilities. If no fix is available, review mitigation options with your site administrator before disabling an affected component.', 'sitefort' ); ?></p>
 
 <div class="btn-container">
-    <a href="<?php echo esc_url( admin_url( 'admin.php?page=sitefort-scanner' ) ); ?>" class="btn"><?php esc_html_e( 'Review vulnerabilities', 'sitefort' ); ?></a>
+    <a href="<?php echo esc_url( \SiteFort\Includes\InstallationScope::admin_url( 'admin.php?page=sitefort-scanner' ) ); ?>" class="btn"><?php esc_html_e( 'Review vulnerabilities', 'sitefort' ); ?></a>
 </div>

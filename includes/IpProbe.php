@@ -75,7 +75,7 @@ class IpProbe {
     private static function read_shared( string $key ) {
         return is_multisite()
             ? get_site_transient( self::shared_key( $key ) )
-            : get_transient( $key );
+            : InstallationScope::get_transient( $key );
     }
 
     /** @param mixed $value */
@@ -85,7 +85,7 @@ class IpProbe {
             return;
         }
 
-        set_transient( $key, $value, $ttl );
+        InstallationScope::set_transient( $key, $value, $ttl );
     }
 
     private static function delete_shared( string $key ): void {
@@ -94,29 +94,17 @@ class IpProbe {
             return;
         }
 
-        delete_transient( $key );
+        InstallationScope::delete_transient( $key );
     }
 
     /**
-     * Run against one option table for the network. The host hash keeps mapped
+     * Run against the installation owner's option table. The host hash keeps mapped
      * domains independent while the unique option name provides the mutex.
      *
      * @return mixed
      */
     private static function with_dispatch_lock_store( callable $callback ) {
-        $switched = false;
-
-        if ( is_multisite() && get_current_blog_id() !== get_main_site_id() ) {
-            $switched = switch_to_blog( get_main_site_id() );
-        }
-
-        try {
-            return $callback();
-        } finally {
-            if ( $switched ) {
-                restore_current_blog();
-            }
-        }
+        return InstallationScope::on_owner( $callback );
     }
 
     private static function dispatch_lock_option_name(): string {
@@ -138,15 +126,15 @@ class IpProbe {
                 global $wpdb;
 
                 // option_name is unique, so only one concurrent request wins.
-                if ( add_option( $option_name, $value, '', 'no' ) ) {
+                if ( InstallationScope::add_option( $option_name, $value, '', 'no' ) ) {
                     return $owner;
                 }
 
                 // Reclaim an expired lock with compare-and-swap so contenders
                 // cannot delete or replace a newer owner's claim.
-                $current = get_option( $option_name, null );
+                $current = InstallationScope::get_option( $option_name, null );
                 if ( null === $current ) {
-                    return add_option( $option_name, $value, '', 'no' ) ? $owner : '';
+                    return InstallationScope::add_option( $option_name, $value, '', 'no' ) ? $owner : '';
                 }
 
                 if ( is_string( $current ) && self::dispatch_lock_expiry( $current ) >= time() ) {
@@ -155,7 +143,7 @@ class IpProbe {
 
                 $current_value = maybe_serialize( $current );
 
-                $options_table = $wpdb->options;
+                $options_table = InstallationScope::options_table();
                 // phpcs:disable WordPress.DB.PreparedSQL.InterpolatedNotPrepared,PluginCheck.Security.DirectDB.UnescapedDBParameter
                 $reclaim_sql = $wpdb->prepare(
                     "UPDATE {$options_table} SET option_value = %s WHERE option_name = %s AND option_value = %s",
@@ -197,7 +185,7 @@ class IpProbe {
         $option_name = self::dispatch_lock_option_name();
         $value = self::with_dispatch_lock_store(
             static function () use ( $option_name ) {
-                return get_option( $option_name, '' );
+                return InstallationScope::get_option( $option_name, '' );
             }
         );
         $value = is_string( $value ) ? $value : '';
@@ -229,12 +217,12 @@ class IpProbe {
             static function () use ( $option_name, $owner ): void {
                 global $wpdb;
 
-                $current = get_option( $option_name, '' );
+                $current = InstallationScope::get_option( $option_name, '' );
                 if ( ! is_string( $current ) || ! str_starts_with( $current, $owner . '|' ) ) {
                     return;
                 }
 
-                $options_table = $wpdb->options;
+                $options_table = InstallationScope::options_table();
                 // phpcs:disable WordPress.DB.PreparedSQL.InterpolatedNotPrepared,PluginCheck.Security.DirectDB.UnescapedDBParameter
                 $delete_sql = $wpdb->prepare(
                     "DELETE FROM {$options_table} WHERE option_name = %s AND option_value = %s",
@@ -253,14 +241,14 @@ class IpProbe {
         $option_name = self::dispatch_lock_option_name();
         self::with_dispatch_lock_store(
             static function () use ( $option_name ): void {
-                delete_option( $option_name );
+                InstallationScope::delete_option( $option_name );
             }
         );
     }
 
     private static function flush_dispatch_lock_cache( string $option_name ): void {
-        wp_cache_delete( $option_name, 'options' );
-        wp_cache_delete( 'notoptions', 'options' );
+        InstallationScope::invalidate_option_cache( $option_name );
+        InstallationScope::invalidate_option_cache( 'notoptions' );
     }
 
     /** Network-scoped keys a static list cannot name. */
@@ -269,7 +257,7 @@ class IpProbe {
         self::delete_dispatch_lock();
         // Clean up the pre-atomic lock left by older releases.
         self::delete_shared( self::DISPATCH_LOCK_TRANSIENT );
-        delete_transient( self::CHALLENGE_TRANSIENT );
+        InstallationScope::delete_transient( self::CHALLENGE_TRANSIENT );
     }
 
     public static function needs_refresh( ?array $recommendation = null ): bool {
@@ -337,7 +325,7 @@ class IpProbe {
         }
 
         if ( ! $force ) {
-            $next_check = (int) get_option( self::NEXT_CHECK_OPTION, 0 );
+            $next_check = (int) InstallationScope::get_option( self::NEXT_CHECK_OPTION, 0 );
             if ( $next_check > 0 && time() < $next_check ) {
                 return 'backoff';
             }
@@ -357,12 +345,12 @@ class IpProbe {
      */
     public static function allow_public_probe(): void {
         if ( ! self::public_probe_allowed() ) {
-            update_option( self::PUBLIC_PROBE_ALLOWED_OPTION, time(), false );
+            InstallationScope::update_option( self::PUBLIC_PROBE_ALLOWED_OPTION, time(), false );
         }
     }
 
     private static function public_probe_allowed(): bool {
-        return (int) get_option( self::PUBLIC_PROBE_ALLOWED_OPTION, 0 ) > 0;
+        return (int) InstallationScope::get_option( self::PUBLIC_PROBE_ALLOWED_OPTION, 0 ) > 0;
     }
 
     private static function has_account(): bool {
@@ -396,14 +384,14 @@ class IpProbe {
         $settings = CloudSettings::get_all();
         $token    = $lock_owner;
 
-        set_transient( self::CHALLENGE_TRANSIENT, $token, self::TOKEN_TTL );
+        InstallationScope::set_transient( self::CHALLENGE_TRANSIENT, $token, self::TOKEN_TTL );
         self::record_dispatch_state( 'dispatching', $now, $now + self::TOKEN_TTL, $force );
 
         $probe_url = add_query_arg( 'token', $token, rest_url( 'sitefort/v1/firewall/ip-probe' ) );
 
         if ( self::has_account() ) {
             // A key left by an earlier unsigned probe would shadow the site secret.
-            delete_transient( self::CALLBACK_KEY_TRANSIENT );
+            InstallationScope::delete_transient( self::CALLBACK_KEY_TRANSIENT );
 
             $api = new SecureApi(
                 $settings['license_key'] ?? '',
@@ -424,10 +412,10 @@ class IpProbe {
         }
 
         if ( ! is_array( $response ) || empty( $response['ok'] ) ) {
-            $stored = get_transient( self::CHALLENGE_TRANSIENT );
+            $stored = InstallationScope::get_transient( self::CHALLENGE_TRANSIENT );
             if ( is_string( $stored ) && hash_equals( $stored, $token ) ) {
-                delete_transient( self::CHALLENGE_TRANSIENT );
-                delete_transient( self::CALLBACK_KEY_TRANSIENT );
+                InstallationScope::delete_transient( self::CHALLENGE_TRANSIENT );
+                InstallationScope::delete_transient( self::CALLBACK_KEY_TRANSIENT );
                 self::release_dispatch_lock( $lock_owner );
                 $retry = is_array( $response ) && ! empty( $response['retry_after'] )
                     ? self::resolve_retry_after( $response )
@@ -442,7 +430,7 @@ class IpProbe {
         }
 
         // The callback owns the state once it has landed.
-        $stored = get_transient( self::CHALLENGE_TRANSIENT );
+        $stored = InstallationScope::get_transient( self::CHALLENGE_TRANSIENT );
         if ( is_string( $stored ) && hash_equals( $stored, $token ) ) {
             self::record_dispatch_state( 'dispatched', $now, $now + self::resolve_retry_after( $response ), $force );
         }
@@ -460,7 +448,7 @@ class IpProbe {
      * @return array{ok: bool, header?: string, status?: string, error?: string}
      */
     public static function handle_callback( string $token, string $ie_ip, string $signature = '', int $timestamp = 0 ): array {
-        $stored = get_transient( self::CHALLENGE_TRANSIENT );
+        $stored = InstallationScope::get_transient( self::CHALLENGE_TRANSIENT );
 
         if ( ! is_string( $stored ) || '' === $stored || ! hash_equals( $stored, $token ) ) {
             return [ 'ok' => false, 'error' => 'invalid_token' ];
@@ -477,8 +465,8 @@ class IpProbe {
             return [ 'ok' => false, 'error' => 'invalid_signature' ];
         }
 
-        delete_transient( self::CHALLENGE_TRANSIENT );
-        delete_transient( self::CALLBACK_KEY_TRANSIENT );
+        InstallationScope::delete_transient( self::CHALLENGE_TRANSIENT );
+        InstallationScope::delete_transient( self::CALLBACK_KEY_TRANSIENT );
         self::delete_shared( self::DISPATCH_LOCK_TRANSIENT );
 
         $match           = self::locate_ip( $ie_ip );
@@ -541,7 +529,7 @@ class IpProbe {
      */
     private static function post_public_init( string $probe_url ): ?array {
         $key = wp_generate_password( 64, false, false );
-        set_transient( self::CALLBACK_KEY_TRANSIENT, $key, self::TOKEN_TTL );
+        InstallationScope::set_transient( self::CALLBACK_KEY_TRANSIENT, $key, self::TOKEN_TTL );
 
         $version  = defined( 'SITEFORT_VERSION' ) ? (string) SITEFORT_VERSION : 'dev';
         // Short: on hosts without fastcgi_finish_request the admin's request waits for this.
@@ -574,7 +562,7 @@ class IpProbe {
             return false;
         }
 
-        $key    = get_transient( self::CALLBACK_KEY_TRANSIENT );
+        $key    = InstallationScope::get_transient( self::CALLBACK_KEY_TRANSIENT );
         $secret = is_string( $key ) && '' !== $key
             ? $key
             : (string) ( CloudSettings::get_all()['site_secret'] ?? '' );
@@ -603,7 +591,7 @@ class IpProbe {
      */
     private static function readiness_recommends_probe_refresh( ?array $readiness = null ): bool {
         if ( ! is_array( $readiness ) ) {
-            $cached = get_transient( IpDetector::READINESS_TRANSIENT );
+            $cached = InstallationScope::get_transient( IpDetector::READINESS_TRANSIENT );
             $readiness = is_array( $cached ) ? $cached : null;
         }
 
@@ -614,7 +602,7 @@ class IpProbe {
      * @return array<string,mixed>
      */
     private static function get_dispatch_state(): array {
-        $state = get_option( self::DISPATCH_STATE_OPTION, [] );
+        $state = InstallationScope::get_option( self::DISPATCH_STATE_OPTION, [] );
 
         return is_array( $state ) ? $state : [];
     }
@@ -625,7 +613,7 @@ class IpProbe {
     public static function get_dispatch_status(): array {
         $state     = self::get_dispatch_state();
         $status    = (string) ( $state['status'] ?? '' );
-        $in_flight = false !== get_transient( self::CHALLENGE_TRANSIENT )
+        $in_flight = false !== InstallationScope::get_transient( self::CHALLENGE_TRANSIENT )
             || self::dispatch_lock_active()
             || false !== self::read_shared( self::DISPATCH_LOCK_TRANSIENT );
 
@@ -643,8 +631,8 @@ class IpProbe {
     }
 
     private static function record_dispatch_state( string $status, int $attempted_at, int $next_check, bool $forced, string $error = '' ): void {
-        update_option( self::NEXT_CHECK_OPTION, $next_check, false );
-        update_option(
+        InstallationScope::update_option( self::NEXT_CHECK_OPTION, $next_check, false );
+        InstallationScope::update_option(
             self::DISPATCH_STATE_OPTION,
             [
                 'status' => sanitize_key( $status ),

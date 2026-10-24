@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace SiteFort\Modules\Scanner\Repository;
 
 use SiteFort\Core\Database\SchemaInspector;
+use SiteFort\Includes\InstallationScope;
 
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;
@@ -21,7 +22,7 @@ final class IgnoredIssueRepository {
 		}
 
 		global $wpdb;
-		$table       = SchemaInspector::table_identifier( $wpdb->prefix . 'sitefort_ignored_issues' );
+		$table       = SchemaInspector::table_identifier( InstallationScope::table_prefix() . 'sitefort_ignored_issues' );
 		$legacy_hash = self::valid_hash( $legacy_hash );
 		if ( '' === $legacy_hash || $legacy_hash === $hash ) {
 			return null !== $wpdb->get_var( // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,PluginCheck.Security.DirectDB.UnescapedDBParameter -- Plugin-owned table identifier is validated and quoted by SchemaInspector.
@@ -70,7 +71,7 @@ final class IgnoredIssueRepository {
 		}
 
 		global $wpdb;
-		$table = SchemaInspector::table_identifier( $wpdb->prefix . 'sitefort_ignored_issues' );
+		$table = SchemaInspector::table_identifier( InstallationScope::table_prefix() . 'sitefort_ignored_issues' );
 		return false !== $wpdb->query( // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,PluginCheck.Security.DirectDB.UnescapedDBParameter -- Plugin-owned table identifier is validated and quoted by SchemaInspector.
 			$wpdb->prepare(
 				"INSERT INTO {$table} (issue_hash, identity_version, ignored_by, ignored_at)
@@ -89,8 +90,8 @@ final class IgnoredIssueRepository {
 		}
 
 		global $wpdb;
-		$ignored   = SchemaInspector::table_identifier( $wpdb->prefix . 'sitefort_ignored_issues' );
-		$instances = SchemaInspector::table_identifier( $wpdb->prefix . 'sitefort_issue_instances' );
+		$ignored   = SchemaInspector::table_identifier( InstallationScope::table_prefix() . 'sitefort_ignored_issues' );
+		$instances = SchemaInspector::table_identifier( InstallationScope::table_prefix() . 'sitefort_issue_instances' );
 		try {
 			$locked_rows = $wpdb->get_results( // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,PluginCheck.Security.DirectDB.UnescapedDBParameter -- Plugin-owned table identifiers are validated and quoted by SchemaInspector.
 				$wpdb->prepare(
@@ -160,7 +161,7 @@ final class IgnoredIssueRepository {
 			return false;
 		}
 		global $wpdb;
-		$table = SchemaInspector::table_identifier( $wpdb->prefix . 'sitefort_ignored_issues' );
+		$table = SchemaInspector::table_identifier( InstallationScope::table_prefix() . 'sitefort_ignored_issues' );
 		return false !== $wpdb->query( // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,PluginCheck.Security.DirectDB.UnescapedDBParameter -- Plugin-owned table identifier is validated and quoted by SchemaInspector.
 			$wpdb->prepare(
 				"UPDATE {$table} SET identity_version = 2 WHERE issue_hash = %s AND identity_version = 1",
@@ -171,8 +172,8 @@ final class IgnoredIssueRepository {
 
 	public static function reconcile_flags(): bool {
 		global $wpdb;
-		$issues  = SchemaInspector::table_identifier( $wpdb->prefix . 'sitefort_issues' );
-		$ignored = SchemaInspector::table_identifier( $wpdb->prefix . 'sitefort_ignored_issues' );
+		$issues  = SchemaInspector::table_identifier( InstallationScope::table_prefix() . 'sitefort_issues' );
+		$ignored = SchemaInspector::table_identifier( InstallationScope::table_prefix() . 'sitefort_ignored_issues' );
 		return false !== $wpdb->query( // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.PreparedSQL.NotPrepared,PluginCheck.Security.DirectDB.UnescapedDBParameter -- Static query against plugin-owned identifiers validated and quoted by SchemaInspector.
 			"UPDATE {$issues} current_issue
 			 SET is_ignored = CASE WHEN EXISTS (
@@ -184,8 +185,8 @@ final class IgnoredIssueRepository {
 
 	private static function transactional_change( ?array $row, array $aliases, bool $ignore ): bool {
 		global $wpdb;
-		$issues  = SchemaInspector::table_identifier( $wpdb->prefix . 'sitefort_issues' );
-		$ignored = SchemaInspector::table_identifier( $wpdb->prefix . 'sitefort_ignored_issues' );
+		$issues  = SchemaInspector::table_identifier( InstallationScope::table_prefix() . 'sitefort_issues' );
+		$ignored = SchemaInspector::table_identifier( InstallationScope::table_prefix() . 'sitefort_ignored_issues' );
 
 		if ( false === $wpdb->query( 'START TRANSACTION' ) ) { // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching
 			return false;
@@ -257,7 +258,7 @@ final class IgnoredIssueRepository {
 		}
 
 		global $wpdb;
-		$table = SchemaInspector::table_identifier( $wpdb->prefix . 'sitefort_issues' );
+		$table = SchemaInspector::table_identifier( InstallationScope::table_prefix() . 'sitefort_issues' );
 		$row   = $wpdb->get_row( // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,PluginCheck.Security.DirectDB.UnescapedDBParameter -- Plugin-owned table identifier is validated and quoted by SchemaInspector.
 			$wpdb->prepare(
 				"SELECT issue_hash, legacy_issue_hash, identity_version FROM {$table}

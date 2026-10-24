@@ -6,6 +6,7 @@ namespace SiteFort\Modules\Scanner;
 
 use SiteFort\Includes\SafeUnserializer;
 use SiteFort\Modules\Scanner\Repository\IssueRepository;
+use SiteFort\Includes\InstallationScope;
 
 if ( ! defined( 'ABSPATH' ) ) {
     exit;
@@ -158,7 +159,7 @@ class PrivilegedAccountInspector {
 
         try {
             $option_name = $wpdb->prefix . 'user_roles';
-            $roles = get_option( $option_name, [] );
+            $roles = InstallationScope::get_option( $option_name, [] );
             if ( ! is_array( $roles ) || empty( $roles ) ) {
                 $roles_api = function_exists( 'wp_roles' ) ? wp_roles() : null;
                 if ( $roles_api instanceof \WP_Roles && is_array( $roles_api->roles ) && ! empty( $roles_api->roles ) ) {
@@ -981,7 +982,7 @@ class PrivilegedAccountInspector {
         }
 
         $issues = [];
-        $logins = get_super_admins();
+        $logins = InstallationScope::uses_shared_storage() ? \SiteFort\Includes\AccountRoles::super_admins() : get_super_admins();
         if ( ! is_array( $logins ) ) {
             return [];
         }
@@ -1059,6 +1060,8 @@ class PrivilegedAccountInspector {
 
         $results = $this->fetch_users_on_admin_users_screen(
             [
+                // Core's Network Users table lists every account, not just current-site members.
+                'blog_id'        => 0,
                 'fields'         => 'ID',
                 'number'         => 20,
                 'search'         => $login,
@@ -1089,8 +1092,8 @@ class PrivilegedAccountInspector {
 
     private function load_event_index(): array {
         $events = is_multisite()
-            ? get_site_option( self::EVENT_OPTION, [] )
-            : get_option( self::EVENT_OPTION, [] );
+            ? InstallationScope::get_option( self::EVENT_OPTION, [] )
+            : InstallationScope::get_option( self::EVENT_OPTION, [] );
 
         if ( ! is_array( $events ) ) {
             return [];

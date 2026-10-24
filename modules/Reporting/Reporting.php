@@ -19,6 +19,7 @@ use SiteFort\Modules\Hardening\Hardening;
 use SiteFort\Modules\Hardening\LockoutRegistry;
 use SiteFort\Modules\Cloud\Services\SiteHealthScore;
 use SiteFort\Core\Database\SchemaInspector;
+use SiteFort\Includes\InstallationScope;
 
 /**
  * The Reporting module class.
@@ -127,20 +128,20 @@ class Reporting implements Module {
 	 * @param string[] $banned_ips Exact entries from the firewall block list.
 	 * @return array<int,array{ip:string,count:int,last_seen:int,attack_type:string,blocked:bool,server:bool,protected:bool}>
 	 */
-	private static function top_blocked_sources( string $fw_table, int $since, int $until, int $blog_id, array $banned_ips, int $limit = 5 ): array {
+	private static function top_blocked_sources( string $fw_table, int $since, int $until, array $banned_ips, int $limit = 5 ): array {
 		global $wpdb;
+        $blog_scope = is_multisite() ? '1=1' : 'blog_id = ' . (int) get_current_blog_id();
 
 		// phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,PluginCheck.Security.DirectDB.UnescapedDBParameter,WordPress.DB.PreparedSQL.InterpolatedNotPrepared
 		$rows = $wpdb->get_results( $wpdb->prepare(
 			"SELECT ip_address, COUNT(*) AS cnt, MAX(event_time) AS last_seen
 			 FROM $fw_table
-			 WHERE event_time >= %d AND event_time < %d AND blog_id = %d AND ip_address <> ''
+			 WHERE event_time >= %d AND event_time < %d AND {$blog_scope} AND ip_address <> ''
 			 GROUP BY ip_address
 			 ORDER BY cnt DESC, last_seen DESC
 			 LIMIT %d",
 			$since,
 			$until,
-			$blog_id,
 			$limit
 		), ARRAY_A );
 		// phpcs:enable WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,PluginCheck.Security.DirectDB.UnescapedDBParameter,WordPress.DB.PreparedSQL.InterpolatedNotPrepared
@@ -155,9 +156,9 @@ class Reporting implements Module {
 		$type_rows = $wpdb->get_results( $wpdb->prepare(
 			"SELECT ip_address, attack_type, COUNT(*) AS cnt
 			 FROM $fw_table
-			 WHERE event_time >= %d AND event_time < %d AND blog_id = %d AND ip_address IN ($placeholders)
+			 WHERE event_time >= %d AND event_time < %d AND {$blog_scope} AND ip_address IN ($placeholders)
 			 GROUP BY ip_address, attack_type",
-			...array_merge( [ $since, $until, $blog_id ], $ips )
+			...array_merge( [ $since, $until ], $ips )
 		), ARRAY_A );
 		// phpcs:enable WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,PluginCheck.Security.DirectDB.UnescapedDBParameter,WordPress.DB.PreparedSQL.InterpolatedNotPrepared,WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare,WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber
 
@@ -193,19 +194,19 @@ class Reporting implements Module {
 	 *
 	 * @return array<int,array{type:string,count:int}>
 	 */
-	private static function top_attack_types( string $fw_table, int $since, int $until, int $blog_id, int $limit = 5 ): array {
+	private static function top_attack_types( string $fw_table, int $since, int $until, int $limit = 5 ): array {
 		global $wpdb;
+        $blog_scope = is_multisite() ? '1=1' : 'blog_id = ' . (int) get_current_blog_id();
 
 		// phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,PluginCheck.Security.DirectDB.UnescapedDBParameter,WordPress.DB.PreparedSQL.InterpolatedNotPrepared
 		$rows = $wpdb->get_results( $wpdb->prepare(
 			"SELECT attack_type, COUNT(*) AS cnt FROM $fw_table
-			 WHERE event_time >= %d AND event_time < %d AND blog_id = %d
+			 WHERE event_time >= %d AND event_time < %d AND {$blog_scope}
 			 GROUP BY attack_type
 			 ORDER BY cnt DESC
 			 LIMIT 100",
 			$since,
 			$until,
-			$blog_id
 		), ARRAY_A );
 		// phpcs:enable WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,PluginCheck.Security.DirectDB.UnescapedDBParameter,WordPress.DB.PreparedSQL.InterpolatedNotPrepared
 
@@ -233,19 +234,19 @@ class Reporting implements Module {
 	 *
 	 * @return array<int,array{path:string,count:int}>
 	 */
-	private static function top_targets( string $fw_table, int $since, int $until, int $blog_id, int $limit = 5 ): array {
+	private static function top_targets( string $fw_table, int $since, int $until, int $limit = 5 ): array {
 		global $wpdb;
+        $blog_scope = is_multisite() ? '1=1' : 'blog_id = ' . (int) get_current_blog_id();
 
 		// phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,PluginCheck.Security.DirectDB.UnescapedDBParameter,WordPress.DB.PreparedSQL.InterpolatedNotPrepared
 		$rows = $wpdb->get_results( $wpdb->prepare(
 			"SELECT SUBSTRING_INDEX(request_uri, '?', 1) AS path, COUNT(*) AS cnt FROM $fw_table
-			 WHERE event_time >= %d AND event_time < %d AND blog_id = %d AND request_uri <> ''
+			 WHERE event_time >= %d AND event_time < %d AND {$blog_scope} AND request_uri <> ''
 			 GROUP BY path
 			 ORDER BY cnt DESC
 			 LIMIT %d",
 			$since,
 			$until,
-			$blog_id,
 			$limit
 		), ARRAY_A );
 		// phpcs:enable WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,PluginCheck.Security.DirectDB.UnescapedDBParameter,WordPress.DB.PreparedSQL.InterpolatedNotPrepared
@@ -357,15 +358,14 @@ class Reporting implements Module {
         $cache_key = 'sitefort_dashboard_activity_' . md5( $range['key'] . '|' . $range['from'] . '|' . $range['to'] . '|' . implode( ',', $sections ) . '|' . self::site_timezone_cache_key() . '|' . get_current_blog_id() );
         // Add the viewer IP after reading the shared cache.
         $viewer_ip = \SiteFort\Includes\IpDetector::get_ip();
-        $cached    = get_transient( $cache_key );
+        $cached    = InstallationScope::get_transient( $cache_key );
         if ( false !== $cached && is_array( $cached ) ) {
             return rest_ensure_response( array_merge( $cached, [ 'viewer_ip' => $viewer_ip ] ) );
         }
 
-        global $wpdb;
-        $audit_table = self::table_identifier( $wpdb->prefix . 'sitefort_audit_log' );
+        $audit_table = self::table_identifier( InstallationScope::table_prefix() . 'sitefort_audit_log' );
         // Runtime reads trust the migration registry; information_schema checks stay with migrations.
-        $fw_table    = FirewallLogger::is_table_ready() ? self::table_identifier( $wpdb->prefix . 'sitefort_firewall_events' ) : '';
+        $fw_table    = FirewallLogger::is_table_ready() ? self::table_identifier( InstallationScope::table_prefix() . 'sitefort_firewall_events' ) : '';
         $blog_id     = get_current_blog_id();
         $windows     = $range['windows'];
         $start       = $windows[0]['start'];
@@ -398,10 +398,10 @@ class Reporting implements Module {
         }
 
         if ( in_array( 'feed', $sections, true ) ) {
-            $activity['recent_events'] = self::dashboard_feed( $audit_table, $fw_table, $start, $end, $blog_id );
+            $activity['recent_events'] = self::dashboard_feed( $audit_table, $fw_table, $start, $end );
         }
 
-        set_transient( $cache_key, $activity, 60 );
+        InstallationScope::set_transient( $cache_key, $activity, 60 );
 
         return rest_ensure_response( array_merge( $activity, [ 'viewer_ip' => $viewer_ip ] ) );
     }
@@ -415,6 +415,7 @@ class Reporting implements Module {
      */
     private static function activity_series( string $audit_table, string $fw_table, array $windows, int $prev_start, int $blog_id, bool $with_purged ): array {
         global $wpdb;
+        $blog_scope = is_multisite() ? '1=1' : 'blog_id = ' . (int) get_current_blog_id();
 
         $start        = $windows[0]['start'];
         $end          = $windows[ count( $windows ) - 1 ]['end'];
@@ -443,9 +444,9 @@ class Reporting implements Module {
             $fw_case = self::bucket_case_sql( 'event_time', count( $windows ) );
             foreach ( (array) $wpdb->get_results( $wpdb->prepare(
                 "SELECT ($fw_case) AS bucket, COUNT(*) AS cnt FROM $fw_table
-                 WHERE event_time >= %d AND event_time < %d AND blog_id = %d
+                 WHERE event_time >= %d AND event_time < %d AND {$blog_scope}
                  GROUP BY bucket",
-                ...array_merge( $case_binds, [ $start, $end, $blog_id ] )
+                ...array_merge( $case_binds, [ $start, $end ] )
             ) ) as $row ) {
                 if ( null !== $row->bucket && isset( $fw_counts[ (int) $row->bucket ] ) ) {
                     $fw_counts[ (int) $row->bucket ] = (int) $row->cnt;
@@ -477,7 +478,7 @@ class Reporting implements Module {
                 'blocked'        => $firewall + $authentication,
                 'firewall'       => $firewall,
                 'authentication' => $authentication,
-                'unique_sources' => self::unique_source_count( $fw_table, $start, $end, $blog_id ),
+                'unique_sources' => self::unique_source_count( $fw_table, $start, $end ),
             ],
             'previous' => self::activity_period_counts( $audit_table, $fw_table, $prev_start, $start, $blog_id, $with_purged ),
         ];
@@ -495,12 +496,12 @@ class Reporting implements Module {
         }
 
         global $wpdb;
+        $blog_scope = is_multisite() ? '1=1' : 'blog_id = ' . (int) get_current_blog_id();
         // phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,PluginCheck.Security.DirectDB.UnescapedDBParameter,WordPress.DB.PreparedSQL.InterpolatedNotPrepared
         $firewall_total = (int) $wpdb->get_var( $wpdb->prepare(
-            "SELECT COUNT(*) FROM $fw_table WHERE event_time >= %d AND event_time < %d AND blog_id = %d",
+            "SELECT COUNT(*) FROM $fw_table WHERE event_time >= %d AND event_time < %d AND {$blog_scope}",
             $start,
             $end,
-            $blog_id
         ) );
         // phpcs:enable WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,PluginCheck.Security.DirectDB.UnescapedDBParameter,WordPress.DB.PreparedSQL.InterpolatedNotPrepared
         if ( $with_purged ) {
@@ -512,9 +513,9 @@ class Reporting implements Module {
 
         return [
             'firewall_total'   => $firewall_total,
-            'top_sources'      => self::top_blocked_sources( $fw_table, $start, $end, $blog_id, $banned_ips ),
-            'top_attack_types' => self::top_attack_types( $fw_table, $start, $end, $blog_id ),
-            'top_targets'      => self::top_targets( $fw_table, $start, $end, $blog_id ),
+            'top_sources'      => self::top_blocked_sources( $fw_table, $start, $end, $banned_ips ),
+            'top_attack_types' => self::top_attack_types( $fw_table, $start, $end ),
+            'top_targets'      => self::top_targets( $fw_table, $start, $end ),
         ];
     }
 
@@ -610,6 +611,7 @@ class Reporting implements Module {
      */
     private static function activity_period_counts( string $audit_table, string $fw_table, int $start, int $end, int $blog_id, bool $with_purged ): array {
         global $wpdb;
+        $blog_scope = is_multisite() ? '1=1' : 'blog_id = ' . (int) get_current_blog_id();
 
         // phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,PluginCheck.Security.DirectDB.UnescapedDBParameter,WordPress.DB.PreparedSQL.InterpolatedNotPrepared
         $authentication = (int) $wpdb->get_var( $wpdb->prepare(
@@ -618,10 +620,9 @@ class Reporting implements Module {
             $end
         ) );
         $firewall = $fw_table !== '' ? (int) $wpdb->get_var( $wpdb->prepare(
-            "SELECT COUNT(*) FROM $fw_table WHERE event_time >= %d AND event_time < %d AND blog_id = %d",
+            "SELECT COUNT(*) FROM $fw_table WHERE event_time >= %d AND event_time < %d AND {$blog_scope}",
             $start,
             $end,
-            $blog_id
         ) ) : 0;
         // phpcs:enable WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,PluginCheck.Security.DirectDB.UnescapedDBParameter,WordPress.DB.PreparedSQL.InterpolatedNotPrepared
 
@@ -637,18 +638,18 @@ class Reporting implements Module {
     }
 
     /** Distinct IPs in the firewall log for a period; purged rows have no IPs to count. */
-    private static function unique_source_count( string $fw_table, int $start, int $end, int $blog_id ): int {
+    private static function unique_source_count( string $fw_table, int $start, int $end ): int {
         if ( $fw_table === '' ) {
             return 0;
         }
 
         global $wpdb;
+        $blog_scope = is_multisite() ? '1=1' : 'blog_id = ' . (int) get_current_blog_id();
         // phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,PluginCheck.Security.DirectDB.UnescapedDBParameter,WordPress.DB.PreparedSQL.InterpolatedNotPrepared
         $count = (int) $wpdb->get_var( $wpdb->prepare(
-            "SELECT COUNT(DISTINCT NULLIF(ip_address, '')) FROM $fw_table WHERE event_time >= %d AND event_time < %d AND blog_id = %d",
+            "SELECT COUNT(DISTINCT NULLIF(ip_address, '')) FROM $fw_table WHERE event_time >= %d AND event_time < %d AND {$blog_scope}",
             $start,
             $end,
-            $blog_id
         ) );
         // phpcs:enable WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,PluginCheck.Security.DirectDB.UnescapedDBParameter,WordPress.DB.PreparedSQL.InterpolatedNotPrepared
 
@@ -662,7 +663,7 @@ class Reporting implements Module {
         $firewall_settings = FirewallConfigService::load_effective_settings();
         $cache_context = FirewallConfigService::get_origin_enforcement_mode( $firewall_settings ) . '|' . self::site_timezone_cache_key();
         $locale        = get_locale();
-        $cached        = get_transient( self::STATS_CACHE_KEY );
+        $cached        = InstallationScope::get_transient( self::STATS_CACHE_KEY );
         $cached        = is_array( $cached ) && ( $cached['context'] ?? '' ) === $cache_context && is_array( $cached['locales'] ?? null )
             ? $cached['locales']
             : [];
@@ -671,14 +672,14 @@ class Reporting implements Module {
         }
 
         global $wpdb;
-        $audit_table = self::table_identifier( $wpdb->prefix . 'sitefort_audit_log' );
-        $fw_table    = self::table_identifier( $wpdb->prefix . 'sitefort_firewall_events' );
-        $scan_table  = self::table_identifier( $wpdb->prefix . 'sitefort_scan_queue' );
+        $blog_scope = is_multisite() ? '1=1' : 'blog_id = ' . (int) get_current_blog_id();
+        $audit_table = self::table_identifier( InstallationScope::table_prefix() . 'sitefort_audit_log' );
+        $fw_table    = self::table_identifier( InstallationScope::table_prefix() . 'sitefort_firewall_events' );
+        $scan_table  = self::table_identifier( InstallationScope::table_prefix() . 'sitefort_scan_queue' );
         // Runtime reads trust the migration registry; information_schema checks stay with migrations.
         $fw_table_ready = FirewallLogger::is_table_ready();
 
         $now             = time();
-        $current_blog_id = get_current_blog_id();
 
         // Canonical queue status is "complete". Include legacy "completed"
         // for backward compatibility with older installations/data. Queue
@@ -889,7 +890,7 @@ class Reporting implements Module {
         $active_ip_lockouts   = $active_lockouts['ips'];
         $active_user_lockouts = $active_lockouts['users'];
 
-        $ip_lockout_meta = get_option( 'sitefort_ip_lockout_meta', [] );
+        $ip_lockout_meta = InstallationScope::get_option( 'sitefort_ip_lockout_meta', [] );
         $ip_lockout_meta = is_array( $ip_lockout_meta ) ? $ip_lockout_meta : [];
         $source_counts   = [];
         $recent_bans     = [];
@@ -918,9 +919,8 @@ class Reporting implements Module {
         if ( $fw_table_ready ) {
             // phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,PluginCheck.Security.DirectDB.UnescapedDBParameter,WordPress.DB.PreparedSQL.InterpolatedNotPrepared
             $denied_by_block_list = (int) $wpdb->get_var( $wpdb->prepare(
-                "SELECT COUNT(*) FROM $fw_table WHERE event_time >= %d AND blog_id = %d AND attack_type = %s",
+                "SELECT COUNT(*) FROM $fw_table WHERE event_time >= %d AND {$blog_scope} AND attack_type = %s",
                 $now - 7 * DAY_IN_SECONDS,
-                $current_blog_id,
                 'IP Ban'
             ) );
             // phpcs:enable WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,PluginCheck.Security.DirectDB.UnescapedDBParameter,WordPress.DB.PreparedSQL.InterpolatedNotPrepared
@@ -991,7 +991,7 @@ class Reporting implements Module {
             return is_array( $entry ) && (int) ( $entry['generated_at'] ?? 0 ) + self::STATS_CACHE_TTL > time();
         } );
         $cached[ $locale ] = $stats;
-        set_transient( self::STATS_CACHE_KEY, [ 'context' => $cache_context, 'locales' => $cached ], self::STATS_CACHE_TTL );
+        InstallationScope::set_transient( self::STATS_CACHE_KEY, [ 'context' => $cache_context, 'locales' => $cached ], self::STATS_CACHE_TTL );
         // A later change in this same request must clear the copy just stored.
         self::$stats_cache_busted = false;
 
@@ -1048,11 +1048,11 @@ class Reporting implements Module {
      *
      * @return array<int,array<string,mixed>>
      */
-    private static function dashboard_feed( string $audit_table, string $fw_table, int $since, int $until, int $blog_id, int $limit = 20 ): array {
+    private static function dashboard_feed( string $audit_table, string $fw_table, int $since, int $until, int $limit = 20 ): array {
         $bucket  = 15 * MINUTE_IN_SECONDS;
-        $buckets = self::recent_feed_buckets( 'authentication', $audit_table, $since, $until, $blog_id, $limit, $bucket );
+        $buckets = self::recent_feed_buckets( 'authentication', $audit_table, $since, $until, $limit, $bucket );
         if ( $fw_table !== '' ) {
-            $buckets = array_merge( $buckets, self::recent_feed_buckets( 'firewall', $fw_table, $since, $until, $blog_id, $limit, $bucket ) );
+            $buckets = array_merge( $buckets, self::recent_feed_buckets( 'firewall', $fw_table, $since, $until, $limit, $bucket ) );
         }
 
         $all = self::collapse_dashboard_feed_events( self::group_feed_buckets( $buckets, $bucket ), PHP_INT_MAX );
@@ -1087,7 +1087,7 @@ class Reporting implements Module {
      *
      * @return array<int,array<string,mixed>>
      */
-    private static function recent_feed_buckets( string $source, string $table, int $since, int $until, int $blog_id, int $limit, int $bucket ): array {
+    private static function recent_feed_buckets( string $source, string $table, int $since, int $until, int $limit, int $bucket ): array {
         // Preset ranges end at the next midnight, so measure lookbacks from now.
         $anchor = min( $until, time() );
         foreach ( self::FEED_WINDOWS as $lookback ) {
@@ -1096,14 +1096,14 @@ class Reporting implements Module {
                 break;
             }
 
-            $buckets = self::query_feed_buckets( $source, $table, $start, $until, $blog_id, $bucket );
+            $buckets = self::query_feed_buckets( $source, $table, $start, $until, $bucket );
             $bursts  = self::collapse_dashboard_feed_events( self::group_feed_buckets( $buckets, $bucket ), $limit );
             if ( count( $bursts ) >= $limit && min( array_column( $bursts, 'first_seen' ) ) - $start > $bucket ) {
                 return $buckets;
             }
         }
 
-        return self::query_feed_buckets( $source, $table, $since, $until, $blog_id, $bucket );
+        return self::query_feed_buckets( $source, $table, $since, $until, $bucket );
     }
 
     /**
@@ -1113,8 +1113,9 @@ class Reporting implements Module {
      *
      * @return array<int,array<string,mixed>>
      */
-    private static function query_feed_buckets( string $source, string $table, int $since, int $until, int $blog_id, int $bucket ): array {
+    private static function query_feed_buckets( string $source, string $table, int $since, int $until, int $bucket ): array {
         global $wpdb;
+        $blog_scope = is_multisite() ? '1=1' : 'blog_id = ' . (int) get_current_blog_id();
 
         // phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,PluginCheck.Security.DirectDB.UnescapedDBParameter,WordPress.DB.PreparedSQL.InterpolatedNotPrepared
         if ( 'authentication' === $source ) {
@@ -1156,14 +1157,13 @@ class Reporting implements Module {
             "SELECT ip_address, attack_type, FLOOR(event_time / %d) AS b,
                     COUNT(*) AS cnt, MIN(event_time) AS first_t, MAX(event_time) AS last_t, MAX(id) AS max_id
              FROM $table
-             WHERE event_time >= %d AND event_time < %d AND blog_id = %d
+             WHERE event_time >= %d AND event_time < %d AND {$blog_scope}
              GROUP BY ip_address, attack_type, b
              ORDER BY last_t DESC
              LIMIT 1000",
             $bucket,
             $since,
             $until,
-            $blog_id
         ), ARRAY_A );
         // phpcs:enable WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,PluginCheck.Security.DirectDB.UnescapedDBParameter,WordPress.DB.PreparedSQL.InterpolatedNotPrepared
 
@@ -1311,11 +1311,11 @@ class Reporting implements Module {
         global $wpdb;
 
         $settings  = SettingsStore::get( SettingsStore::COL_TWOFA );
-        $admin_ids = array_map( 'intval', get_users( [ 'role' => 'administrator', 'fields' => 'ID' ] ) );
+        $admin_ids = \SiteFort\Modules\TwoFactor\UserDirectory::user_ids_with_role( 'administrator' );
         $enrolled  = 0;
 
-        $table = self::table_identifier( $wpdb->prefix . 'sitefort_two_factor' );
-        if ( $admin_ids !== [] && SchemaInspector::table_exists( $wpdb->prefix . 'sitefort_two_factor' ) ) {
+        $table = self::table_identifier( InstallationScope::table_prefix() . 'sitefort_two_factor' );
+        if ( $admin_ids !== [] && SchemaInspector::table_exists( InstallationScope::table_prefix() . 'sitefort_two_factor' ) ) {
             $placeholders = implode( ', ', array_fill( 0, count( $admin_ids ), '%d' ) );
             // phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,PluginCheck.Security.DirectDB.UnescapedDBParameter,WordPress.DB.PreparedSQL.InterpolatedNotPrepared,WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare,WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber -- one %d per admin ID.
             $enrolled = (int) $wpdb->get_var( $wpdb->prepare(
@@ -1427,7 +1427,7 @@ class Reporting implements Module {
             return;
         }
         self::$stats_cache_busted = true;
-        delete_transient( self::STATS_CACHE_KEY );
+        InstallationScope::delete_transient( self::STATS_CACHE_KEY );
     }
 
     /**

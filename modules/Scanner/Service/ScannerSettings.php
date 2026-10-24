@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace SiteFort\Modules\Scanner\Service;
 
+use SiteFort\Includes\InstallationScope;
+
 if ( ! defined( 'ABSPATH' ) ) { exit; }
 
 /**
@@ -13,6 +15,8 @@ class ScannerSettings {
 
     private const REMOVED_SETTINGS_KEYS = [
         'hash_cache_keys',
+        'malware_sig_version',
+        'hash_cache_epoch',
         'scope_core',
         'scope_vuln',
         'scope_plugins',
@@ -57,7 +61,6 @@ class ScannerSettings {
      * @return bool Success
      */
     public static function save( $input ) {
-        // Preserve internal scanner metadata that should not be user-editable.
         $existing = self::strip_removed_settings( self::get_stored_settings() );
         $defaults = self::get_defaults();
         $current  = wp_parse_args( $existing, $defaults );
@@ -79,13 +82,6 @@ class ScannerSettings {
             ),
         ];
 
-        $settings['malware_sig_version'] = sanitize_text_field(
-            $existing['malware_sig_version'] ?? ( $defaults['malware_sig_version'] ?? '0.0.0' )
-        );
-        $settings['hash_cache_epoch'] = sanitize_text_field(
-            $existing['hash_cache_epoch'] ?? ( $defaults['hash_cache_epoch'] ?? '0' )
-        );
-
         $saved = self::save_settings( $settings );
         if ( $saved ) {
             do_action( 'sitefort_settings_saved_scanner_settings', $settings );
@@ -104,13 +100,11 @@ class ScannerSettings {
             'schedule'           => 'daily',
             'scanIntensity'      => 'standard',
             'emailNotifications' => false,
-            'notificationEmail'  => get_option( 'admin_email' ),
+            'notificationEmail'  => InstallationScope::admin_email(),
             'scanMaxDuration'    => 0,
             'stageMaxExecutionTime' => 0,
             'scanExclusions'     => '',
             'quarantine_retention_days' => 30,
-            'malware_sig_version'=> '0.0.0', // Updated by Preflight
-            'hash_cache_epoch'   => '0', // Updated by Preflight for global cache invalidation
         ];
     }
 
@@ -204,30 +198,6 @@ class ScannerSettings {
     }
 
     /**
-     * Update internal scanner metadata without exposing it to user input.
-     *
-     * @param string $key Internal setting key.
-     * @param mixed $value Internal setting value.
-     * @return bool Success.
-     */
-    public static function set_internal_setting( string $key, $value ): bool {
-        $allowed = [ 'malware_sig_version', 'hash_cache_epoch' ];
-        if ( ! in_array( $key, $allowed, true ) ) {
-            return false;
-        }
-
-        $settings = self::strip_removed_settings( self::get_stored_settings() );
-        if ( $key === 'malware_sig_version' ) {
-            $settings[$key] = sanitize_text_field( (string) $value );
-        } elseif ( $key === 'hash_cache_epoch' ) {
-            $settings[$key] = sanitize_text_field( (string) $value );
-
-        }
-
-        return self::save_settings( $settings );
-    }
-
-    /**
      * Persist settings into the scanner settings table.
      *
      * @param array $settings Settings payload.
@@ -249,17 +219,9 @@ class ScannerSettings {
         return \SiteFort\Includes\SettingsStore::get_service_settings( 'settings' );
     }
 
-    /**
-     * Reset the table-ready flag when the blog prefix changes on multisite.
-     * Scanner settings are read fresh each call, so that flag is the only
-     * request-local state to reset.
-     *
-     * @return void
-     */
+    /** Reset table readiness when the installation table prefix changes. */
     private static function sync_context(): void {
-        global $wpdb;
-
-        $prefix = isset( $wpdb->prefix ) ? (string) $wpdb->prefix : '';
+        $prefix = InstallationScope::table_prefix();
         if ( self::$context_prefix === $prefix ) {
             return;
         }

@@ -14,9 +14,9 @@ use SiteFort\Modules\Scanner\FileIntegrity\FileCollector;
 use SiteFort\Modules\Scanner\Repository\CloudJobRepository;
 use SiteFort\Modules\Scanner\Repository\IssueRepository;
 use SiteFort\Modules\Scanner\Service\IssueType;
-use SiteFort\Modules\Scanner\Repository\HashCacheRepository;
 use SiteFort\Modules\Scanner\Service\MalwareFindingFormatter;
 use SiteFort\Modules\Scanner\Service\ScanLogger;
+use SiteFort\Includes\InstallationScope;
 
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;
@@ -87,13 +87,6 @@ class CloudScanService {
 	private $job_repository;
 
 	/**
-	 * Signed hash cache repository.
-	 *
-	 * @var HashCacheRepository
-	 */
-	private $hash_cache_repo;
-
-	/**
 	 * File collector.
 	 *
 	 * @var FileCollector
@@ -128,7 +121,6 @@ class CloudScanService {
 		$this->scan_id         = $scan_id;
 		$this->fsm             = new FSMEngine();
 		$this->job_repository  = new CloudJobRepository();
-		$this->hash_cache_repo = new HashCacheRepository();
 		$this->file_collector  = new FileCollector();
 
 		$settings = CloudSettings::get_all();
@@ -238,12 +230,11 @@ class CloudScanService {
                         ++$conflicts;
                     }
                 }
-                \SiteFort\Modules\Scanner\Service\ScanCachePolicy::record( $this->scan_id, 'shadow_compared', count( $candidates ) );
-                \SiteFort\Modules\Scanner\Service\ScanCachePolicy::record( $this->scan_id, 'shadow_conflicts', $conflicts );
+                \SiteFort\Modules\Scanner\Service\ScanCachePolicy::record( $this->scan_id, [ 'shadow_compared' => count( $candidates ), 'shadow_conflicts' => $conflicts ] );
             }
             $stored = $repository->store_bulk( $files, $hash_results, $policy );
-            \SiteFort\Modules\Scanner\Service\ScanCachePolicy::record( $this->scan_id, 'stored_receipts', $stored );
-            \SiteFort\Modules\Scanner\Service\ScanCachePolicy::record( $this->scan_id, 'live_hash_checks', count( $files ) );
+            \SiteFort\Modules\Scanner\Service\ScanCachePolicy::record( $this->scan_id, $repository->metrics(), 'store_' );
+            \SiteFort\Modules\Scanner\Service\ScanCachePolicy::record( $this->scan_id, [ 'stored_receipts' => $stored, 'live_hash_checks' => count( $files ) ] );
 
 			$needs_upload            = $response['needs_upload'] ?? 0;
 			$skipped                 = $response['skipped'] ?? 0;
@@ -1112,9 +1103,9 @@ class CloudScanService {
 	 * @param array $result Hash check result.
 	 */
 	public function handle_verified_file( array $file, array $result ): void {
-		if ( ! $this->cache_clean_verdict( $file, $result, 'verified', '' ) ) {
+		if ( ! $this->is_clean_verdict( $file, $result, 'verified' ) ) {
 			if ( $this->transition_upload_required_file( $file ) ) {
-				sitefort_log( '[SiteFort] Invalid signed proof for verified hash verdict. Falling back to upload: ' . ( $file['file_path'] ?? '' ) );
+				sitefort_log( '[SiteFort] Malformed verified hash verdict. Falling back to upload: ' . ( $file['file_path'] ?? '' ) );
 			}
 			return;
 		}
@@ -1138,14 +1129,13 @@ class CloudScanService {
 	/**
 	 * Handle safe file (signature-based validation only).
 	 *
-	 * @param array  $file              File record.
-	 * @param array  $result            Hash check result.
-	 * @param string $current_signature Current signature version.
+	 * @param array $file   File record.
+	 * @param array $result Hash check result.
 	 */
-	public function handle_safe_file( array $file, array $result, string $current_signature ): void {
-		if ( ! $this->cache_clean_verdict( $file, $result, 'safe', $current_signature ) ) {
+	public function handle_safe_file( array $file, array $result ): void {
+		if ( ! $this->is_clean_verdict( $file, $result, 'safe' ) ) {
 			if ( $this->transition_upload_required_file( $file ) ) {
-				sitefort_log( '[SiteFort] Invalid signed proof for safe hash verdict. Falling back to upload: ' . ( $file['file_path'] ?? '' ) );
+				sitefort_log( '[SiteFort] Malformed safe hash verdict. Falling back to upload: ' . ( $file['file_path'] ?? '' ) );
 			}
 			return;
 		}
@@ -2055,15 +2045,14 @@ class CloudScanService {
 	}
 
 	/**
-	 * Validate the signed proof and cache files without complete manifest context.
+	 * Whether a live hash verdict is a well-formed clean result for this file.
 	 *
-	 * @param array  $file              File record.
-	 * @param array  $verdict           Hash check verdict.
-	 * @param string $status            'verified' or 'safe'.
-	 * @param string $current_signature Pinned signature version for safe verdicts.
+	 * @param array  $file    File record.
+	 * @param array  $verdict Hash check verdict.
+	 * @param string $status  'verified' or 'safe'.
 	 * @return bool
 	 */
-    public function cache_clean_verdict( array $file, array $verdict, string $status, string $current_signature ): bool {
+    public function is_clean_verdict( array $file, array $verdict, string $status ): bool {
         return in_array( $status, [ 'verified', 'safe' ], true ) && ( $verdict['status'] ?? '' ) === $status
             && preg_match( '/\A[a-f0-9]{64}\z/', (string) ( $file['file_hash'] ?? '' ) ) === 1;
     }
@@ -2089,7 +2078,7 @@ class CloudScanService {
 	 */
 	private function update_scan_signature_version( string $signature_version ): void {
 		global $wpdb;
-		$table_name       = $wpdb->prefix . 'sitefort_scan_queue';
+		$table_name       = InstallationScope::table_prefix() . 'sitefort_scan_queue';
 		$table_identifier = $this->table_identifier( $table_name );
 
 		// phpcs:disable WordPress.DB.PreparedSQL.InterpolatedNotPrepared,WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,PluginCheck.Security.DirectDB.UnescapedDBParameter -- Uses a validated plugin-owned table identifier and a prepared job_id value.
@@ -2104,20 +2093,6 @@ class CloudScanService {
 		// Do not override pinned signature during an active scan
 		if ( ! empty( $current ) ) {
 			return;
-		}
-
-		if ( class_exists( '\SiteFort\Modules\Scanner\Service\ScannerSettings' ) ) {
-			$settings = \SiteFort\Modules\Scanner\Service\ScannerSettings::get_all();
-			$prev_sig = (string) ( $settings['malware_sig_version'] ?? '' );
-			if ( ! empty( $prev_sig ) && $prev_sig !== '0.0.0' && $prev_sig !== $signature_version ) {
-				$deleted = $this->hash_cache_repo->invalidate_safe();
-				if ( class_exists( '\SiteFort\Modules\Scanner\Service\ScanLogger' ) ) {
-					\SiteFort\Modules\Scanner\Service\ScanLogger::log(
-						sprintf( 'Signature updated (%s -> %s). Invalidated %d SAFE cache entries.', $prev_sig, $signature_version, $deleted )
-					);
-				}
-			}
-			\SiteFort\Modules\Scanner\Service\ScannerSettings::set_internal_setting( 'malware_sig_version', $signature_version );
 		}
 
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Updates one row in the plugin-owned scan queue table.

@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace SiteFort\Modules\Scanner\Repository;
 
+use SiteFort\Includes\InstallationScope;
+
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
@@ -40,7 +42,7 @@ class CloudJobRepository {
 	public function __construct() {
 		global $wpdb;
 		$this->wpdb       = $wpdb;
-		$this->table_name = $wpdb->prefix . 'sitefort_cloud_jobs';
+		$this->table_name = InstallationScope::table_prefix() . 'sitefort_cloud_jobs';
 		$this->ensure_scan_status_index();
 	}
 

@@ -87,7 +87,8 @@ final class ExternalDestinationPresenter {
             return [ 'kind' => 'option', 'label' => '' ];
         }
         $post_id = (int) ( $data['post_id'] ?? 0 );
-        $post_type = $post_id > 0 ? get_post_type( $post_id ) : false;
+        $post = $post_id > 0 && is_multisite() && ! empty( $data['blog_id'] ) ? get_blog_post( (int) $data['blog_id'], $post_id ) : null;
+        $post_type = $post ? $post->post_type : ( $post_id > 0 ? get_post_type( $post_id ) : false );
         if ( ! is_string( $post_type ) || $post_type === '' ) {
             return [ 'kind' => 'content', 'label' => '' ];
         }

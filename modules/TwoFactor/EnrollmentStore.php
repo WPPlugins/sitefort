@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace SiteFort\Modules\TwoFactor;
 
 use SiteFort\Core\Database\SchemaInspector;
+use SiteFort\Includes\InstallationScope;
 
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;
@@ -23,7 +24,7 @@ final class EnrollmentStore {
 		global $wpdb;
 
 		$database = defined( 'DB_NAME' ) ? (string) DB_NAME : '';
-		$name = 'sitefort_2fa_' . substr( hash( 'sha256', $database . '|' . $wpdb->prefix . '|' . $user_id ), 0, 48 );
+		$name = 'sitefort_2fa_' . substr( hash( 'sha256', $database . '|' . InstallationScope::table_prefix() . '|' . $user_id ), 0, 48 );
 		if ( isset( self::$locks[ $name ] ) ) {
 			return $action();
 		}
@@ -44,9 +45,7 @@ final class EnrollmentStore {
 	}
 
 	private static function table_name(): string {
-		global $wpdb;
-
-		return $wpdb->prefix . 'sitefort_two_factor';
+		return InstallationScope::table_prefix() . 'sitefort_two_factor';
 	}
 
 	public static function is_pending_schema_current(): bool {

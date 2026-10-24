@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace SiteFort\Modules\Hardening;
 
 use SiteFort\Core\Database\SchemaInspector;
+use SiteFort\Includes\InstallationScope;
 
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;
@@ -39,7 +40,7 @@ final class LoginAttemptStore {
 		$window       = max( 60, $window_seconds );
 		$reset_before = $now - $window;
 		$expires_at   = $now + $window + 60;
-		$table        = self::table_identifier( $wpdb->prefix . self::TABLE_NAME );
+		$table        = self::table_identifier( InstallationScope::table_prefix() . self::TABLE_NAME );
 
 		try {
 			// phpcs:disable WordPress.DB.PreparedSQL.InterpolatedNotPrepared,PluginCheck.Security.DirectDB.UnescapedDBParameter
@@ -116,7 +117,7 @@ final class LoginAttemptStore {
 
 		$subject_type = $this->normalize_subject_type( $subject_type );
 		$subject_hash = hash( 'sha256', $subject_key );
-		$table        = self::table_identifier( $wpdb->prefix . self::TABLE_NAME );
+		$table        = self::table_identifier( InstallationScope::table_prefix() . self::TABLE_NAME );
 
 		try {
 			// phpcs:disable WordPress.DB.PreparedSQL.InterpolatedNotPrepared,PluginCheck.Security.DirectDB.UnescapedDBParameter
@@ -143,7 +144,7 @@ final class LoginAttemptStore {
 		global $wpdb;
 
 		$cutoff = max( 0, (int) ( $now ?? time() ) );
-		$table  = self::table_identifier( $wpdb->prefix . self::TABLE_NAME );
+		$table  = self::table_identifier( InstallationScope::table_prefix() . self::TABLE_NAME );
 
 		try {
 			// phpcs:disable WordPress.DB.PreparedSQL.InterpolatedNotPrepared,PluginCheck.Security.DirectDB.UnescapedDBParameter
@@ -164,9 +165,7 @@ final class LoginAttemptStore {
 	}
 
 	public static function is_schema_current(): bool {
-		global $wpdb;
-
-		$table = $wpdb->prefix . self::TABLE_NAME;
+		$table = InstallationScope::table_prefix() . self::TABLE_NAME;
 
 		if ( ! SchemaInspector::table_exists( $table ) ) {
 			return false;

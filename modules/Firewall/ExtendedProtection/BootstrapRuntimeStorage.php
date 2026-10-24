@@ -115,14 +115,17 @@ if ( ! function_exists( 'sitefort_waf_db_context' ) ) {
         }
 
         $host_parts = sitefort_waf_parse_db_host_parts( (string) $credentials['host'] );
+        // phpcs:ignore WordPress.DB.RestrictedFunctions.mysql_mysqli_init -- Pre-WordPress WAF connects before $wpdb exists.
         $db = @mysqli_init();
         if ( ! $db instanceof \mysqli ) {
             $cache[ $cache_key ] = null;
             return null;
         }
 
+        // phpcs:ignore WordPress.DB.RestrictedFunctions.mysql_mysqli_options -- Pre-WordPress WAF connects before $wpdb exists.
         @mysqli_options( $db, MYSQLI_OPT_CONNECT_TIMEOUT, 2 );
 
+        // phpcs:ignore WordPress.DB.RestrictedFunctions.mysql_mysqli_real_connect -- Pre-WordPress WAF connects before $wpdb exists.
         $connected = @mysqli_real_connect(
             $db,
             $host_parts['host'],
@@ -140,6 +143,7 @@ if ( ! function_exists( 'sitefort_waf_db_context' ) ) {
 
         $charset = trim( (string) ( $credentials['charset'] ?? '' ) );
         if ( $charset !== '' ) {
+            // phpcs:ignore WordPress.DB.RestrictedFunctions.mysql_mysqli_set_charset -- Pre-WordPress WAF connects before $wpdb exists.
             @mysqli_set_charset( $db, $charset );
         }
 
@@ -706,82 +710,96 @@ if ( ! function_exists( 'sitefort_waf_db_mark_verification_nonce' ) ) {
     }
 }
 
+if ( ! function_exists( 'sitefort_waf_db_runtime_payloads' ) ) {
+    /** One statement, so related rows come from the same commit. */
+    function sitefort_waf_db_runtime_payloads( array $config, string $data_dir, array $keys ): array {
+        if ( $keys === [] || count( $keys ) > 32 ) {
+            return [];
+        }
+        foreach ( $keys as $key ) {
+            if ( ! is_string( $key ) || sitefort_waf_valid_runtime_key( $key ) !== $key ) {
+                return [];
+            }
+        }
+        $context = sitefort_waf_db_context( $config, $data_dir );
+        if ( $context === null ) {
+            return [];
+        }
+        $table = sitefort_waf_db_table_identifier( $context['table_prefix'], 'sitefort_waf_runtime' );
+        if ( $table === '' ) {
+            return [];
+        }
+        $placeholders = implode( ',', array_fill( 0, count( $keys ), '?' ) );
+        $stmt = sitefort_waf_db_prepare( $context['db'],
+            "SELECT `runtime_key`, `payload`, `payload_hash`, `expires_at` FROM {$table} WHERE `runtime_key` IN ({$placeholders})",
+            str_repeat( 's', count( $keys ) ), array_values( $keys ) );
+        if ( ! $stmt instanceof \mysqli_stmt ) {
+            return [];
+        }
+        $key = $payload = $hash = null;
+        $expires = 0;
+        $stmt->bind_result( $key, $payload, $hash, $expires );
+        $result = [];
+        while ( $stmt->fetch() ) {
+            if ( ! is_string( $payload ) || ! is_string( $hash ) || strlen( $hash ) !== 64
+                || ! hash_equals( $hash, hash( 'sha256', $payload ) )
+                || ( (int) $expires > 0 && (int) $expires <= time() ) ) {
+                continue;
+            }
+            $decoded = json_decode( $payload, true );
+            if ( is_array( $decoded ) ) {
+                $result[ (string) $key ] = $decoded;
+            }
+        }
+        $stmt->close();
+        return $result;
+    }
+}
+
 if ( ! function_exists( 'sitefort_waf_db_blocklist_lookup' ) ) {
+    /** Deployed bootstraps call this by name; keep the signature. */
     function sitefort_waf_db_blocklist_lookup( array $config, string $data_dir, string $ip, string $expected_signature ): ?bool {
         if ( trim( $expected_signature ) === '' || ! filter_var( $ip, FILTER_VALIDATE_IP ) ) {
             return null;
         }
 
-        $context = sitefort_waf_db_context( $config, $data_dir );
-        if ( $context === null ) {
-            return null;
-        }
-
-        $meta = sitefort_waf_db_runtime_payload( $config, $data_dir, 'blocklist_meta', null );
-        if ( ! is_array( $meta ) || ! hash_equals( $expected_signature, (string) ( $meta['signature'] ?? '' ) ) ) {
-            return null;
-        }
-
-        $blocklist_table = sitefort_waf_db_table_identifier( $context['table_prefix'], 'sitefort_blocklist' );
-        if ( $blocklist_table === '' ) {
-            return null;
-        }
-
-        $exact_stmt = sitefort_waf_db_prepare(
-            $context['db'],
-            "SELECT 1 FROM {$blocklist_table} WHERE `host` = ? AND `type` = 'ip' LIMIT 1",
-            's',
-            [ $ip ]
-        );
-        if ( ! $exact_stmt instanceof \mysqli_stmt ) {
-            return null;
-        }
-
-        $exact_match = 0;
-        $exact_stmt->bind_result( $exact_match );
-        $exact_found = $exact_stmt->fetch();
-        $exact_stmt->close();
-
-        if ( $exact_found ) {
-            return true;
-        }
-
-        if ( (int) ( $meta['cidr_count'] ?? 0 ) <= 0 ) {
-            return false;
-        }
-
         $packed = @inet_pton( $ip );
-        if ( $packed === false ) {
+        if ( $packed === false || ( strlen( $packed ) !== 4 && strlen( $packed ) !== 16 ) ) {
             return false;
         }
 
-        $length = strlen( $packed );
-        if ( $length !== 4 && $length !== 16 ) {
+        $key = strlen( $packed ) === 4 ? 'blocklist:4:' . bin2hex( $packed[0] ) : 'blocklist:6:' . bin2hex( substr( $packed, 0, 2 ) );
+        $rows = sitefort_waf_db_runtime_payloads( $config, $data_dir, [ 'blocklist_meta', $key ] );
+        $meta = $rows['blocklist_meta'] ?? null;
+        if ( ! is_array( $meta ) || (int) ( $meta['range_format'] ?? 0 ) !== 3
+            || ! is_string( $meta['signature'] ?? null ) || strlen( $meta['signature'] ) !== 64 ) {
+            return null;
+        }
+        if ( ! isset( $meta['buckets'][ $key ] ) ) {
             return false;
         }
 
-        $range_table = sitefort_waf_db_table_identifier( $context['table_prefix'], 'sitefort_blocklist_ranges' );
-        if ( $range_table === '' ) {
+        $bucket = $rows[ $key ] ?? null;
+        $ranges = is_array( $bucket ) ? base64_decode( (string) ( $bucket['r'] ?? '' ), true ) : false;
+        if ( ! is_string( $ranges ) || ! hash_equals( (string) $meta['buckets'][ $key ], md5( $ranges ) ) ) {
             return null;
         }
 
-        $family = $length === 4 ? 4 : 6;
-        $range_stmt = sitefort_waf_db_prepare(
-            $context['db'],
-            "SELECT 1 FROM {$range_table} WHERE `family` = ? AND `range_start` <= ? AND `range_end` >= ? LIMIT 1",
-            'iss',
-            [ $family, $packed, $packed ]
-        );
-        if ( ! $range_stmt instanceof \mysqli_stmt ) {
-            return null;
+        $half  = strlen( $packed );
+        $low   = 0;
+        $high  = intdiv( strlen( $ranges ), $half * 2 ) - 1;
+        while ( $low <= $high ) {
+            $mid = ( $low + $high ) >> 1;
+            if ( strcmp( $packed, substr( $ranges, $mid * $half * 2, $half ) ) < 0 ) {
+                $high = $mid - 1;
+            } elseif ( strcmp( $packed, substr( $ranges, $mid * $half * 2 + $half, $half ) ) > 0 ) {
+                $low = $mid + 1;
+            } else {
+                return true;
+            }
         }
 
-        $range_match = 0;
-        $range_stmt->bind_result( $range_match );
-        $range_found = $range_stmt->fetch();
-        $range_stmt->close();
-
-        return (bool) $range_found;
+        return false;
     }
 }
 

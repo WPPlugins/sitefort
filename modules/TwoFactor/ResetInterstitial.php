@@ -7,6 +7,7 @@ namespace SiteFort\Modules\TwoFactor;
 use SiteFort\Includes\RequestInput;
 use SiteFort\Modules\Auth\Auth;
 use WP_Error;
+use SiteFort\Includes\InstallationScope;
 
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;
@@ -125,8 +126,8 @@ final class ResetInterstitial {
 				return $verified;
 			}
 			if ( ! $verified ) {
-				$count = (int) get_transient( 'sitefort_2fa_reset_failures_' . $user_id ) + 1;
-				set_transient( 'sitefort_2fa_reset_failures_' . $user_id, $count, 10 * MINUTE_IN_SECONDS );
+				$count = (int) InstallationScope::get_transient( 'sitefort_2fa_reset_failures_' . $user_id ) + 1;
+				InstallationScope::set_transient( 'sitefort_2fa_reset_failures_' . $user_id, $count, 10 * MINUTE_IN_SECONDS );
 				$user = get_userdata( $user_id );
 				if ( $user instanceof \WP_User ) {
 					// phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- Core WordPress hook; reset-code failures share the normal login lockout counters.
@@ -148,7 +149,7 @@ final class ResetInterstitial {
 			if ( ! $required ) {
 				EnrollmentStatus::clear_deadline( $user_id );
 			}
-			delete_transient( 'sitefort_2fa_reset_failures_' . $user_id );
+			InstallationScope::delete_transient( 'sitefort_2fa_reset_failures_' . $user_id );
 			\WP_Session_Tokens::get_instance( $user_id )->destroy_all();
 			do_action( 'sitefort_2fa_disabled', $user_id, [
 				'username' => $user->user_login,
@@ -182,14 +183,14 @@ final class ResetInterstitial {
 	/** Called under the account lock; applies across browsers and sign-in attempts. */
 	private static function reserve_email( int $user_id ): bool {
 		$key = 'sitefort_2fa_reset_sent_' . $user_id;
-		if ( (int) get_transient( $key ) > time() - EmailOTPProvider::cooldown_seconds() ) {
+		if ( (int) InstallationScope::get_transient( $key ) > time() - EmailOTPProvider::cooldown_seconds() ) {
 			return false;
 		}
-		return set_transient( $key, time(), EmailOTPProvider::cooldown_seconds() );
+		return InstallationScope::set_transient( $key, time(), EmailOTPProvider::cooldown_seconds() );
 	}
 
 	private static function is_locked( int $user_id ): bool {
-		return (int) get_transient( 'sitefort_2fa_reset_failures_' . $user_id ) >= self::MAX_ATTEMPTS;
+		return (int) InstallationScope::get_transient( 'sitefort_2fa_reset_failures_' . $user_id ) >= self::MAX_ATTEMPTS;
 	}
 
 	private static function locked(): WP_Error {

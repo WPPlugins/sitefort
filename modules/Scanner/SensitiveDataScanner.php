@@ -7,6 +7,7 @@ namespace SiteFort\Modules\Scanner;
 use SiteFort\Modules\Scanner\Service\IssueType;
 use SiteFort\Modules\Scanner\Repository\IssueRepository;
 use SiteFort\Modules\Scanner\Service\ScanLogger;
+use SiteFort\Includes\InstallationScope;
 
 if ( ! defined( 'ABSPATH' ) ) { exit; }
 
@@ -123,7 +124,7 @@ class SensitiveDataScanner  {
             return 0;
         }
 
-        return max( 0, (int) get_transient( $this->cursor_key() ) );
+        return max( 0, (int) InstallationScope::get_transient( $this->cursor_key() ) );
     }
 
     private function save_cursor( int $offset ): void {
@@ -131,7 +132,7 @@ class SensitiveDataScanner  {
             return;
         }
 
-        set_transient( $this->cursor_key(), max( 0, $offset ), HOUR_IN_SECONDS );
+        InstallationScope::set_transient( $this->cursor_key(), max( 0, $offset ), HOUR_IN_SECONDS );
     }
 
     private function clear_cursor(): void {
@@ -139,7 +140,7 @@ class SensitiveDataScanner  {
             return;
         }
 
-        delete_transient( $this->cursor_key() );
+        InstallationScope::delete_transient( $this->cursor_key() );
     }
 
     /**

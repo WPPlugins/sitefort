@@ -13,6 +13,7 @@ use SiteFort\Includes\RequestInput;
 use SiteFort\Modules\Firewall\FirewallLogger;
 use SiteFort\Modules\Hardening\Hardening;
 use SiteFort\Modules\Hardening\LockoutUnlockLink;
+use SiteFort\Includes\InstallationScope;
 
 /**
  * Notifications Module - event notifications for site-level security events.
@@ -108,20 +109,20 @@ class Notifications implements Module {
 		$hook = 'sitefort_fw_block_digest_send';
 
 		if ( ! $this->settings->is_event_enabled( 'security.firewall_block' ) ) {
-			wp_clear_scheduled_hook( $hook );
+			InstallationScope::wp_clear_scheduled_hook( $hook );
 			return;
 		}
 
 		$desired   = $this->settings->get_digest_schedule( 'security.firewall_block' );
-		$scheduled = wp_get_scheduled_event( $hook );
+		$scheduled = InstallationScope::wp_get_scheduled_event( $hook );
 
 		if ( $scheduled && $scheduled->schedule === $desired ) {
 			return; // Already scheduled at the right frequency.
 		}
 
 		// Clear any existing schedule and reschedule at the new frequency.
-		wp_clear_scheduled_hook( $hook );
-		wp_schedule_event( time() + 60, $desired, $hook );
+		InstallationScope::wp_clear_scheduled_hook( $hook );
+		InstallationScope::wp_schedule_event( time() + 60, $desired, $hook );
 	}
 
 	/**
@@ -138,15 +139,15 @@ class Notifications implements Module {
 		}
 
 		$lock_key = 'sitefort_fw_digest_lock';
-		if ( get_transient( $lock_key ) ) {
+		if ( InstallationScope::get_transient( $lock_key ) ) {
 			return;
 		}
-		set_transient( $lock_key, '1', 5 * MINUTE_IN_SECONDS );
+		InstallationScope::set_transient( $lock_key, '1', 5 * MINUTE_IN_SECONDS );
 
 		try {
 			global $wpdb;
-			$table           = self::table_identifier( $wpdb->prefix . 'sitefort_firewall_events' );
-			$current_blog_id = get_current_blog_id();
+            $blog_scope = is_multisite() ? '1=1' : 'blog_id = ' . (int) get_current_blog_id();
+			$table           = self::table_identifier( InstallationScope::table_prefix() . 'sitefort_firewall_events' );
 
 			$schedule = $this->settings->get_digest_schedule( 'security.firewall_block' );
 			$period_seconds = [
@@ -162,12 +163,11 @@ class Notifications implements Module {
 					$wpdb->prepare(
 						"SELECT attack_type, COUNT(*) AS cnt
 						FROM {$table}
-						WHERE event_time >= %d AND blog_id = %d
+						WHERE event_time >= %d AND {$blog_scope}
 						GROUP BY attack_type
 						ORDER BY cnt DESC
 						LIMIT 20",
 						$since,
-						$current_blog_id
 					),
 					ARRAY_A
 				);
@@ -207,20 +207,18 @@ class Notifications implements Module {
 			$ip_rows = $wpdb->get_results(
 				$wpdb->prepare(
 					"SELECT ip_address, COUNT(*) AS cnt FROM {$table}
-					WHERE event_time >= %d AND blog_id = %d AND ip_address <> ''
+					WHERE event_time >= %d AND {$blog_scope} AND ip_address <> ''
 					GROUP BY ip_address ORDER BY cnt DESC LIMIT 5",
 					$since,
-					$current_blog_id
 				),
 				ARRAY_A
 			);
 			$path_rows = $wpdb->get_results(
 				$wpdb->prepare(
 					"SELECT request_uri, COUNT(*) AS cnt FROM {$table}
-					WHERE event_time >= %d AND blog_id = %d AND request_uri <> ''
+					WHERE event_time >= %d AND {$blog_scope} AND request_uri <> ''
 					GROUP BY request_uri ORDER BY cnt DESC LIMIT 20",
 					$since,
-					$current_blog_id
 				),
 				ARRAY_A
 			);
@@ -245,7 +243,7 @@ class Notifications implements Module {
 
 			$this->service->send( 'security.firewall_block', $digest_data, [ 'respect_cooldown' => false ] );
 		} finally {
-			delete_transient( $lock_key );
+			InstallationScope::delete_transient( $lock_key );
 		}
 	}
 
@@ -654,7 +652,7 @@ class Notifications implements Module {
 
 		return new \WP_REST_Response( [
 			'success' => $success,
-			'message' => $success ? __('Test webhook sent successfully.', 'sitefort') : __('Failed to deliver test webhook.', 'sitefort'),
+			'message' => $success ? __('Test notification sent.', 'sitefort') : __('Unable to deliver the test notification. Please try again.', 'sitefort'),
 		] );
 	}
 

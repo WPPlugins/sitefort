@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace SiteFort\Modules\Tools;
 
+use SiteFort\Includes\InstallationScope;
+
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
@@ -35,7 +37,7 @@ final class ToolLock {
 
 		self::assert_valid_name( $name );
 
-		$options_table = ToolDatabase::table_identifier( $wpdb->options );
+		$options_table = ToolDatabase::table_identifier( InstallationScope::options_table() );
 		$option_name   = self::OPTION_PREFIX . $name;
 		$now           = time();
 		$value         = self::build_value( $now + max( 1, $ttl ) );
@@ -134,7 +136,7 @@ final class ToolLock {
 
 		global $wpdb;
 
-		$options_table = ToolDatabase::table_identifier( $wpdb->options );
+		$options_table = ToolDatabase::table_identifier( InstallationScope::options_table() );
 
 		// Release only if this process still owns the exact lock value.
 		// phpcs:disable WordPress.DB.PreparedSQL.InterpolatedNotPrepared,PluginCheck.Security.DirectDB.UnescapedDBParameter
@@ -193,8 +195,8 @@ final class ToolLock {
 	}
 
 	private static function flush_option_cache( string $option_name ): void {
-		wp_cache_delete( $option_name, 'options' );
-		wp_cache_delete( 'notoptions', 'options' );
+		InstallationScope::invalidate_option_cache( $option_name );
+		InstallationScope::invalidate_option_cache( 'notoptions' );
 	}
 
 }

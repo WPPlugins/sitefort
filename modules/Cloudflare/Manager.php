@@ -12,6 +12,7 @@ use SiteFort\Includes\SecretManager;
 use SiteFort\Includes\RequestInput;
 use SiteFort\Includes\SettingsStore;
 use SiteFort\Modules\Firewall\ProtectedNetworkGuard;
+use SiteFort\Includes\InstallationScope;
 
 /**
  * Cloudflare policy manager.
@@ -88,7 +89,6 @@ class Manager {
         $settings  = $this->get_settings();
         $api_token = SecretManager::get( 'cloudflare_api_token' );
         $has_token = is_string( $api_token ) && $api_token !== '';
-        $auth_mode = $this->sanitize_auth_mode( (string) ( $settings['auth_mode'] ?? self::AUTH_MODE_API_TOKEN ) );
 
         $configured = ! empty( $settings['zone_id'] ) && $has_token;
         $permission_status = (string) ( $settings['sync_status']['permission_check']['status'] ?? 'unknown' );
@@ -101,7 +101,7 @@ class Manager {
         return [
             'zone_id'           => $settings['zone_id'],
             'account_id'        => $settings['account_id'],
-            'auth_mode'         => $auth_mode,
+            'auth_mode'         => self::AUTH_MODE_API_TOKEN,
             'api_token_set'     => $has_token,
             'api_token_preview' => $this->mask_token_preview( is_string( $api_token ) ? $api_token : '' ),
             'enabled'           => (bool) $settings['enabled'],
@@ -135,7 +135,7 @@ class Manager {
      * @param array<string,mixed> $settings
      */
     private function build_token_template_url( array $settings ): string {
-        $host = (string) wp_parse_url( home_url(), PHP_URL_HOST );
+        $host = (string) wp_parse_url( InstallationScope::home_url(), PHP_URL_HOST );
         $host = strtolower( preg_replace( '/^www\./', '', $host ) ?? $host );
 
         $name = 'SiteFort';
@@ -309,7 +309,7 @@ class Manager {
         // Auto-detect the zone from this site's own domain when no Zone ID was given.
         // The manual Zone ID field remains the fallback when discovery cannot match.
         if ( $zone_id === '' ) {
-            $host = (string) wp_parse_url( home_url(), PHP_URL_HOST );
+            $host = (string) wp_parse_url( InstallationScope::home_url(), PHP_URL_HOST );
             $match = ( new Api( $api_token, '', '' ) )->find_zone_for_host( $host );
 
             if ( is_wp_error( $match ) ) {
@@ -423,14 +423,6 @@ class Manager {
     }
 
     /**
-     * API Token is the only supported auth mode. Any legacy stored value
-     * (e.g. 'global_key') coerces to api_token so old settings never fatal.
-     */
-    private function sanitize_auth_mode( string $mode ): string {
-        return self::AUTH_MODE_API_TOKEN;
-    }
-
-    /**
      * Disconnect Cloudflare: best-effort cleanup of SiteFort-managed edge resources,
      * then forget the stored token and reset connection state.
      *
@@ -456,7 +448,7 @@ class Manager {
         }
 
         SecretManager::delete( 'cloudflare_api_token' );
-        wp_clear_scheduled_hook( self::CRON_HOOK );
+        InstallationScope::wp_clear_scheduled_hook( self::CRON_HOOK );
 
         $defaults = self::defaults();
         $settings['auth_mode']   = self::AUTH_MODE_API_TOKEN;
@@ -612,21 +604,21 @@ class Manager {
         $timestamp = time() + $delay;
 
         if ( function_exists( '\\as_has_scheduled_action' ) && function_exists( '\\as_schedule_single_action' ) ) {
-            if ( ! \as_has_scheduled_action( self::CRON_HOOK ) ) {
-                \as_schedule_single_action( $timestamp, self::CRON_HOOK, [], 'sitefort_cloudflare' );
+            if ( ! InstallationScope::as_has_scheduled_action( self::CRON_HOOK ) ) {
+                InstallationScope::as_schedule_single_action( $timestamp, self::CRON_HOOK, [], 'sitefort_cloudflare' );
             }
             return;
         }
 
-        $next = wp_next_scheduled( self::CRON_HOOK );
+        $next = InstallationScope::wp_next_scheduled( self::CRON_HOOK );
         if ( ! $next ) {
-            wp_schedule_single_event( $timestamp, self::CRON_HOOK );
+            InstallationScope::wp_schedule_single_event( $timestamp, self::CRON_HOOK );
             return;
         }
 
         if ( $next > ( $timestamp + 30 ) ) {
-            wp_unschedule_event( $next, self::CRON_HOOK );
-            wp_schedule_single_event( $timestamp, self::CRON_HOOK );
+            InstallationScope::wp_unschedule_event( $next, self::CRON_HOOK );
+            InstallationScope::wp_schedule_single_event( $timestamp, self::CRON_HOOK );
         }
     }
 
@@ -1676,7 +1668,7 @@ class Manager {
 
     private function acquire_lock( bool $force = false ): bool {
         global $wpdb;
-        $options_table = self::table_identifier( $wpdb->options );
+        $options_table = self::table_identifier( InstallationScope::options_table() );
 
         $lock_option = self::LOCK_OPTION;
         $now         = time();
@@ -1685,7 +1677,7 @@ class Manager {
         $lock_value  = ( $now + self::LOCK_TTL ) . ':' . wp_generate_uuid4();
 
         if ( $force ) {
-            delete_option( $lock_option );
+            InstallationScope::delete_option( $lock_option );
         }
 
         // Atomic acquire: INSERT IGNORE succeeds only if the row does not exist.
@@ -1740,7 +1732,7 @@ class Manager {
         }
 
         global $wpdb;
-        $options_table = self::table_identifier( $wpdb->options );
+        $options_table = self::table_identifier( InstallationScope::options_table() );
 
         // Delete only the exact lock we wrote; a reclaimed lock belongs to someone else.
         // phpcs:disable WordPress.DB.PreparedSQL.InterpolatedNotPrepared,PluginCheck.Security.DirectDB.UnescapedDBParameter
@@ -1752,7 +1744,7 @@ class Manager {
         // phpcs:enable WordPress.DB.PreparedSQL.InterpolatedNotPrepared,PluginCheck.Security.DirectDB.UnescapedDBParameter
         // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared,WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,PluginCheck.Security.DirectDB.UnescapedDBParameter -- Mutex release deletes only the row this process created.
         $wpdb->query( $delete_sql );
-        wp_cache_delete( self::LOCK_OPTION, 'options' );
+        InstallationScope::invalidate_option_cache( self::LOCK_OPTION );
         $this->sync_lock_value = null;
     }
 
@@ -1831,7 +1823,7 @@ class Manager {
         $settings['sync_status']['permission_check'] = $this->sanitize_permission_check(
             is_array( $settings['sync_status']['permission_check'] ?? null ) ? $settings['sync_status']['permission_check'] : []
         );
-        $settings['auth_mode'] = $this->sanitize_auth_mode( (string) ( $settings['auth_mode'] ?? self::AUTH_MODE_API_TOKEN ) );
+        $settings['auth_mode'] = self::AUTH_MODE_API_TOKEN;
         $settings['zone_id'] = sanitize_text_field( (string) $settings['zone_id'] );
         $settings['account_id'] = sanitize_text_field( (string) $settings['account_id'] );
         $settings['plan']['key'] = sanitize_key( (string) ( $settings['plan']['key'] ?? 'unknown' ) );
@@ -2315,9 +2307,13 @@ class Manager {
     private function resolve_scoped_list_name( string $kind, array $settings ): string {
         $kind = $kind === 'allow' ? 'allow' : 'block';
         $prefix = $kind === 'allow' ? 'sitefort_allow' : 'sitefort_block';
+        if ( is_multisite() ) {
+            $owner = (string) InstallationScope::get_option( 'sitefort_installation_id', InstallationScope::home_url( '/' ) );
+            return $prefix . '_' . substr( hash( 'sha256', $owner . '|' . (string) ( $settings['zone_id'] ?? '' ) ), 0, 24 );
+        }
         $zone_id = preg_replace( '/[^a-z0-9]/', '', strtolower( (string) ( $settings['zone_id'] ?? '' ) ) ) ?: 'zone';
         $zone_suffix = substr( $zone_id, 0, 8 );
-        $host = strtolower( (string) wp_parse_url( home_url( '/' ), PHP_URL_HOST ) );
+        $host = strtolower( (string) wp_parse_url( InstallationScope::home_url( '/' ), PHP_URL_HOST ) );
         $host = preg_replace( '/[^a-z0-9]+/', '_', $host ) ?: 'site';
         $host = trim( (string) $host, '_' );
         $host = substr( $host, 0, 20 );
@@ -2332,8 +2328,12 @@ class Manager {
      * @param array<string,mixed> $settings
      */
     private function build_access_rule_owner_tag( array $settings ): string {
+        if ( is_multisite() ) {
+            $owner = (string) InstallationScope::get_option( 'sitefort_installation_id', InstallationScope::home_url( '/' ) );
+            return 'sf_' . substr( hash( 'sha256', $owner . '|' . (string) ( $settings['zone_id'] ?? '' ) ), 0, 20 );
+        }
         $zone_id = preg_replace( '/[^a-z0-9]/', '', strtolower( (string) ( $settings['zone_id'] ?? '' ) ) ) ?: 'zone';
-        $site_hash = substr( md5( home_url( '/' ) ), 0, 8 );
+        $site_hash = substr( md5( InstallationScope::home_url( '/' ) ), 0, 8 );
         return substr( 'z' . substr( $zone_id, 0, 6 ) . '_' . $site_hash, 0, 24 );
     }
 
@@ -2460,7 +2460,7 @@ class Manager {
 
     /** @return array<string,array{expires_at:int,blocked_at:int}> */
     private function get_temp_blocks(): array {
-        $stored = get_option( self::TEMP_BLOCKS_OPTION, [] );
+        $stored = InstallationScope::get_option( self::TEMP_BLOCKS_OPTION, [] );
         if ( ! is_array( $stored ) ) {
             return [];
         }
@@ -2497,7 +2497,7 @@ class Manager {
     private function prune_temp_blocks( int $capacity ): void {
         $this->run_with_data_lock(
             function() use ( $capacity ): void {
-                update_option( self::TEMP_BLOCKS_OPTION, $this->newest_temp_blocks( $this->get_temp_blocks(), $capacity ), false );
+                InstallationScope::update_option( self::TEMP_BLOCKS_OPTION, $this->newest_temp_blocks( $this->get_temp_blocks(), $capacity ), false );
             }
         );
     }
@@ -2510,7 +2510,7 @@ class Manager {
             'blocked_at' => time(),
         ];
 
-        update_option( self::TEMP_BLOCKS_OPTION, $this->newest_temp_blocks( $temp, $capacity ), false );
+        InstallationScope::update_option( self::TEMP_BLOCKS_OPTION, $this->newest_temp_blocks( $temp, $capacity ), false );
     }
 
     private function remove_temp_block_unlocked( string $entry ): void {
@@ -2520,7 +2520,7 @@ class Manager {
         }
 
         unset( $temp[ $entry ] );
-        update_option( self::TEMP_BLOCKS_OPTION, $temp, false );
+        InstallationScope::update_option( self::TEMP_BLOCKS_OPTION, $temp, false );
     }
 
     private function clear_runtime_block_state( string $entry ): void {
@@ -2542,13 +2542,13 @@ class Manager {
     }
 
     private function clear_event_hit_unlocked( string $entry ): void {
-        $hits = get_option( self::EVENT_HITS_OPTION, [] );
+        $hits = InstallationScope::get_option( self::EVENT_HITS_OPTION, [] );
         if ( ! is_array( $hits ) || ! isset( $hits[ $entry ] ) ) {
             return;
         }
 
         unset( $hits[ $entry ] );
-        update_option( self::EVENT_HITS_OPTION, $hits, false );
+        InstallationScope::update_option( self::EVENT_HITS_OPTION, $hits, false );
     }
 
     /**
@@ -2557,7 +2557,7 @@ class Manager {
     private function record_event_hit( string $ip, array $policy, int $capacity ): bool {
         return (bool) $this->run_with_data_lock(
             function() use ( $ip, $policy, $capacity ): bool {
-                $hits = get_option( self::EVENT_HITS_OPTION, [] );
+                $hits = InstallationScope::get_option( self::EVENT_HITS_OPTION, [] );
                 if ( ! is_array( $hits ) ) {
                     $hits = [];
                 }
@@ -2602,7 +2602,7 @@ class Manager {
                     $promoted = true;
                 }
 
-                update_option( self::EVENT_HITS_OPTION, $hits, false );
+                InstallationScope::update_option( self::EVENT_HITS_OPTION, $hits, false );
 
                 return $promoted;
             }
@@ -2640,14 +2640,14 @@ class Manager {
                 'expires_at' => $now + self::DATA_LOCK_TTL,
             ];
 
-            if ( add_option( self::DATA_LOCK_OPTION, $lock, '', 'no' ) ) {
+            if ( InstallationScope::add_option( self::DATA_LOCK_OPTION, $lock, '', 'no' ) ) {
                 return $token;
             }
 
-            $existing = get_option( self::DATA_LOCK_OPTION, [] );
+            $existing = InstallationScope::get_option( self::DATA_LOCK_OPTION, [] );
             $expires_at = is_array( $existing ) ? (int) ( $existing['expires_at'] ?? 0 ) : 0;
             if ( $expires_at > 0 && $expires_at <= time() ) {
-                delete_option( self::DATA_LOCK_OPTION );
+                InstallationScope::delete_option( self::DATA_LOCK_OPTION );
                 continue;
             }
 
@@ -2660,10 +2660,10 @@ class Manager {
     }
 
     private function release_data_lock( string $token ): void {
-        $existing = get_option( self::DATA_LOCK_OPTION, [] );
+        $existing = InstallationScope::get_option( self::DATA_LOCK_OPTION, [] );
         $existing_token = is_array( $existing ) ? (string) ( $existing['token'] ?? '' ) : '';
         if ( hash_equals( $existing_token, $token ) ) {
-            delete_option( self::DATA_LOCK_OPTION );
+            InstallationScope::delete_option( self::DATA_LOCK_OPTION );
         }
     }
 
@@ -2797,7 +2797,7 @@ class Manager {
         $policy = $settings['policy'];
         $entries = array_merge( $policy['manual_block_entries'] ?? [], $policy['networks'] ?? [] );
         if ( ! empty( $policy['sync_local_banlist'] ) ) {
-            $metadata = get_option( 'sitefort_ip_lockout_meta', [] );
+            $metadata = InstallationScope::get_option( 'sitefort_ip_lockout_meta', [] );
             $metadata = is_array( $metadata ) ? $metadata : [];
             foreach ( $this->get_local_lockout_entries( 'banned_ips' ) as $entry ) {
                 if ( ( $metadata[ $entry ]['source'] ?? 'manual' ) === 'manual' ) {
@@ -2818,7 +2818,7 @@ class Manager {
      */
     private function prioritize_block_entries( array $settings, array $entries, array $temp_blocks ): array {
         $pinned = array_fill_keys( $this->pinned_block_entries( $settings ), true );
-        $metadata = get_option( 'sitefort_ip_lockout_meta', [] );
+        $metadata = InstallationScope::get_option( 'sitefort_ip_lockout_meta', [] );
         $activity = [];
         foreach ( is_array( $metadata ) ? $metadata : [] as $ip => $entry ) {
             $activity[ $ip ] = (int) ( $entry['created_at'] ?? 0 );

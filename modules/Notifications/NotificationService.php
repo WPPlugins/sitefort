@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace SiteFort\Modules\Notifications;
 
+use SiteFort\Includes\InstallationScope;
+
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
@@ -44,7 +46,7 @@ class NotificationService {
 	}
 
 	public static function firewall_type_label( string $type ): string {
-		$labels = [ 'IP Ban' => __( 'IP Ban', 'sitefort' ), 'UA Ban' => __( 'UA Ban', 'sitefort' ), 'Bot Ban' => __( 'Bot Ban', 'sitefort' ), 'Rate Limit' => __( 'Rate Limit', 'sitefort' ), 'Country Block' => __( 'Country Block', 'sitefort' ), 'Community Blocklist' => __( 'Community Blocklist', 'sitefort' ), 'Sensitive Path' => __( 'Sensitive Path', 'sitefort' ), 'Scanner Probe' => __( 'Scanner Probe', 'sitefort' ), 'Login Lockout' => __( 'Login Lockout', 'sitefort' ), 'Firewall Block' => __( 'Firewall Block', 'sitefort' ) ];
+		$labels = [ 'IP Ban' => __( 'IP Ban', 'sitefort' ), 'UA Ban' => __( 'UA Ban', 'sitefort' ), 'Bot Ban' => __( 'Bot Ban', 'sitefort' ), 'Rate Limit' => __( 'Rate Limit', 'sitefort' ), 'Country Block' => __( 'Country Block', 'sitefort' ), 'Community Blocklist' => __( 'Network Threat Protection', 'sitefort' ), 'Sensitive Path' => __( 'Sensitive Path', 'sitefort' ), 'Scanner Probe' => __( 'Scanner Probe', 'sitefort' ), 'Login Lockout' => __( 'Login Lockout', 'sitefort' ), 'Firewall Block' => __( 'Firewall Block', 'sitefort' ) ];
 		return $labels[ $type ] ?? $type;
 	}
 
@@ -241,8 +243,8 @@ class NotificationService {
 	public static function build_template_data( string $label, array $data = [] ): array {
 		return array_merge( $data, self::get_branding_context(), [
 			// Decoded here; templates escape on output.
-			'site_name' => \SiteFort\Includes\SiteIdentity::name(),
-			'site_url'  => home_url(),
+			'site_name' => \SiteFort\Includes\SiteIdentity::installation_name(),
+			'site_url'  => InstallationScope::home_url(),
 			'label'     => $label,
 		] );
 	}
@@ -490,11 +492,11 @@ class NotificationService {
         }
 
         $key = 'sitefort_notif_cd_' . md5( $this->build_cooldown_scope( $event_type, $data ) );
-        if ( get_transient( $key ) ) {
+        if ( InstallationScope::get_transient( $key ) ) {
             return false; // In cooldown.
         }
 
-        set_transient( $key, '1', $cooldown );
+        InstallationScope::set_transient( $key, '1', $cooldown );
         return true;
     }
 

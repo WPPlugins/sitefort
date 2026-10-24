@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace SiteFort\Modules\Scanner\Repository;
 
 use SiteFort\Modules\Scanner\Entity\ScanStatus;
+use SiteFort\Includes\InstallationScope;
 
 if ( ! defined( 'ABSPATH' ) ) { exit; }
 
@@ -13,8 +14,7 @@ class ScanStatusRepository {
     private static $table_name = 'sitefort_scan_status';
 
     public static function get_table() {
-        global $wpdb;
-        return $wpdb->prefix . self::$table_name;
+        return InstallationScope::table_prefix() . self::$table_name;
     }
 
     /**
@@ -273,8 +273,7 @@ class ScanStatusRepository {
     }
 
 	private static function table_identifier(): string {
-		global $wpdb;
-		$table_name = $wpdb->prefix . self::$table_name;
+		$table_name = InstallationScope::table_prefix() . self::$table_name;
 		if ( $table_name === '' || strlen( $table_name ) > 64 || ! preg_match( '/^[A-Za-z0-9_]+$/', $table_name ) ) {
 			throw new \InvalidArgumentException( 'Invalid table identifier.' );
 		}

@@ -8,6 +8,7 @@ use SiteFort\Core\Module;
 use SiteFort\Includes\Capabilities;
 use SiteFort\Includes\FilesystemMutation;
 use SiteFort\Includes\RequestInput;
+use SiteFort\Includes\InstallationScope;
 
 if ( ! defined( 'ABSPATH' ) ) { exit; }
 
@@ -121,11 +122,11 @@ class Scanner extends Module {
 
         if ( Queue\ScanQueue::is_active() && Queue\ScanQueue::is_stuck( self::INLINE_SCAN_STALE_SECONDS ) ) {
             $stamp_key = 'sitefort_scanner_page_stuck_observed';
-            if ( ! get_transient( $stamp_key ) ) {
+            if ( ! InstallationScope::get_transient( $stamp_key ) ) {
                 if ( class_exists( '\\SiteFort\\Modules\\Scanner\\Service\\ScanLogger' ) ) {
                     Service\ScanLogger::log( 'Scanner page observed a stalled scan; awaiting background recovery.' );
                 }
-                set_transient( $stamp_key, time(), MINUTE_IN_SECONDS );
+                InstallationScope::set_transient( $stamp_key, time(), MINUTE_IN_SECONDS );
             }
         }
     }
@@ -282,7 +283,7 @@ class Scanner extends Module {
         return [
             'transport'              => Queue\WorkerRuntime::current( $scan_id )->get_transport(),
             'not_responding'         => $this->is_worker_not_responding(),
-            'inline_fallback_active' => false !== get_transient( 'sitefort_inline_fallback_active_' . md5( $scan_id ) ),
+            'inline_fallback_active' => false !== InstallationScope::get_transient( 'sitefort_inline_fallback_active_' . md5( $scan_id ) ),
         ];
     }
 
@@ -294,7 +295,7 @@ class Scanner extends Module {
      */
     private function run_inline_scan_task( string $scan_id, bool $log_fallback_message = true ): void {
         $lock_key = 'sitefort_inline_scan_task_' . md5( $scan_id );
-        if ( get_transient( $lock_key ) ) {
+        if ( InstallationScope::get_transient( $lock_key ) ) {
             return;
         }
 
@@ -304,7 +305,7 @@ class Scanner extends Module {
         $max_tasks = $boosted ? 3 : 1;
         $budget    = $boosted ? 8.0 : 0.0;
 
-        set_transient( $lock_key, 1, $boosted ? 15 : 5 );
+        InstallationScope::set_transient( $lock_key, 1, $boosted ? 15 : 5 );
 
         if ( ! class_exists( 'SiteFort\\Modules\\Scanner\\Queue\\TaskRunner' ) ) {
             require_once __DIR__ . '/Queue/TaskRunner.php';
@@ -329,7 +330,7 @@ class Scanner extends Module {
             );
 
             if ( $completed > 0 ) {
-                set_transient( 'sitefort_inline_fallback_active_' . md5( $scan_id ), time(), 2 * MINUTE_IN_SECONDS );
+                InstallationScope::set_transient( 'sitefort_inline_fallback_active_' . md5( $scan_id ), time(), 2 * MINUTE_IN_SECONDS );
             }
 
             if (
@@ -338,13 +339,13 @@ class Scanner extends Module {
                 class_exists( '\\SiteFort\\Modules\\Scanner\\Service\\ScanLogger' )
             ) {
                 $log_key = 'sitefort_inline_scan_task_logged_' . md5( $scan_id );
-                if ( ! get_transient( $log_key ) ) {
+                if ( ! InstallationScope::get_transient( $log_key ) ) {
                     Service\ScanLogger::log(
                         1 === $completed
                             ? 'Background scanner worker did not heartbeat; admin status polling executed one scanner task.'
                             : sprintf( 'Background scanner worker did not heartbeat; admin status polling executed %d scanner tasks.', $completed )
                     );
-                    set_transient( $log_key, 1, MINUTE_IN_SECONDS );
+                    InstallationScope::set_transient( $log_key, 1, MINUTE_IN_SECONDS );
                 }
             }
         } catch ( \Throwable $e ) {
@@ -356,7 +357,7 @@ class Scanner extends Module {
                 );
             }
         } finally {
-            delete_transient( $lock_key );
+            InstallationScope::delete_transient( $lock_key );
         }
     }
 
@@ -1819,7 +1820,7 @@ class Scanner extends Module {
         }
 
         if ( ! Service\ScannerSettings::save( $input ) ) {
-            wp_send_json_error( [ 'message' => __( 'Failed to save scanner settings.', 'sitefort' ) ] );
+            wp_send_json_error( [ 'message' => __( 'Unable to save scanner settings. Please try again.', 'sitefort' ) ] );
             return;
         }
 
@@ -1840,7 +1841,7 @@ class Scanner extends Module {
         wp_send_json_success( [
             'message' => $coerced_schedule
                 ? __('Settings saved. Scheduled scans are not available on this license, so the schedule was not applied.', 'sitefort')
-                : __('Settings saved successfully', 'sitefort'),
+                : __('Scanner settings saved.', 'sitefort'),
             'settings' => $this->buildScannerSettingsResponse( $settings ),
         ] );
     }
@@ -1977,7 +1978,7 @@ class Scanner extends Module {
      * @return array{status:string,message:string,checked_at:int}
      */
     private function get_scanner_access_state(): array {
-        $stored = get_transient( self::ACCESS_STATE_TRANSIENT );
+        $stored = InstallationScope::get_transient( self::ACCESS_STATE_TRANSIENT );
         if ( ! is_array( $stored ) ) {
             return [
                 'status'      => 'unknown',
@@ -1999,7 +2000,7 @@ class Scanner extends Module {
      * Persist the last scanner preflight access state.
      */
     private function persist_scanner_access_state( string $status, string $message = '', int $retry_after = 0 ): void {
-        set_transient(
+        InstallationScope::set_transient(
             self::ACCESS_STATE_TRANSIENT,
             [
                 'status'      => sanitize_key( $status ),
@@ -2123,7 +2124,7 @@ class Scanner extends Module {
             : [];
 
         $credit_limit_reached = (bool) ( $cloud['scan_credit_limit_reached'] ?? false )
-            || (bool) get_transient( 'sitefort_deep_analysis_credit_exhausted_' . $scan_id );
+            || (bool) InstallationScope::get_transient( 'sitefort_deep_analysis_credit_exhausted_' . $scan_id );
 
         if ( ! $credit_limit_reached && ! $include_historical_skips ) {
             return null;
@@ -2131,8 +2132,15 @@ class Scanner extends Module {
 
         $pending_deep_analysis = 0;
         $deep_analysis_skipped = 0;
+        // Completed scans read the saved counts; their file-state rows are purged after completion.
+        $summary = \SiteFort\Includes\SettingsStore::get_field( \SiteFort\Includes\SettingsStore::COL_STATE, Queue\ScanQueue::FILE_SUMMARY_FIELD, [] );
         $file_states = $this->file_state_repository();
-        if ( $file_states ) {
+        if ( is_array( $summary ) && ( $summary['scan_id'] ?? '' ) === $scan_id ) {
+            $deep_analysis_skipped = (int) ( $summary['deep_analysis_skipped'] ?? 0 );
+            if ( $credit_limit_reached ) {
+                $pending_deep_analysis = (int) ( $summary['pending_upload'] ?? 0 );
+            }
+        } elseif ( $file_states ) {
             $deep_analysis_skipped = $file_states->count_by_scan_and_skip_reason(
                 $scan_id,
                 $this->deep_analysis_credit_skip_reason()
@@ -2177,7 +2185,7 @@ class Scanner extends Module {
 
         // Fall back to the transient alert when stored failure context is unavailable.
         if ( empty( $context ) ) {
-            $alert = get_transient( 'sitefort_last_scan_alert' );
+            $alert = InstallationScope::get_transient( 'sitefort_last_scan_alert' );
             if ( is_array( $alert ) ) {
                 $fallback = [];
                 if ( isset( $alert['context'] ) && is_array( $alert['context'] ) ) {
@@ -2392,7 +2400,7 @@ class Scanner extends Module {
                 'component_status'    => $component_status,
                 'active_issue_counts' => $active_issue_counts,
                 'cloud_stats'         => $queue['cloud_stats'] ?? [],
-                'last_alert'       => get_transient( 'sitefort_last_scan_alert' ),
+                'last_alert'       => InstallationScope::get_transient( 'sitefort_last_scan_alert' ),
                 'failure_context'  => $failure_context,
                 'credit_context'   => $this->get_scan_credit_context( (string) $queue['id'], true ),
             ] );
@@ -2466,7 +2474,7 @@ class Scanner extends Module {
                     'status'          => $published_status,
                     'issues'          => [],
                     'component_status'=> [],
-                    'last_alert'      => get_transient( 'sitefort_last_scan_alert' ),
+                    'last_alert'      => InstallationScope::get_transient( 'sitefort_last_scan_alert' ),
                     'failure_context' => $published_failure_context,
                     'credit_context'  => $this->get_scan_credit_context( (string) $fallback_scan_id, true ),
                 ] );
@@ -2556,7 +2564,7 @@ class Scanner extends Module {
                 'component_status'    => $component_status,
                 'active_issue_counts' => $active_issue_counts,
                 'cloud_stats'         => $queue['cloud_stats'] ?? [],
-                'last_alert'       => get_transient( 'sitefort_last_scan_alert' ),
+                'last_alert'       => InstallationScope::get_transient( 'sitefort_last_scan_alert' ),
                 'failure_context'  => null,
                 'credit_context'   => $this->get_scan_credit_context( (string) $queue['id'] ),
                 'worker_health'    => $this->get_worker_health_payload( (string) $queue['id'] ),
@@ -2684,7 +2692,7 @@ class Scanner extends Module {
             }
         } elseif ( $type === 'core' ) {
             global $wp_version;
-            delete_transient( "sitefort_core_chk_{$wp_version}" );
+            InstallationScope::delete_transient( "sitefort_core_chk_{$wp_version}" );
         }
     }
 
@@ -2722,19 +2730,21 @@ class Scanner extends Module {
      */
     private function clear_checksum_transients( $type, $slug ) {
         global $wpdb;
+		$sitefort_options_table = InstallationScope::options_table();
 
         // Find and delete all transients matching the pattern
         $pattern = "sitefort_chk_{$type}_{$slug}_%";
 
         // Delete from options table (transients are stored there)
-	        // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery -- Bulk transient cleanup is an intentional direct delete against the options table.
-	        $wpdb->query(
-	            $wpdb->prepare(
-                "DELETE FROM {$wpdb->options} WHERE option_name LIKE %s OR option_name LIKE %s",
+        // phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.PreparedSQL.InterpolatedNotPrepared,PluginCheck.Security.DirectDB.UnescapedDBParameter -- Bulk transient cleanup in the installation's options table.
+        $wpdb->query(
+            $wpdb->prepare(
+                "DELETE FROM {$sitefort_options_table} WHERE option_name LIKE %s OR option_name LIKE %s",
                 '_transient_' . $pattern,
                 '_transient_timeout_' . $pattern
             )
         );
+        // phpcs:enable WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.PreparedSQL.InterpolatedNotPrepared,PluginCheck.Security.DirectDB.UnescapedDBParameter
 
         // Also clear from object cache if available
         if ( wp_using_ext_object_cache() ) {

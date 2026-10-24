@@ -9,6 +9,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 use SiteFort\Includes\SettingsStore;
+use SiteFort\Includes\InstallationScope;
 
 /**
  * Locally cached entitlements, as last reported by Console.
@@ -110,13 +111,13 @@ class Entitlements {
 			return;
 		}
 
-		if ( get_transient( self::REFRESH_LOCK ) ) {
+		if ( InstallationScope::get_transient( self::REFRESH_LOCK ) ) {
 			return;
 		}
-		set_transient( self::REFRESH_LOCK, 1, HOUR_IN_SECONDS );
+		InstallationScope::set_transient( self::REFRESH_LOCK, 1, HOUR_IN_SECONDS );
 
-		if ( ! wp_next_scheduled( 'sitefort_entitlement_refresh' ) ) {
-			wp_schedule_single_event( time(), 'sitefort_entitlement_refresh' );
+		if ( ! InstallationScope::wp_next_scheduled( 'sitefort_entitlement_refresh' ) ) {
+			InstallationScope::wp_schedule_single_event( time(), 'sitefort_entitlement_refresh' );
 		}
 	}
 

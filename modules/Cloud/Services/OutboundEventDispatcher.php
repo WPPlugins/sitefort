@@ -8,6 +8,7 @@ use SiteFort\Modules\Cloud\Repository\OutboundEventRepository;
 use SiteFort\Modules\Cloud\SecureApi;
 use SiteFort\Modules\Cloud\Service\CloudSettings;
 use SiteFort\Modules\Notifications\WebhookDelivery;
+use SiteFort\Includes\InstallationScope;
 
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;
@@ -101,9 +102,10 @@ final class OutboundEventDispatcher {
 			$delivery_rows[] = $row;
 			$batch_bytes    += $row_bytes;
 			$events[]        = [
-				'event_id'   => (string) ( $row['event_id'] ?? '' ),
-				'event_type' => (string) ( $row['event_type'] ?? '' ),
-				'data'       => $data,
+				'event_id'        => (string) ( $row['event_id'] ?? '' ),
+				'event_type'      => (string) ( $row['event_type'] ?? '' ),
+				'data'            => $data,
+				'source_revision' => self::source_revision( $row ),
 			];
 		}
 		if ( ! empty( $deferred_ids ) ) {
@@ -262,13 +264,13 @@ final class OutboundEventDispatcher {
 		if ( function_exists( '\\as_has_scheduled_action' ) && function_exists( '\\as_schedule_single_action' ) ) {
 			try {
 				$next = function_exists( '\\as_next_scheduled_action' )
-					? \as_next_scheduled_action( $hook, [], 'sitefort_cloud' )
-					: ( \as_has_scheduled_action( $hook, [], 'sitefort_cloud' ) ? true : false );
+					? InstallationScope::as_next_scheduled_action( $hook, [], 'sitefort_cloud' )
+					: ( InstallationScope::as_has_scheduled_action( $hook, [], 'sitefort_cloud' ) ? true : false );
 				if ( true === $next || ( is_numeric( $next ) && (int) $next <= $timestamp + 5 ) ) {
 					return;
 				}
 
-				$action_id = \as_schedule_single_action( $timestamp, $hook, [], 'sitefort_cloud' );
+				$action_id = InstallationScope::as_schedule_single_action( $timestamp, $hook, [], 'sitefort_cloud' );
 				if ( (int) $action_id > 0 ) {
 					return;
 				}
@@ -278,9 +280,9 @@ final class OutboundEventDispatcher {
 			}
 		}
 
-		$next = wp_next_scheduled( $hook, [] );
+		$next = InstallationScope::wp_next_scheduled( $hook, [] );
 		if ( false === $next || (int) $next > $timestamp + 5 ) {
-			$result = wp_schedule_single_event( $timestamp, $hook, [], true );
+			$result = InstallationScope::wp_schedule_single_event( $timestamp, $hook, [], true );
 			if ( is_wp_error( $result ) ) {
 				self::log_failure( $result->get_error_message() );
 			} elseif ( ! $result ) {
@@ -312,9 +314,10 @@ final class OutboundEventDispatcher {
 				[
 					'events' => [
 						[
-							'event_id'   => (string) ( $row['event_id'] ?? '' ),
-							'event_type' => (string) ( $row['event_type'] ?? '' ),
-							'data'       => $data,
+							'event_id'        => (string) ( $row['event_id'] ?? '' ),
+							'event_type'      => (string) ( $row['event_type'] ?? '' ),
+							'data'            => $data,
+							'source_revision' => self::source_revision( $row ),
 						],
 					],
 					'plugin_version' => defined( 'SITEFORT_VERSION' ) ? SITEFORT_VERSION : 'dev',
@@ -344,6 +347,15 @@ final class OutboundEventDispatcher {
 		} elseif ( $next_delay > 0 ) {
 			self::schedule_console( $next_delay );
 		}
+	}
+
+	/**
+	 * Order events by their original enqueue time, then row ID.
+	 *
+	 * @param array<string,mixed> $row
+	 */
+	private static function source_revision( array $row ): string {
+		return sprintf( '%020d:%020d', (int) ( $row['created_at'] ?? 0 ), (int) ( $row['id'] ?? 0 ) );
 	}
 
 	private static function build_console_api(): ?SecureApi {
@@ -376,10 +388,10 @@ final class OutboundEventDispatcher {
 	}
 
 	private static function log_failure( string $message ): void {
-		if ( get_transient( self::LOG_TRANSIENT ) ) {
+		if ( InstallationScope::get_transient( self::LOG_TRANSIENT ) ) {
 			return;
 		}
-		set_transient( self::LOG_TRANSIENT, '1', 5 * MINUTE_IN_SECONDS );
+		InstallationScope::set_transient( self::LOG_TRANSIENT, '1', 5 * MINUTE_IN_SECONDS );
 		sitefort_log( '[SiteFort] Outbound event delivery: ' . sanitize_text_field( $message ) );
 	}
 }
