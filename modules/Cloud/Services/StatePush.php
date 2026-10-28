@@ -123,7 +123,7 @@ class StatePush {
 		// Enrollment resets and role changes affect Console coverage and health too.
 		foreach ( [
 			'sitefort_settings_saved_twofa', 'sitefort_2fa_enrolled', 'sitefort_2fa_disabled',
-			'sitefort_2fa_reset_by_admin', 'sitefort_2fa_method_changed',
+			'sitefort_2fa_reset_by_admin', 'sitefort_2fa_method_changed', 'sitefort_2fa_imported',
 			'user_register', 'deleted_user', 'remove_user_from_blog',
 			'set_user_role', 'add_user_role', 'remove_user_role', 'granted_super_admin', 'revoked_super_admin',
 		] as $event ) {
@@ -1623,7 +1623,7 @@ class StatePush {
 			'Two-Factor Verified', 'Two-Factor Verification Failed',
 			'Two-Factor Challenge Locked', 'Two-Factor Fallback Activated',
 			'Two-Factor Unavailable', 'Two-Factor Remembered Device Accepted',
-			'Two-Factor Method Changed', 'Two-Factor Reset',
+			'Two-Factor Method Changed', 'Two-Factor Reset', 'Two-Factor Imported',
 		];
 		if ( ! in_array( $event, $critical_events, true ) ) {
 			return;

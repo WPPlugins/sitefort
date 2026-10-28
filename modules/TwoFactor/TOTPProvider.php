@@ -102,15 +102,10 @@ class TOTPProvider {
 			return false;
 		}
 
-		$meta_key = '_sitefort_2fa_last_step_' . InstallationScope::owner_blog_id();
-		return EnrollmentStore::with_lock( $user_id, static function () use ( $user_id, $meta_key, $matched_step ) {
+		return EnrollmentStore::with_lock( $user_id, static function () use ( $user_id, $matched_step ) {
 			global $wpdb;
 
-			// Metadata may have been cached before another request completed verification.
-			wp_cache_delete( $user_id, 'user_meta' );
-			$stored_step = get_user_meta( $user_id, $meta_key, true );
-			// Each site keeps the old replay floor until its first successful verification.
-			$last_used_step = '' !== $stored_step ? (int) $stored_step : (int) get_user_meta( $user_id, '_sitefort_2fa_last_step', true );
+			$last_used_step = self::last_used_step( $user_id );
 			if ( '' !== (string) $wpdb->last_error ) {
 				return new \WP_Error( 'sitefort_2fa_storage_unavailable', __( 'Verification is temporarily unavailable. Try again shortly.', 'sitefort' ), [ 'status' => 503 ] );
 			}
@@ -119,12 +114,31 @@ class TOTPProvider {
 				return false;
 			}
 
-			if ( false === update_user_meta( $user_id, $meta_key, $matched_step ) ) {
+			if ( false === update_user_meta( $user_id, self::last_step_meta_key(), $matched_step ) ) {
 				return new \WP_Error( 'sitefort_2fa_storage_unavailable', __( 'Verification is temporarily unavailable. Try again shortly.', 'sitefort' ), [ 'status' => 503 ] );
 			}
 
 			return true;
 		} );
+	}
+
+	/** Never lowers the stored floor. Callers hold EnrollmentStore::with_lock(). */
+	public static function raise_replay_floor( int $user_id, int $step ): bool {
+		return $step <= self::last_used_step( $user_id )
+			|| false !== update_user_meta( $user_id, self::last_step_meta_key(), $step );
+	}
+
+	private static function last_step_meta_key(): string {
+		return '_sitefort_2fa_last_step_' . InstallationScope::owner_blog_id();
+	}
+
+	private static function last_used_step( int $user_id ): int {
+		// Metadata may have been cached before another request completed verification.
+		wp_cache_delete( $user_id, 'user_meta' );
+		$stored_step = get_user_meta( $user_id, self::last_step_meta_key(), true );
+
+		// Each site keeps the old replay floor until its first successful verification.
+		return '' !== $stored_step ? (int) $stored_step : (int) get_user_meta( $user_id, '_sitefort_2fa_last_step', true );
 	}
 
 	public static function base32_encode( string $data ): string {
@@ -204,7 +218,11 @@ class TOTPProvider {
 		return str_pad( (string) $otp, self::CODE_DIGITS, '0', STR_PAD_LEFT );
 	}
 
+	public static function step_at( int $timestamp ): int {
+		return intdiv( max( 0, $timestamp ), self::TIME_STEP );
+	}
+
 	private static function get_current_time_step(): int {
-		return (int) floor( time() / self::TIME_STEP );
+		return self::step_at( time() );
 	}
 }

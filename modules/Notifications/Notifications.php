@@ -317,6 +317,7 @@ class Notifications implements Module {
 			'type'               => $type, // 'ip' or 'user'
 			'reason'             => sanitize_key( (string) ( $context['reason'] ?? 'threshold' ) ),
 			'attempted_username' => sanitize_text_field( (string) ( $context['attempted_username'] ?? '' ) ),
+			'account_exists'     => ! empty( $context['account_exists'] ),
 			'source_ip'          => $request['ip'],
 			'user_agent'         => $request['user_agent'],
 				'message'    => 'ip' === $type
@@ -478,6 +479,7 @@ class Notifications implements Module {
 			'change_admin_id'        => __( 'Administrator account ID changed', 'sitefort' ),
 			'change_admin_username'  => __( 'Administrator username changed', 'sitefort' ),
 			'rotate_encryption_key'  => __( 'Encryption key updated', 'sitefort' ),
+			'import_wordfence_2fa'   => __( 'Wordfence 2FA accounts imported', 'sitefort' ),
 		];
 		$label = $labels[ $action_name ] ?? ucfirst( str_replace( '_', ' ', $action_name ) );
 		$this->service->send( 'security.tools_action', [

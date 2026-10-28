@@ -1037,23 +1037,11 @@ class HardeningApi {
         $allowlisted_lookup = $this->get_firewall_allowlist_lookup( $active_lockouts['ips'] );
         $settings           = $this->hardening->get_settings();
         $lockout_duration   = absint( $settings['limit_login_attempts_lockout'] ?? 1800 );
-        $auth_activity      = AuditLog::get_formatted_entries( [
-            'category' => 'authentication',
-            'events'   => [
-                'Login Failed',
-                'IP Lockout',
-                'User Lockout',
-                'IP Lockout Cleared',
-                'User Lockout Cleared',
-            ],
-            'summary_context' => 'login_protection',
-            'limit'    => 15,
-        ] );
-        $auth_activity = array_map( [ $this, 'build_login_protection_activity_item' ], $auth_activity );
+        $triggers           = self::get_lockout_triggers();
 
         $now = time();
         $ips = array_map(
-            static function ( array $entry ) use ( $allowlisted_lookup, $lockout_duration, $now ): array {
+            static function ( array $entry ) use ( $allowlisted_lookup, $lockout_duration, $now, $triggers ): array {
                 $ip        = isset( $entry['ip'] ) ? (string) $entry['ip'] : '';
                 $locked_at = isset( $entry['locked_at'] ) ? (int) $entry['locked_at'] : 0;
                 $expires   = $locked_at + $lockout_duration;
@@ -1063,20 +1051,23 @@ class HardeningApi {
                     'locked_at'   => $locked_at,
                     'expires_in'  => max( 0, $expires - $now ),
                     'allowlisted' => '' !== $ip && ! empty( $allowlisted_lookup[ $ip ] ),
+                    'trigger'     => $triggers['ip'][ $ip ] ?? '',
                 ];
             },
             $active_lockouts['ips']
         );
 
         $users = array_map(
-            static function ( array $entry ) use ( $lockout_duration, $now ): array {
+            static function ( array $entry ) use ( $lockout_duration, $now, $triggers ): array {
+                $username  = isset( $entry['username'] ) ? (string) $entry['username'] : '';
                 $locked_at = isset( $entry['locked_at'] ) ? (int) $entry['locked_at'] : 0;
                 $expires   = $locked_at + $lockout_duration;
 
                 return [
-                    'username'   => isset( $entry['username'] ) ? (string) $entry['username'] : '',
+                    'username'   => $username,
                     'locked_at'  => $locked_at,
                     'expires_in' => max( 0, $expires - $now ),
+                    'trigger'    => $triggers['user'][ $username ] ?? '',
                 ];
             },
             $active_lockouts['users']
@@ -1093,27 +1084,37 @@ class HardeningApi {
                         'total' => count( $ips ) + count( $users ),
                     ],
                 ],
-                'auth_activity'   => $auth_activity,
             ],
             200
         );
     }
 
     /**
-     * Trim generic audit-log entries to the fields rendered by the login protection widget.
+     * Trigger label for each subject's most recent lockout, read from the
+     * lockout events themselves so busy sign-in traffic can't push them out.
      *
-     * @param array<string,mixed> $entry
-     * @return array{id:int,event_time:int,event:string,ip:string,severity:string,summary:string}
+     * @return array{ip: array<string,string>, user: array<string,string>}
      */
-    private function build_login_protection_activity_item( array $entry ): array {
-        return [
-            'id'         => isset( $entry['id'] ) ? (int) $entry['id'] : 0,
-            'event_time' => isset( $entry['event_time'] ) ? (int) $entry['event_time'] : 0,
-            'event'      => isset( $entry['event'] ) ? (string) $entry['event'] : '',
-            'ip'         => isset( $entry['ip'] ) ? (string) $entry['ip'] : '',
-            'severity'   => isset( $entry['severity'] ) ? (string) $entry['severity'] : 'info',
-            'summary'    => isset( $entry['summary'] ) ? (string) $entry['summary'] : '',
-        ];
+    private static function get_lockout_triggers(): array {
+        $triggers = [ 'ip' => [], 'user' => [] ];
+        $entries  = AuditLog::get_formatted_entries( [
+            'category'        => 'authentication',
+            'events'          => [ 'IP Lockout', 'User Lockout' ],
+            'summary_context' => 'login_protection',
+            'limit'           => 200,
+        ] );
+
+        foreach ( $entries as $entry ) {
+            $details = is_array( $entry['details'] ?? null ) ? $entry['details'] : [];
+            $is_ip   = 'IP Lockout' === ( $entry['event_key'] ?? '' );
+            $subject = (string) ( $is_ip ? ( $details['ip'] ?? $entry['ip'] ?? '' ) : ( $details['username'] ?? '' ) );
+            $type    = $is_ip ? 'ip' : 'user';
+            if ( '' !== $subject && ! isset( $triggers[ $type ][ $subject ] ) ) {
+                $triggers[ $type ][ $subject ] = (string) ( $entry['summary'] ?? '' );
+            }
+        }
+
+        return $triggers;
     }
 
     /**

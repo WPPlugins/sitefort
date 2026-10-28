@@ -508,7 +508,9 @@ class NotificationService {
             $type       = isset( $data['type'] ) && is_scalar( $data['type'] ) ? sanitize_key( (string) $data['type'] ) : 'unknown';
             $identifier = isset( $data['identifier'] ) && is_scalar( $data['identifier'] ) ? sanitize_text_field( (string) $data['identifier'] ) : '';
             if ( $identifier !== '' ) {
-                return $event_type . '|' . $type . '|' . $identifier;
+                // Don't let an earlier lockout email suppress the 2FA one.
+                $reason = isset( $data['reason'] ) && 'two_factor_failures' === $data['reason'] ? '|2fa' : '';
+                return $event_type . '|' . $type . '|' . $identifier . $reason;
             }
         }
 

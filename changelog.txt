@@ -1,4 +1,11 @@
 == Changelog ==
+= 2.0.2 - 2026-10-24 =
+* Improved account lockouts to prevent failed attempts elsewhere from blocking previously signed-in browsers. Failed 2FA lockouts still apply to all browsers.
+* Added a Wordfence 2FA migration tool to import existing authenticator setups and unused recovery codes without requiring users to reconfigure their apps.
+* Reorganized Login Security with separate Settings and Lockouts tabs and dedicated login attempt controls.
+* Improved lockout management with clearer reasons, expiry countdowns, and Audit Log links.
+* Refined the Dashboard, Firewall Traffic Log, and security settings for better usability and consistency.
+
 = 2.0.1 - 2026-10-24 =
 * Fixed an issue where scans could remain in progress indefinitely. Scans that exceed the maximum run time now stop while preserving any results found so far.
 

@@ -117,6 +117,44 @@ class ToolsApi {
 			'permission_callback' => [ $this, 'check_key_rotation_permission' ],
 		] );
 
+		// GET /sitefort/v1/tools/wordfence-2fa -- review one batch of Wordfence 2FA accounts.
+		register_rest_route( 'sitefort/v1', '/tools/wordfence-2fa', [
+			'methods'             => WP_REST_Server::READABLE,
+			'callback'            => [ $this, 'handle_wordfence_2fa_preview' ],
+			'permission_callback' => [ $this, 'check_user_management_permission' ],
+			'args'                => [
+				'after_id' => [
+					'type'    => 'integer',
+					'minimum' => 0,
+					'default' => 0,
+				],
+			],
+		] );
+
+		// POST /sitefort/v1/tools/wordfence-2fa/import -- import one batch of Wordfence 2FA accounts.
+		register_rest_route( 'sitefort/v1', '/tools/wordfence-2fa/import', [
+			'methods'             => WP_REST_Server::CREATABLE,
+			'callback'            => [ $this, 'handle_wordfence_2fa_import' ],
+			'permission_callback' => [ $this, 'check_user_management_permission' ],
+			'args'                => [
+				'after_id' => [
+					'type'    => 'integer',
+					'minimum' => 0,
+					'default' => 0,
+				],
+				'run_id'   => [
+					'type'    => 'string',
+					'pattern' => '^([a-f0-9]{32})?$',
+					'default' => '',
+				],
+				'request_id' => [
+					'type'    => 'string',
+					'pattern' => '^([a-f0-9]{32})?$',
+					'default' => '',
+				],
+			],
+		] );
+
 		// GET /sitefort/v1/tools/status -- get current status of tools.
 		register_rest_route( 'sitefort/v1', '/tools/status', [
 			'methods'             => WP_REST_Server::READABLE,
@@ -631,8 +669,27 @@ class ToolsApi {
 					? human_time_diff( $wp_config_modified, time() ) . ' ago'
 					: null,
 				'key_source'             => $key_source,
+				'wordfence_2fa'          => $this->check_user_management_permission() ? WordfenceTwoFactorImport::status() : null,
 			],
 		] );
+	}
+
+	/** @return WP_REST_Response|\WP_Error */
+	public function handle_wordfence_2fa_preview( WP_REST_Request $request ) {
+		$result = ( new WordfenceTwoFactorImport( wp_get_current_user() ) )->preview( (int) $request->get_param( 'after_id' ) );
+
+		return is_wp_error( $result ) ? $result : new WP_REST_Response( [ 'success' => true, 'data' => $result ] );
+	}
+
+	/** @return WP_REST_Response|\WP_Error */
+	public function handle_wordfence_2fa_import( WP_REST_Request $request ) {
+		$result = ( new WordfenceTwoFactorImport( wp_get_current_user() ) )->import(
+			(int) $request->get_param( 'after_id' ),
+			(string) $request->get_param( 'run_id' ),
+			(string) $request->get_param( 'request_id' )
+		);
+
+		return is_wp_error( $result ) ? $result : new WP_REST_Response( [ 'success' => true, 'data' => $result ] );
 	}
 
 	/**

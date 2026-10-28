@@ -30,6 +30,9 @@ use SiteFort\Includes\InstallationScope;
  */
 class Hardening implements Module {
     public const PASSWORD_CHANGE_REQUIRED_META = 'sitefort_password_change_required';
+    /** Marks an account lockout caused by a wrong 2FA code; trusted browsers can't bypass it. */
+    public const STRICT_USER_LOCKOUT_PREFIX = 'sitefort_lockout_user_strict_';
+    private const SECOND_FACTOR_FAILURE_CODES = [ 'sitefort_2fa_failed', 'sitefort_2fa_reset_invalid_code' ];
     private const CAPTCHA_SECRET_NAME = 'hardening_captcha_secret_key';
     private const CAPTCHA_SECRET_NAME_PREFIX = 'hardening_captcha_secret_key_';
     private const LOGIN_ATTEMPT_CLEANUP_HOOK = 'sitefort_login_attempt_cleanup';
@@ -2355,6 +2358,16 @@ class Hardening implements Module {
         $loader->add_action( 'admin_post_sitefort_unlock', null, [ LockoutUnlockLink::class, 'handle_request' ], 10, 0 );
         $loader->add_action( 'admin_post_nopriv_sitefort_unlock', null, [ LockoutUnlockLink::class, 'handle_request' ], 10, 0 );
 
+        // Unconditional, so browsers are already trusted when lockouts are enabled.
+        $loader->add_filter( 'send_auth_cookies', null, [ TrustedLoginBrowser::class, 'observe_auth_cookies' ], PHP_INT_MAX, 6 );
+        $loader->add_action( 'clear_auth_cookie', null, [ TrustedLoginBrowser::class, 'cancel_pending' ], 10, 0 );
+        $loader->add_action( 'wp_login', null, [ TrustedLoginBrowser::class, 'mark' ], PHP_INT_MAX, 2 );
+        $loader->add_action( 'woocommerce_customer_reset_password', null, [ TrustedLoginBrowser::class, 'mark_after_password_reset' ], PHP_INT_MAX, 1 );
+        $loader->add_filter( 'session_token_manager', null, [ TrustedLoginBrowser::class, 'session_manager' ], 100, 1 );
+        foreach ( [ 'sitefort_2fa_disabled', 'sitefort_2fa_reset_by_admin', 'sitefort_2fa_method_changed' ] as $trust_revocation_event ) {
+            $loader->add_action( $trust_revocation_event, null, [ TrustedLoginBrowser::class, 'revoke' ], 10, 1 );
+        }
+
         // auto_ban_admin works independently of limit_login_attempts_enabled.
         if ( ! empty( $this->settings['limit_login_attempts_enabled'] ) || ! empty( $this->settings['auto_ban_admin'] ) ) {
             // Enforce browser lockouts before renamed-login routing can fall
@@ -3083,7 +3096,10 @@ class Hardening implements Module {
             }
         }
 
-        if ( ! empty( $lockout_subject['key'] ) && ! empty( $this->settings['limit_login_attempts_enabled'] ) ) {
+        // Wrong 2FA codes always count: the password was right.
+        $second_factor = $error instanceof \WP_Error && in_array( $error->get_error_code(), self::SECOND_FACTOR_FAILURE_CODES, true );
+
+        if ( ! empty( $lockout_subject['key'] ) && ! empty( $this->settings['limit_login_attempts_enabled'] ) && ( $second_factor || ! self::is_account_lockout_exempt( $username ) ) ) {
             $user_attempts = $this->record_login_attempt( 'user', (string) $lockout_subject['key'], $time_window );
 
             $max_attempts_user = absint( $this->settings['limit_login_attempts_max_user'] ?? 10 );
@@ -3093,8 +3109,13 @@ class Hardening implements Module {
                     $locked_at = time();
                     $user_lockout_key = 'sitefort_lockout_user_' . md5( (string) $lockout_subject['key'] );
                     InstallationScope::set_transient( $user_lockout_key, $locked_at, $lockout_duration );
+                    $user_lockout_context = $lockout_context + [ 'account_exists' => 0 === strpos( (string) $lockout_subject['key'], 'user:' ) ];
+                    if ( $second_factor ) {
+                        InstallationScope::set_transient( self::STRICT_USER_LOCKOUT_PREFIX . md5( (string) $lockout_subject['key'] ), $locked_at, $lockout_duration );
+                        $user_lockout_context['reason'] = 'two_factor_failures';
+                    }
                     LockoutRegistry::add_user_lockout( (string) $lockout_subject['key'], $display_identifier, $locked_at );
-                    do_action( 'sitefort_lockout_activated', $display_identifier, 'user', $lockout_context );
+                    do_action( 'sitefort_lockout_activated', $display_identifier, 'user', $user_lockout_context );
                     AuditLog::add_log(
                         'User Lockout',
                         [
@@ -3105,6 +3126,7 @@ class Hardening implements Module {
                             'triggered_after' => (int) $user_attempts['count'],
                             'window_seconds'  => $time_window,
                             'lockout_seconds' => $lockout_duration,
+                            'reason'          => $user_lockout_context['reason'] ?? 'threshold',
                         ],
                         'warning',
                         'authentication'
@@ -3224,7 +3246,7 @@ class Hardening implements Module {
             }
         }
 
-        $candidates = self::get_user_lockout_key_candidates( $username );
+        $candidates = self::is_account_lockout_exempt( $username ) ? [] : self::get_user_lockout_key_candidates( $username );
         if ( empty( $candidates ) ) {
             return null;
         }
@@ -3488,6 +3510,7 @@ class Hardening implements Module {
         $cleared_identifiers = [];
         foreach ( self::get_user_lockout_key_candidates( $value ) as $identifier ) {
             InstallationScope::delete_transient( 'sitefort_lockout_user_' . md5( $identifier ) );
+            InstallationScope::delete_transient( self::STRICT_USER_LOCKOUT_PREFIX . md5( $identifier ) );
             $cleared_identifiers[] = $identifier;
         }
 
@@ -3536,6 +3559,25 @@ class Hardening implements Module {
         foreach ( self::get_user_lockout_key_candidates( $value ) as $identifier ) {
             $store->clear_attempts( 'user', $identifier );
         }
+    }
+
+    /**
+     * Whether this browser is trusted for the account and no 2FA-triggered lockout is active.
+     *
+     * @param mixed $value Submitted username or email.
+     */
+    public static function is_account_lockout_exempt( $value ): bool {
+        $raw = self::sanitize_login_identifier_input( $value );
+        if ( $raw === '' ) {
+            return false;
+        }
+
+        $user = self::find_login_user( $raw );
+        if ( ! ( $user instanceof \WP_User ) || ! TrustedLoginBrowser::is_trusted_for( (int) $user->ID ) ) {
+            return false;
+        }
+
+        return false === InstallationScope::get_transient( self::STRICT_USER_LOCKOUT_PREFIX . md5( 'user:' . $user->ID ) );
     }
 
     /**

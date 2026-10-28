@@ -140,6 +140,75 @@ final class EnrollmentStore {
 		return 1 === (int) $updated;
 	}
 
+	/**
+	 * Enable an authenticator verified by another plugin, with its unused recovery codes, in one transaction.
+	 *
+	 * @param string[] $codes
+	 */
+	public static function import_confirmed( int $user_id, string $encrypted_secret, int $confirmed_at, ?int $last_used_at, array $codes ): bool {
+		if ( ! self::import_storage_ready() ) {
+			return false;
+		}
+		return true === self::with_lock( $user_id, static function () use ( $user_id, $encrypted_secret, $confirmed_at, $last_used_at, $codes ): bool {
+			global $wpdb;
+
+			$existing = self::get_row( $user_id );
+			if ( self::is_enrolled( $existing ) ) {
+				return false;
+			}
+
+			$created = false;
+			if ( null === $existing ) {
+				$now = time();
+				// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching
+				$created = 1 === (int) $wpdb->insert(
+					self::table_name(),
+					[ 'user_id' => $user_id, 'method' => 'totp', 'is_enabled' => 0, 'created_at' => $now, 'updated_at' => $now ],
+					[ '%d', '%s', '%d', '%d', '%d' ]
+				);
+				if ( ! $created ) {
+					return false;
+				}
+			}
+
+			$row = [
+				'totp_secret'           => $encrypted_secret,
+				'method'                => 'totp',
+				'is_enabled'            => 1,
+				'confirmed_at'          => $confirmed_at,
+				'last_used_at'          => $last_used_at,
+				'remember_token'        => null,
+				'remember_expires'      => null,
+				'setup_email_code_hash' => null,
+				'setup_email_context'   => null,
+				'setup_email_attempts'  => 0,
+				'setup_email_sent_at'   => null,
+				'setup_email_delivered' => 0,
+				'pending_id'            => null,
+				'pending_method'        => null,
+				'pending_totp_secret'   => null,
+				'pending_started_at'    => null,
+			];
+			$format = [ '%s', '%s', '%d', '%d', null === $last_used_at ? null : '%d', null, null, null, null, '%d', null, '%d', null, null, null, null ];
+			if ( RecoveryCodes::replace_codes_with_row( $user_id, $codes, $row, $format ) ) {
+				return true;
+			}
+
+			if ( $created ) {
+				// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching
+				$wpdb->delete( self::table_name(), [ 'user_id' => $user_id, 'is_enabled' => 0 ], [ '%d', '%d' ] );
+			}
+
+			return false;
+		} );
+	}
+
+	/** Enrollment, recovery codes, and pending sessions must support rollback. */
+	public static function import_storage_ready(): bool {
+		return RecoveryCodes::transactional_storage_ready()
+			&& SchemaInspector::table_uses_innodb( InstallationScope::table_prefix() . 'sitefort_two_factor_sessions' );
+	}
+
 	/** Remove the credential, recovery codes, trusted device, and in-flight challenges. */
 	public static function clear( int $user_id ): bool {
 		return true === self::with_lock( $user_id, static fn() => self::clear_locked( $user_id ) );

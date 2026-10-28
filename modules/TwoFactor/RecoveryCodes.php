@@ -18,6 +18,9 @@ final class RecoveryCodes {
 
 	private const DEFAULT_COUNT = 8;
 
+	// Fixed cost keeps recovery-code generation predictable across PHP versions.
+	private const HASH_COST = 10;
+
 	public static function generate( int $count = self::DEFAULT_COUNT ): array {
 		$codes = [];
 
@@ -63,6 +66,23 @@ final class RecoveryCodes {
 	 */
 	public static function clear_codes( int $user_id, array $row = [], array $row_format = [] ): bool {
 		return self::persist_hashed_codes( $user_id, [], $row, $row_format );
+	}
+
+	/**
+	 * Commits nothing unless the 2FA row update changes exactly one row.
+	 *
+	 * @param array<string,mixed> $row
+	 * @param array<int,string|null> $row_format
+	 */
+	public static function replace_codes_with_row( int $user_id, array $codes, array $row, array $row_format ): bool {
+		return self::persist_hashed_codes( $user_id, $codes, $row, $row_format, true );
+	}
+
+	/** Both credential tables must support rollback. */
+	public static function transactional_storage_ready(): bool {
+		$prefix = InstallationScope::table_prefix();
+		return SchemaInspector::table_uses_innodb( $prefix . 'sitefort_two_factor' )
+			&& SchemaInspector::table_uses_innodb( $prefix . self::TABLE_NAME );
 	}
 
 	public static function delete_all(): void {
@@ -225,17 +245,18 @@ final class RecoveryCodes {
 		return false;
 	}
 
-	private static function persist_hashed_codes( int $user_id, array $codes, array $row = [], array $row_format = [] ): bool {
+	private static function persist_hashed_codes( int $user_id, array $codes, array $row = [], array $row_format = [], bool $require_row = false ): bool {
 		global $wpdb;
 
-		$two_factor_table_name = InstallationScope::table_prefix() . 'sitefort_two_factor';
-		$codes_table_name      = InstallationScope::table_prefix() . self::TABLE_NAME;
-		if ( ! SchemaInspector::table_exists( $two_factor_table_name ) || ! SchemaInspector::table_exists( $codes_table_name ) ) {
+		$storage_ready = $require_row ? EnrollmentStore::import_storage_ready() : self::transactional_storage_ready();
+		if ( ! $storage_ready ) {
+			sitefort_log( 'SiteFort RecoveryCodes: transactional storage is unavailable; no credentials were written.' );
 			return false;
 		}
 
-		$two_factor_table = SchemaInspector::table_identifier( $two_factor_table_name );
-		$codes_table      = SchemaInspector::table_identifier( $codes_table_name );
+		$prefix           = InstallationScope::table_prefix();
+		$two_factor_table = SchemaInspector::table_identifier( $prefix . 'sitefort_two_factor' );
+		$codes_table      = SchemaInspector::table_identifier( $prefix . self::TABLE_NAME );
 		$normalized_codes = [];
 
 		foreach ( $codes as $code ) {
@@ -247,15 +268,18 @@ final class RecoveryCodes {
 
 		$normalized_codes = array_values( array_unique( $normalized_codes ) );
 		$now              = time();
-		$batch_id         = function_exists( 'wp_generate_uuid4' ) ? wp_generate_uuid4() : bin2hex( random_bytes( 16 ) );
+		$batch_id         = wp_generate_uuid4();
 		$max_attempts     = 3;
 
-		return true === EnrollmentStore::with_lock( $user_id, static function () use ( $wpdb, $user_id, $two_factor_table, $codes_table, $normalized_codes, $now, $batch_id, $max_attempts, $row, $row_format ): bool {
+		return true === EnrollmentStore::with_lock( $user_id, static function () use ( $wpdb, $user_id, $two_factor_table, $codes_table, $normalized_codes, $now, $batch_id, $max_attempts, $row, $row_format, $require_row ): bool {
 			for ( $attempt = 1; $attempt <= $max_attempts; $attempt++ ) {
 				try {
 					// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching
 					if ( false === $wpdb->query( 'START TRANSACTION' ) ) {
 						throw new \RuntimeException( 'Failed to start recovery code transaction.' );
+					}
+					if ( $require_row && ! LoginSessionStore::delete_for_user( $user_id ) ) {
+						throw new \RuntimeException( 'Failed to invalidate pending login challenges.' );
 					}
 
 					// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Deletes prior recovery codes for this user through wpdb's structured delete helper.
@@ -269,7 +293,7 @@ final class RecoveryCodes {
 					}
 
 					foreach ( $normalized_codes as $normalized ) {
-						$hash = password_hash( $normalized, PASSWORD_DEFAULT );
+						$hash = password_hash( $normalized, PASSWORD_BCRYPT, [ 'cost' => self::HASH_COST ] );
 						if ( ! is_string( $hash ) || $hash === '' ) {
 							throw new \RuntimeException( 'Failed to hash recovery code.' );
 						}
@@ -297,14 +321,17 @@ final class RecoveryCodes {
 					$updated = $wpdb->update(
 						trim( $two_factor_table, '`' ),
 						array_merge( $row, [ 'updated_at' => $now ] ),
-						[ 'user_id' => $user_id ],
+						$require_row ? [ 'user_id' => $user_id, 'is_enabled' => 0 ] : [ 'user_id' => $user_id ],
 						array_merge( $row_format, [ '%d' ] ),
-						[ '%d' ]
+						$require_row ? [ '%d', '%d' ] : [ '%d' ]
 					);
 
 					if ( false === $updated ) {
 						$error = is_string( $wpdb->last_error ) ? trim( $wpdb->last_error ) : '';
 						throw new \RuntimeException( $error !== '' ? $error : 'Failed to update recovery code metadata.' );
+					}
+					if ( $require_row && 1 !== (int) $updated ) {
+						throw new \RuntimeException( 'Two-factor row changed before recovery codes were saved.' );
 					}
 
 					// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching
@@ -330,7 +357,7 @@ final class RecoveryCodes {
 	}
 
 	private static function normalize_code( string $code ): string {
-		return strtolower( str_replace( '-', '', trim( $code ) ) );
+		return strtolower( (string) preg_replace( '/[\s-]+/', '', $code ) );
 	}
 
 	private static function format_code( string $hex ): string {

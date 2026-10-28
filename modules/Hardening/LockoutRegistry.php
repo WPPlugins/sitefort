@@ -128,6 +128,7 @@ final class LockoutRegistry {
 		foreach ( array_keys( $registry['user'] ) as $subject_key ) {
 			if ( is_string( $subject_key ) && $subject_key !== '' ) {
 				InstallationScope::delete_transient( 'sitefort_lockout_user_' . md5( $subject_key ) );
+				InstallationScope::delete_transient( Hardening::STRICT_USER_LOCKOUT_PREFIX . md5( $subject_key ) );
 			}
 		}
 

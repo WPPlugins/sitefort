@@ -40,6 +40,8 @@ $sitefort_attempted        = $sitefort_text( 'attempted_username' );
 $sitefort_source_ip        = $sitefort_text( 'source_ip' );
 $sitefort_user_agent       = $sitefort_text( 'user_agent' );
 $sitefort_admin_probe      = 'admin_username_attempt' === $sitefort_text( 'reason' );
+$sitefort_second_factor    = 'two_factor_failures' === $sitefort_text( 'reason' );
+$sitefort_known_account    = $sitefort_is_account && '1' === $sitefort_text( 'account_exists' );
 
 $sitefort_account_format = /* translators: 1: username, 2: site name. */ __( 'Sign-ins to account %1$s on %2$s were temporarily blocked after repeated failed attempts.', 'sitefort' );
 $sitefort_ip_format      = /* translators: 1: IP address, 2: site name. */ __( 'Sign-ins from IP address %1$s to %2$s were temporarily blocked after repeated failed attempts.', 'sitefort' );
@@ -63,6 +65,16 @@ if ( '' !== $sitefort_threshold && '' !== $sitefort_detection_window ) {
 		<?php printf( esc_html( $sitefort_summary_format ), '<strong>' . esc_html( $sitefort_identifier ) . '</strong>', '<strong>' . esc_html( $sitefort_site_name ) . '</strong>' ); ?>
 	<?php endif; ?>
 </p>
+
+<?php if ( $sitefort_known_account ) : ?>
+<p>
+	<?php
+	echo $sitefort_second_factor
+		? esc_html__( 'The last failed attempt used the correct password with a wrong two-factor code, so the password may be known to someone else. The block applies to every browser. Change the account password.', 'sitefort' )
+		: esc_html__( 'Browsers that previously signed in to this account are not affected.', 'sitefort' );
+	?>
+</p>
+<?php endif; ?>
 
 <table class="meta-table" role="presentation">
 	<tr>

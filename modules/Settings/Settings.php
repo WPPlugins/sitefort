@@ -218,6 +218,7 @@ class Settings extends Module {
 			'sitefort_hash_cache_keys',
 			'sitefort_audit_log_file_token',
 			'sitefort_adaptive_batch_size',
+			'sitefort_wordfence_2fa_import',
 		];
 
 		foreach ( $options_to_delete as $option ) {

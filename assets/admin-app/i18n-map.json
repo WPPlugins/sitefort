@@ -5,6 +5,9 @@
   "admin/app/src/components/dashboard/ActivityRangePicker.tsx": [
     "assets/admin-app/pages/dashboard.js"
   ],
+  "admin/app/src/utils/authActivity.ts": [
+    "assets/admin-app/pages/dashboard.js"
+  ],
   "admin/app/src/components/Dashboard.tsx": [
     "assets/admin-app/pages/dashboard.js"
   ],
@@ -77,9 +80,6 @@
   "admin/app/src/entries/audit-log.tsx": [
     "assets/admin-app/pages/audit-log.js"
   ],
-  "admin/app/src/hooks/useUnsavedChanges.ts": [
-    "assets/admin-app/pages/settings.js"
-  ],
   "admin/app/src/components/settings/ScannerTab.tsx": [
     "assets/admin-app/pages/settings.js"
   ],
@@ -102,6 +102,9 @@
     "assets/admin-app/pages/settings.js"
   ],
   "admin/app/src/components/tools/FilePermissionsPanel.tsx": [
+    "assets/admin-app/pages/tools.js"
+  ],
+  "admin/app/src/components/tools/WordfenceTwoFactorImportPanel.tsx": [
     "assets/admin-app/pages/tools.js"
   ],
   "admin/app/src/components/Tools.tsx": [
@@ -191,6 +194,15 @@
   "admin/app/src/components/common/GoogleShieldIcon.tsx": [
     "assets/admin-app/chunks/shared.js"
   ],
+  "admin/app/src/components/common/severity.ts": [
+    "assets/admin-app/chunks/shared.js"
+  ],
+  "admin/app/src/components/common/tagStyles.ts": [
+    "assets/admin-app/chunks/shared.js"
+  ],
+  "admin/app/src/components/common/Tag.tsx": [
+    "assets/admin-app/chunks/shared.js"
+  ],
   "admin/app/src/components/common/buttonStyles.ts": [
     "assets/admin-app/chunks/shared.js"
   ],
@@ -213,15 +225,6 @@
     "assets/admin-app/chunks/shared.js"
   ],
   "admin/app/src/components/common/typography.ts": [
-    "assets/admin-app/chunks/shared.js"
-  ],
-  "admin/app/src/components/common/severity.ts": [
-    "assets/admin-app/chunks/shared.js"
-  ],
-  "admin/app/src/components/common/tagStyles.ts": [
-    "assets/admin-app/chunks/shared.js"
-  ],
-  "admin/app/src/components/common/Tag.tsx": [
     "assets/admin-app/chunks/shared.js"
   ],
   "admin/app/src/components/common/SectionCard.tsx": [
@@ -295,9 +298,6 @@
   ],
   "admin/app/src/hooks/usePopoverDismiss.ts": [
     "assets/admin-app/chunks/usePopoverDismiss.js"
-  ],
-  "admin/app/src/utils/authActivity.ts": [
-    "assets/admin-app/chunks/authActivity.js"
   ],
   "admin/app/src/index.css": [
     "assets/admin-app/chunks/renderAdminPage.js"
@@ -466,6 +466,9 @@
   ],
   "admin/app/src/components/account/AccountTwoFactor.tsx": [
     "assets/admin-app/chunks/AccountTwoFactor.js"
+  ],
+  "admin/app/src/hooks/useUnsavedChanges.ts": [
+    "assets/admin-app/chunks/useUnsavedChanges.js"
   ],
   "admin/app/src/components/settings/LicenseTab.tsx": [
     "assets/admin-app/chunks/LicenseTab.js"

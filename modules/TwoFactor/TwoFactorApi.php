@@ -710,6 +710,8 @@ class TwoFactorApi {
 		);
 		$settings['_available_roles'] = \SiteFort\Includes\Capabilities::get_selectable_roles();
 		$settings['_conflicts'] = TwoFactor::detect_conflicts();
+		$wordfence = ( new \SiteFort\Modules\Tools\ToolsApi() )->check_user_management_permission() ? \SiteFort\Modules\Tools\WordfenceTwoFactorImport::status() : null;
+		$settings['_wordfence_import'] = (int) ( $wordfence['pending'] ?? 0 );
 		$settings['_woocommerce_active'] = function_exists( 'WC' );
 
 		return $settings;

@@ -46,6 +46,7 @@ class AuditLog implements Module {
         $loader->add_action( 'sitefort_2fa_reset_by_admin', $this, 'log_2fa_reset_by_admin', 10, 2 );
         $loader->add_action( 'sitefort_2fa_grace_extended', $this, 'log_2fa_grace_extended', 10, 2 );
         $loader->add_action( 'sitefort_2fa_reminder_sent', $this, 'log_2fa_reminder_sent', 10, 2 );
+        $loader->add_action( 'sitefort_2fa_imported', $this, 'log_2fa_imported', 10, 2 );
 
         // Plugins / Themes / Core
         $loader->add_action( 'activated_plugin', $this, 'log_plugin_activation' );
@@ -568,7 +569,6 @@ class AuditLog implements Module {
         $raw_username = isset( $details['username'] ) && is_string( $details['username'] ) ? trim( $details['username'] ) : '';
         $u            = $raw_username !== '' ? '"' . $raw_username . '"' : __('A user', 'sitefort');
         $context      = sanitize_key( $context );
-        $include_ip   = 'login_protection' !== $context;
         $is_xmlrpc    = 'xml-rpc' === sanitize_key( (string) ( $details['authentication_channel'] ?? '' ) );
 
         switch ( $event ) {
@@ -583,11 +583,6 @@ class AuditLog implements Module {
                     return $id !== 'unknown'
                         ? sprintf( /* translators: %s: attempted username. */ __('Failed XML-RPC authentication attempt for "%s".', 'sitefort'), $id )
                         : __('Failed XML-RPC authentication attempt with unknown username.', 'sitefort');
-                }
-                if ( 'login_protection' === $context ) {
-                    return $id !== 'unknown'
-                        ? sprintf( /* translators: %s: attempted username. */ __('Failed login for "%s".', 'sitefort'), $id )
-                        : __('Failed login attempt.', 'sitefort');
                 }
                 return $id !== 'unknown'
                     ? sprintf( /* translators: %s: attempted username. */ __('Failed login attempt for "%s".', 'sitefort'), $id )
@@ -687,6 +682,12 @@ class AuditLog implements Module {
             }
             case 'Two-Factor Reminder Sent':
                 return sprintf( /* translators: %s: user label. */ __('A two-factor setup reminder was emailed to %s.', 'sitefort'), $u );
+            case 'Two-Factor Imported': {
+                $actor = isset( $details['actor'] ) && is_string( $details['actor'] ) ? $details['actor'] : '';
+                return '' !== $actor
+                    ? sprintf( /* translators: 1: administrator username, 2: user label. */ __('%1$s imported Wordfence two-factor authentication for %2$s.', 'sitefort'), $actor, $u )
+                    : sprintf( /* translators: %s: user label. */ __('Wordfence two-factor authentication was imported for %s.', 'sitefort'), $u );
+            }
 
             // Password
             case 'Password Changed': {
@@ -876,55 +877,52 @@ class AuditLog implements Module {
                 $attempts     = isset( $details['triggered_after'] ) ? (int) $details['triggered_after'] : 0;
                 $window_label = self::format_duration_label( isset( $details['window_seconds'] ) ? (int) $details['window_seconds'] : 0 );
 
-                if ( 'admin_username_attempt' === $reason ) {
-                    if ( $is_xmlrpc ) {
-                        return $include_ip
-                            ? sprintf( /* translators: %s: IP address. */ __( 'IP %s was locked immediately after a blocked XML-RPC "admin" username attempt.', 'sitefort' ), $ip )
-                            : __('Immediate lockout after a blocked XML-RPC "admin" username attempt.', 'sitefort');
+                if ( 'login_protection' === $context ) {
+                    if ( 'admin_username_attempt' === $reason ) {
+                        return $is_xmlrpc
+                            ? __( 'Tried the "admin" username over XML-RPC', 'sitefort' )
+                            : __( 'Tried the "admin" username', 'sitefort' );
                     }
-                    return $include_ip
-                        ? sprintf( /* translators: %s: IP address. */ __( 'IP %s was locked immediately after a blocked "admin" username attempt.', 'sitefort' ), $ip )
-                        : __('Immediate lockout after a blocked "admin" username attempt.', 'sitefort');
+                    return self::lockout_trigger_label( $attempts, $window_label, $is_xmlrpc );
+                }
+
+                if ( 'admin_username_attempt' === $reason ) {
+                    return $is_xmlrpc
+                        ? sprintf( /* translators: %s: IP address. */ __( 'IP %s was locked immediately after a blocked XML-RPC "admin" username attempt.', 'sitefort' ), $ip )
+                        : sprintf( /* translators: %s: IP address. */ __( 'IP %s was locked immediately after a blocked "admin" username attempt.', 'sitefort' ), $ip );
                 }
 
                 if ( $attempts > 0 && '' !== $window_label ) {
                     if ( $is_xmlrpc ) {
-                        return $include_ip
-                            ? sprintf(
-                                /* translators: 1: IP address, 2: failed login attempt count, 3: observation window duration. */ __( 'IP %1$s was locked when an XML-RPC authentication failure reached the %2$d-attempt limit within %3$s.', 'sitefort' ),
-                                $ip,
-                                $attempts,
-                                $window_label
-                            )
-                            : sprintf(
-                                /* translators: 1: failed login attempt count, 2: observation window duration. */ __('Locked when an XML-RPC authentication failure reached the %1$d-attempt limit in %2$s.', 'sitefort'),
-                                $attempts,
-                                $window_label
-                            );
-                    }
-                    return $include_ip
-                        ? sprintf(
-                            /* translators: 1: IP address, 2: failed login attempt count, 3: observation window duration. */ _n( 'IP %1$s was locked after %2$d failed login attempt within %3$s.', 'IP %1$s was locked after %2$d failed login attempts within %3$s.', $attempts, 'sitefort' ),
+                        return sprintf(
+                            /* translators: 1: IP address, 2: failed login attempt count, 3: observation window duration. */ __( 'IP %1$s was locked when an XML-RPC authentication failure reached the %2$d-attempt limit within %3$s.', 'sitefort' ),
                             $ip,
                             $attempts,
                             $window_label
-                        )
-                        : sprintf( /* translators: 1: failed login attempt count, 2: observation window duration. */ _n( 'Locked after %1$d failed login attempt in %2$s.', 'Locked after %1$d failed login attempts in %2$s.', $attempts, 'sitefort' ), $attempts, $window_label );
+                        );
+                    }
+                    return sprintf(
+                        /* translators: 1: IP address, 2: failed login attempt count, 3: observation window duration. */ _n( 'IP %1$s was locked after %2$d failed login attempt within %3$s.', 'IP %1$s was locked after %2$d failed login attempts within %3$s.', $attempts, 'sitefort' ),
+                        $ip,
+                        $attempts,
+                        $window_label
+                    );
                 }
 
-                if ( $is_xmlrpc ) {
-                    return $include_ip
-                        ? sprintf( /* translators: %s: IP address. */ __( 'IP %s was locked out when an XML-RPC authentication failure triggered the configured limit.', 'sitefort' ), $ip )
-                        : __('Locked out when an XML-RPC authentication failure triggered the configured limit.', 'sitefort');
-                }
-
-                return $include_ip
-                    ? sprintf( /* translators: %s: IP address. */ __( 'IP %s was locked out after repeated failed login attempts.', 'sitefort' ), $ip )
-                    : __('Locked out after repeated failed login attempts.', 'sitefort');
+                return $is_xmlrpc
+                    ? sprintf( /* translators: %s: IP address. */ __( 'IP %s was locked out when an XML-RPC authentication failure triggered the configured limit.', 'sitefort' ), $ip )
+                    : sprintf( /* translators: %s: IP address. */ __( 'IP %s was locked out after repeated failed login attempts.', 'sitefort' ), $ip );
             }
             case 'User Lockout': {
-                $attempts     = isset( $details['triggered_after'] ) ? (int) $details['triggered_after'] : 0;
-                $window_label = self::format_duration_label( isset( $details['window_seconds'] ) ? (int) $details['window_seconds'] : 0 );
+                $attempts      = isset( $details['triggered_after'] ) ? (int) $details['triggered_after'] : 0;
+                $window_label  = self::format_duration_label( isset( $details['window_seconds'] ) ? (int) $details['window_seconds'] : 0 );
+                $second_factor = 'two_factor_failures' === ( $details['reason'] ?? '' );
+
+                if ( 'login_protection' === $context ) {
+                    return $second_factor
+                        ? __( 'Failed 2FA verification · All browsers', 'sitefort' )
+                        : self::lockout_trigger_label( $attempts, $window_label, $is_xmlrpc );
+                }
 
                 if ( $attempts > 0 && '' !== $window_label ) {
                     if ( $is_xmlrpc ) {
@@ -935,8 +933,8 @@ class AuditLog implements Module {
                             $window_label
                         );
                     }
-                    if ( 'login_protection' === $context ) {
-                        return sprintf( /* translators: 1: user label, 2: failed login attempt count, 3: observation window duration. */ _n( '%1$s locked after %2$d failed login attempt in %3$s.', '%1$s locked after %2$d failed login attempts in %3$s.', $attempts, 'sitefort' ), $u, $attempts, $window_label );
+                    if ( $second_factor ) {
+                        return sprintf( /* translators: 1: user label, 2: failed sign-in attempt count, 3: observation window duration. */ _n( '%1$s locked after %2$d failed sign-in attempt in %3$s, ending with a wrong two-factor code. Applies to every browser.', '%1$s locked after %2$d failed sign-in attempts in %3$s, ending with a wrong two-factor code. Applies to every browser.', $attempts, 'sitefort' ), $u, $attempts, $window_label );
                     }
 
                     return sprintf( /* translators: 1: user label, 2: failed login attempt count, 3: observation window duration. */ _n( '%1$s was locked after %2$d failed login attempt within %3$s.', '%1$s was locked after %2$d failed login attempts within %3$s.', $attempts, 'sitefort' ), $u, $attempts, $window_label );
@@ -948,21 +946,11 @@ class AuditLog implements Module {
             }
             case 'IP Lockout Cleared': {
                 $ip = isset( $details['ip'] ) && is_string( $details['ip'] ) ? $details['ip'] : 'unknown';
-                if ( ! empty( $details['attempts_reset'] ) ) {
-                    return $include_ip
-                        ? sprintf( /* translators: %s: IP address. */ __('The login lockout for IP %s was lifted by an administrator and the failed-attempt counter was reset.', 'sitefort'), $ip )
-                        : __('Lockout cleared and counter reset.', 'sitefort');
-                }
-                return $include_ip
-                    ? sprintf( /* translators: %s: IP address. */ __('The login lockout for IP %s was lifted by an administrator.', 'sitefort'), $ip )
-                    : __('Lockout cleared by an administrator.', 'sitefort');
+                return ! empty( $details['attempts_reset'] )
+                    ? sprintf( /* translators: %s: IP address. */ __('The login lockout for IP %s was lifted by an administrator and the failed-attempt counter was reset.', 'sitefort'), $ip )
+                    : sprintf( /* translators: %s: IP address. */ __('The login lockout for IP %s was lifted by an administrator.', 'sitefort'), $ip );
             }
             case 'User Lockout Cleared':
-                if ( 'login_protection' === $context ) {
-                    return ! empty( $details['attempts_reset'] )
-                        ? sprintf( /* translators: %s: user label. */ __('%s lockout cleared and counter reset.', 'sitefort'), $u )
-                        : sprintf( /* translators: %s: user label. */ __('%s lockout cleared by an administrator.', 'sitefort'), $u );
-                }
                 if ( ! empty( $details['attempts_reset'] ) ) {
                     return sprintf( /* translators: %s: user label. */ __('The login lockout for %s was lifted by an administrator and the failed-attempt counter was reset.', 'sitefort'), $u );
                 }
@@ -1028,6 +1016,17 @@ class AuditLog implements Module {
                 }
                 return implode( ' · ', $parts );
         }
+    }
+
+    /** Compact lockout trigger for the Login Security Lockouts table. */
+    private static function lockout_trigger_label( int $attempts, string $window_label, bool $is_xmlrpc ): string {
+        if ( $attempts <= 0 || '' === $window_label ) {
+            return __( 'Repeated failed attempts', 'sitefort' );
+        }
+
+        return $is_xmlrpc
+            ? sprintf( /* translators: 1: failed attempt count, 2: time window, e.g. "5 minutes". */ _n( '%1$d failed XML-RPC attempt in %2$s', '%1$d failed XML-RPC attempts in %2$s', $attempts, 'sitefort' ), $attempts, $window_label )
+            : sprintf( /* translators: 1: failed attempt count, 2: time window, e.g. "5 minutes". */ _n( '%1$d failed attempt in %2$s', '%1$d failed attempts in %2$s', $attempts, 'sitefort' ), $attempts, $window_label );
     }
 
     /**
@@ -1194,6 +1193,7 @@ class AuditLog implements Module {
                 'Two-Factor Reset',
                 'Two-Factor Grace Extended',
                 'Two-Factor Reminder Sent',
+                'Two-Factor Imported',
                 'Password Changed',
                 'Password Reset Requested',
                 'Password Reset Completed',
@@ -1560,6 +1560,10 @@ class AuditLog implements Module {
 
     public function log_2fa_reminder_sent( $user_id, $details = [] ) {
         $this->add_log( 'Two-Factor Reminder Sent', self::with_subject_details( (int) $user_id, is_array( $details ) ? $details : [] ), 'info', 'authentication' );
+    }
+
+    public function log_2fa_imported( $user_id, $details = [] ) {
+        $this->add_log( 'Two-Factor Imported', self::with_subject_details( (int) $user_id, is_array( $details ) ? $details : [] ), 'info', 'authentication' );
     }
 
     public function log_user_update( $user_id, $old_user_data ) {

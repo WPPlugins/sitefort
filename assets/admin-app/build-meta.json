@@ -1,5 +1,5 @@
 {
-  "buildVersion": "2.0.1",
+  "buildVersion": "2.0.2",
   "style": "style.css",
   "entries": {
     "dashboard": "pages/dashboard.js",
@@ -20,7 +20,6 @@
       "chunks/Hardening.js",
       "chunks/LaunchWizard.js",
       "chunks/LicenseTab.js",
-      "chunks/authActivity.js",
       "chunks/cloudflarePlan.js",
       "chunks/renderAdminPage.js",
       "chunks/safeHref.js",
@@ -47,7 +46,6 @@
     "pages/hardening.js": [
       "chunks/AccountTwoFactor.js",
       "chunks/Hardening.js",
-      "chunks/authActivity.js",
       "chunks/renderAdminPage.js",
       "chunks/safeHref.js",
       "chunks/shared.js",
@@ -56,7 +54,6 @@
     "pages/login-security.js": [
       "chunks/AccountTwoFactor.js",
       "chunks/Hardening.js",
-      "chunks/authActivity.js",
       "chunks/renderAdminPage.js",
       "chunks/safeHref.js",
       "chunks/shared.js",
@@ -79,11 +76,13 @@
       "chunks/renderAdminPage.js",
       "chunks/settingsState.js",
       "chunks/shared.js",
+      "chunks/useUnsavedChanges.js",
       "chunks/vendor-react.js"
     ],
     "pages/tools.js": [
       "chunks/renderAdminPage.js",
       "chunks/shared.js",
+      "chunks/useUnsavedChanges.js",
       "chunks/vendor-react.js"
     ],
     "pages/account-security.js": [

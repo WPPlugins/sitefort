@@ -4,7 +4,7 @@ Tags: security, malware scanner, firewall, 2fa, vulnerability
 Requires at least: 6.0
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 2.0.1
+Stable tag: 2.0.2
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -221,17 +221,18 @@ Open **SiteFort > Settings > License and Plan** and activate using the email add
 
 == Screenshots ==
 
-1. **WordPress Malware Scanner:** Scan progress and findings across files, malware, accounts, content, reputation, vulnerabilities, and remediation actions.
-2. **Firewall & Bot Protection:** Bot policy presets, rate limiting, Network Threat Protection, and Cloudflare Sync.
-3. **Firewall Rule Builder:** IP and CIDR rules, country blocking, bot controls, and user-agent rules.
-4. **Login Security:** Custom login URL, brute-force protection, CAPTCHA, and password security controls.
-5. **Two-Factor Authentication:** Role-based 2FA, authenticator app setup, email codes, and recovery codes.
-6. **Server-Side Hardening:** Sensitive file protection, PHP execution controls, XML-RPC controls, and server-side security settings.
-7. **WordPress Hardening:** REST API controls, user enumeration protection, Application Password controls, and file editor protection.
-8. **Vulnerability Scanner:** Vulnerable WordPress core, plugins, and themes with severity, CVE references, and remediation guidance.
-9. **Security Headers:** Analysis and configuration of supported HTTP security headers.
-10. **Security Audit Log:** Login activity, administrative changes, firewall events, scan results, and security findings.
-11. **SiteFort Console:** Multi-site security status, scans, vulnerabilities, alerts, reports, uptime, SSL monitoring, and team workflows.
+1. **Security Dashboard:** Site health, malware status, known vulnerabilities, blocked requests, and security issues that need attention.
+2. **WordPress Malware Scanner:** Security scan progress and findings across files, malware, accounts, content, reputation, vulnerabilities, and remediation actions.
+3. **Firewall Traffic Log:** Blocked requests overview, attack sources, matched firewall rules, and IP management actions.
+4. **Firewall & Bot Protection:** Bot protection presets, network threat protection, scanner detection, rate limiting and Cloudflare Sync.
+5. **Login Security:** Custom login URL, login attempt limits, CAPTCHA protection, and password policies.
+6. **Two-Factor Authentication:** Role-based 2FA, authenticator app setup, email codes, trusted browsers and recovery codes.
+7. **WordPress Hardening:** User enumeration protection, REST API restrictions, Application Password controls, and file editor protection.
+8. **Server-Side Hardening:** Sensitive file protection, PHP execution restrictions, XML-RPC controls, and server-side security settings.
+9. **Vulnerability Scanner:** Vulnerable WordPress core, plugins, and themes with severity ratings, CVE details, and available fixes.
+10. **Firewall Rules:** IP and CIDR rules, country blocking, bot controls, and and user-agent blocking.
+11. **Security Audit Log:** Login activity, account changes, plugin and theme events, and security settings changes.
+12. **SiteFort Console:** Manage connected WordPress sites, review scans and vulnerabilities, and monitor alerts, uptime, and SSL status.
 
 == External services ==
 
@@ -271,6 +272,13 @@ Optional integrations are not contacted unless they are enabled or used.
 Some SiteFort checks send loopback requests to the protected site's own public URL, including security-header and public-file exposure checks. These requests contact the protected site itself, not a third-party service.
 
 == Changelog ==
+
+= 2.0.2 - 2026-10-24 =
+* Improved account lockouts to prevent failed attempts elsewhere from blocking previously signed-in browsers. Failed 2FA lockouts still apply to all browsers.
+* Added a Wordfence 2FA migration tool to import existing authenticator setups and unused recovery codes without requiring users to reconfigure their apps.
+* Reorganized Login Security with separate Settings and Lockouts tabs and dedicated login attempt controls.
+* Improved lockout management with clearer reasons, expiry countdowns, and Audit Log links.
+* Refined the Dashboard, Firewall Traffic Log, and security settings for better usability and consistency.
 
 = 2.0.1 - 2026-10-24 =
 * Fixed an issue where scans could remain in progress indefinitely. Scans that exceed the maximum run time now stop while preserving any results found so far.
@@ -333,5 +341,5 @@ Some SiteFort checks send loopback requests to the protected site's own public U
 
 == Upgrade Notice ==
 
-= 2.0.1 =
-Fixes an issue where scans could remain in progress indefinitely. If a scan was already stuck before the update, it will stop with a time limit error shortly afterward. Start a new scan to refresh the results.
+= 2.0.2 =
+Adds Wordfence 2FA migration, improves login lockout protection and management, and refines the security interface for easier administration.

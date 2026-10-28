@@ -405,7 +405,8 @@ class LoginInterstitial {
 			[ '%d' ]
 		);
 		$this->clear_remember_cookie( $user_id );
-		return false !== $updated;
+		$login_trust_revoked = \SiteFort\Modules\Hardening\TrustedLoginBrowser::revoke( $user_id );
+		return false !== $updated && $login_trust_revoked;
 	}
 
 	public static function is_2fa_enabled_for_user( int $user_id ): bool {

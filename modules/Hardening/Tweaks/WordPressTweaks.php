@@ -458,7 +458,9 @@ class WordPressTweaks {
             }
         }
 
-        foreach ( Hardening::get_user_lockout_key_candidates( $this->get_submitted_login_identifier() ) as $username ) {
+        $identifier = $this->get_submitted_login_identifier();
+        $candidates = Hardening::is_account_lockout_exempt( $identifier ) ? [] : Hardening::get_user_lockout_key_candidates( $identifier );
+        foreach ( $candidates as $username ) {
             $lockout_start_time = InstallationScope::get_transient( 'sitefort_lockout_user_' . md5( $username ) );
             if ( false !== $lockout_start_time ) {
                 $time_remaining = ( (int) $lockout_start_time + $lockout_duration ) - time();
