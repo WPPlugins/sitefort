@@ -31,7 +31,7 @@ class ScanWorkerHandler {
 			return TaskResult::completed( [ 'status' => 'idle' ] );
 		}
 
-		if ( (int) ( $queue['processed'] ?? 0 ) === 0 && ! InstallationScope::get_transient( 'sitefort_scan_preflight_' . $scan_id ) ) {
+		if ( ! InstallationScope::get_transient( 'sitefort_scan_preflight_' . $scan_id ) ) {
 			$source = in_array( (string) ( $queue['source'] ?? '' ), [ 'local', 'scheduled', 'cloud' ], true )
 				? (string) $queue['source']
 				: 'local';

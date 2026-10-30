@@ -11,14 +11,14 @@ msgstr ""
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=utf-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"PO-Revision-Date: 2026-10-28 18:33+0000\n"
+"PO-Revision-Date: 2026-10-30 09:03+0000\n"
 "X-Domain: sitefort\n"
 "Language: pt_BR\n"
 "Plural-Forms: nplurals=2; plural=(n > 1);\n"
 "X-Generator: SiteFort gettext catalog tools\n"
 "Project-Id-Version: SiteFort Security - Malware Scanner, Firewall, Login "
 "Security & Hardening 2.0.2\n"
-"POT-Creation-Date: 2026-10-28T18:31:36+00:00\n"
+"POT-Creation-Date: 2026-10-30T08:58:54+00:00\n"
 
 #: modules/Scanner/Queue/ScanOrchestrator.php:3777
 #. translators: 1: remaining file count, 2: files awaiting cloud processing.
@@ -5270,7 +5270,7 @@ msgstr ""
 
 #: admin/app/src/components/Dashboard.tsx:1722
 msgid "Block list denials"
-msgstr "Bloqueios pela lista de bloqueio"
+msgstr "Bloqueios pela lista de bloqueios"
 
 #: admin/app/src/components/firewall/FirewallBuilderTab.tsx:1072
 msgid "Block listed countries"
@@ -25575,6 +25575,14 @@ msgstr ""
 "A varredura atingiu o limite de tempo antes que todas as verificações "
 "fossem concluídas. Repita a varredura. Se isso acontecer novamente, "
 "consulte o guia de resolução de problemas."
+
+#: modules/Scanner/Queue/ScanOrchestrator.php:1041
+msgid ""
+"The scan stopped because file results could not be saved. Please retry "
+"after checking the site database."
+msgstr ""
+"A varredura foi interrompida porque não foi possível salvar os resultados "
+"dos arquivos. Verifique o banco de dados do site e tente novamente."
 
 #: admin/app/src/components/scanner/ScanOverview.tsx:197
 msgid ""

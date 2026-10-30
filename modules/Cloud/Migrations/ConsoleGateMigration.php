@@ -35,7 +35,10 @@ final class ConsoleGateMigration implements Migration {
 	public function apply(): bool {
 		$settings = CloudSettings::get_all();
 
-		if ( ! empty( $settings['console_enabled'] ) ) {
+		// Before the gate, console_enabled was the only switch and meant real access. Once the gate
+		// field is stored, console_enabled is Console's side alone and must not grant approval, even
+		// if this migration reruns because its marker option was lost.
+		if ( ! empty( $settings['console_enabled'] ) && ! CloudSettings::has_stored_field( 'console_gate_allowed' ) ) {
 			ConsoleGate::mark_grandfathered();
 		}
 

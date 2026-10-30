@@ -1,5 +1,12 @@
 == Changelog ==
-= 2.0.2 - 2026-10-24 =
+= 2.0.3 - 2026-10-30 =
+* Fixed scans uploading every file when the cloud service was briefly unavailable.
+* Fixed long scans stopping or skipping files that had scan credits.
+* Improved scan recovery from temporary database errors.
+* Improved SiteFort Console syncing to follow the connection setting in Settings > Integrations.
+* Added Mark as Fixed for scan findings in SiteFort Console.
+
+= 2.0.2 - 2026-10-28 =
 * Improved account lockouts to prevent failed attempts elsewhere from blocking previously signed-in browsers. Failed 2FA lockouts still apply to all browsers.
 * Added a Wordfence 2FA migration tool to import existing authenticator setups and unused recovery codes without requiring users to reconfigure their apps.
 * Reorganized Login Security with separate Settings and Lockouts tabs and dedicated login attempt controls.

@@ -946,7 +946,7 @@ class ToolsApi {
 		$cloud_has_creds = ! empty( $cloud['site_token'] ) && ! empty( $cloud['site_secret'] );
 		$license_status  = (string) ( $cloud['license_status'] ?? '' );
 		$license_plan    = (string) ( $cloud['license_plan'] ?? 'free' );
-		$console_enabled = ! empty( $cloud['console_enabled'] );
+		$console_access  = \SiteFort\Modules\Cloud\Service\ConsoleGate::access_allowed( $cloud );
 		$cloud_level     = ( $cloud_has_creds && in_array( $license_status, [ 'active', 'valid' ], true ) )
 			? 'ok'
 			: 'warning';
@@ -1046,7 +1046,7 @@ class ToolsApi {
 						$cloud_level,
 						$cloud_value,
 						$cloud_has_creds
-							? ( $console_enabled ? __('Remote management commands are enabled.', 'sitefort') : __('Credentials present, but remote command channel is disabled.', 'sitefort') )
+							? ( $console_access ? __('Remote management commands are enabled.', 'sitefort') : __('Credentials present, but remote command channel is disabled.', 'sitefort') )
 							: __('Connect this site to Console for centralized policy and license sync.', 'sitefort')
 					),
 				],

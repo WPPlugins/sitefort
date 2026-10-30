@@ -4,7 +4,7 @@ Tags: security, malware scanner, firewall, 2fa, vulnerability
 Requires at least: 6.0
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 2.0.2
+Stable tag: 2.0.3
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -273,7 +273,14 @@ Some SiteFort checks send loopback requests to the protected site's own public U
 
 == Changelog ==
 
-= 2.0.2 - 2026-10-24 =
+= 2.0.3 - 2026-10-30 =
+* Fixed scans uploading every file when the cloud service was briefly unavailable.
+* Fixed long scans stopping or skipping files that had scan credits.
+* Improved scan recovery from temporary database errors.
+* Improved SiteFort Console syncing to follow the connection setting in Settings > Integrations.
+* Added Mark as Fixed for scan findings in SiteFort Console.
+
+= 2.0.2 - 2026-10-28 =
 * Improved account lockouts to prevent failed attempts elsewhere from blocking previously signed-in browsers. Failed 2FA lockouts still apply to all browsers.
 * Added a Wordfence 2FA migration tool to import existing authenticator setups and unused recovery codes without requiring users to reconfigure their apps.
 * Reorganized Login Security with separate Settings and Lockouts tabs and dedicated login attempt controls.
@@ -341,5 +348,5 @@ Some SiteFort checks send loopback requests to the protected site's own public U
 
 == Upgrade Notice ==
 
-= 2.0.2 =
-Adds Wordfence 2FA migration, improves login lockout protection and management, and refines the security interface for easier administration.
+= 2.0.3 =
+Fixes scans uploading every file during brief cloud outages and long scans stopping or skipping files. Improves recovery from temporary database errors. Recommended for all sites.

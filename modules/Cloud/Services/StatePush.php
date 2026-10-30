@@ -12,6 +12,7 @@ use SiteFort\Includes\ServerConfigWriter;
 use SiteFort\Modules\Cloud\Repository\OutboundEventRepository;
 use SiteFort\Modules\Cloud\SecureApi;
 use SiteFort\Modules\Cloud\Service\CloudSettings;
+use SiteFort\Modules\Cloud\Service\ConsoleGate;
 use SiteFort\Modules\Firewall\FirewallConfigService;
 use SiteFort\Modules\Firewall\LockoutManager;
 use SiteFort\Modules\Hardening\LockoutRegistry;
@@ -2188,21 +2189,7 @@ class StatePush {
 	 * @return array<string,mixed>|null
 	 */
 	private static function get_api_settings(): ?array {
-		$settings = CloudSettings::get_all();
-		if ( empty( $settings['console_enabled'] ) ) {
-			return null; // Console not active - skip push.
-		}
-		$migration_status = strtolower( trim( (string) ( $settings['migration_status'] ?? 'none' ) ) );
-		if ( $migration_status !== '' && $migration_status !== 'none' ) {
-			return null; // Migrated copy is paused until Console resolves the move.
-		}
-		// State push + command ACK are Console-scoped and HMAC-authenticated with
-		// site token/secret. license_key is not required for these endpoints.
-		if ( empty( $settings['site_token'] ) || empty( $settings['site_secret'] ) ) {
-			return null;
-		}
-
-		return $settings;
+		return ConsoleGate::sync_settings();
 	}
 
 	/**
@@ -2219,8 +2206,8 @@ class StatePush {
 	}
 
 	/**
-	 * Gate fields only, bypassing the console_enabled check above: a disconnected site still
-	 * needs to report gate changes or Console keeps showing stale state.
+	 * Gate fields only, bypassing the access check above: a site without access still needs to
+	 * report gate changes or Console keeps showing stale state.
 	 */
 	private static function push_gate_status_now(): void {
 		$settings = CloudSettings::get_all();

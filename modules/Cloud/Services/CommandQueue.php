@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace SiteFort\Modules\Cloud\Services;
 
 use SiteFort\Includes\InstallationScope;
+use SiteFort\Modules\Cloud\Service\CloudSettings;
+use SiteFort\Modules\Cloud\Service\ConsoleGate;
 
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;
@@ -360,6 +362,18 @@ class CommandQueue {
 		try {
 			$command = sanitize_text_field( (string) ( $record['command'] ?? '' ) );
 			$params = isset( $record['params'] ) && is_array( $record['params'] ) ? $record['params'] : [];
+			// Access can be revoked between acceptance and the worker run.
+			if ( ! ConsoleGate::is_access_independent_command( $command ) && ! ConsoleGate::access_allowed() ) {
+				$gate_allowed = ! empty( CloudSettings::get_all()['console_gate_allowed'] );
+				self::finalize_failure(
+					$command_id,
+					'console_disabled',
+					$gate_allowed ? 'CONSOLE_DISABLED' : 'CONSOLE_GATE_CLOSED',
+					[],
+					$notify
+				);
+				return true;
+			}
 			if ( ! self::mark_running( $command_id, $notify ) ) {
 				return false;
 			}

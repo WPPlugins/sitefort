@@ -215,6 +215,10 @@ class CloudScanService {
 				sitefort_log( '[SiteFort] check_hash failed: ' . $response->get_error_message() );
 				return $response;
 			}
+			// Safe verdicts need a real signature version.
+			if ( \SiteFort\Modules\Scanner\Queue\ScanQueue::is_placeholder_signature_version( (string) ( $response['signature_version'] ?? '' ) ) ) {
+				return new \WP_Error( 'api_server_error', __( 'Failed to retrieve malware signature version from Intel Engine', 'sitefort' ) );
+			}
 
             \SiteFort\Modules\Scanner\Service\ScanCachePolicy::check_versions( $this->scan_id, $response );
 			$hash_results            = $response['hash_results'] ?? [];
@@ -1088,16 +1092,17 @@ class CloudScanService {
 	 * @param array $file   File record.
 	 * @param array $result Hash check result.
 	 */
-	public function handle_verified_file( array $file, array $result ): void {
+	public function handle_verified_file( array $file, array $result ): bool {
 		if ( ! $this->is_clean_verdict( $file, $result, 'verified' ) ) {
-			if ( $this->transition_upload_required_file( $file ) ) {
+			$saved = $this->transition_upload_required_file( $file );
+			if ( $saved ) {
 				sitefort_log( '[SiteFort] Malformed verified hash verdict. Falling back to upload: ' . ( $file['file_path'] ?? '' ) );
 			}
-			return;
+			return $saved;
 		}
 
 		$file_path = (string) ( $file['file_path'] ?? '' );
-		$this->fsm->transition(
+		$transition = $this->fsm->transition(
 			(int) $file['id'],
 			'cloud_hash_check',
 			'verified',
@@ -1107,9 +1112,11 @@ class CloudScanService {
 				'scan_result'   => wp_json_encode( [ 'integrity' => $result['integrity'] ?? 'unassessed' ] ),
 			]
 		);
+		if ( is_wp_error( $transition ) ) { return false; }
         if ( ( $result['integrity'] ?? '' ) === 'matched' ) { $this->clear_integrity_findings_for_file( $file_path ); }
 
 		do_action( 'sitefort_verified_file_cached', $file['file_path'], $file['id'] );
+		return true;
 	}
 
 	/**
@@ -1118,16 +1125,17 @@ class CloudScanService {
 	 * @param array $file   File record.
 	 * @param array $result Hash check result.
 	 */
-	public function handle_safe_file( array $file, array $result ): void {
+	public function handle_safe_file( array $file, array $result ): bool {
 		if ( ! $this->is_clean_verdict( $file, $result, 'safe' ) ) {
-			if ( $this->transition_upload_required_file( $file ) ) {
+			$saved = $this->transition_upload_required_file( $file );
+			if ( $saved ) {
 				sitefort_log( '[SiteFort] Malformed safe hash verdict. Falling back to upload: ' . ( $file['file_path'] ?? '' ) );
 			}
-			return;
+			return $saved;
 		}
 
 		$file_path = (string) ( $file['file_path'] ?? '' );
-		$this->fsm->transition(
+		$transition = $this->fsm->transition(
 			(int) $file['id'],
 			'cloud_hash_check',
 			'safe',
@@ -1137,14 +1145,16 @@ class CloudScanService {
 				'scan_result'   => wp_json_encode( [ 'integrity' => $result['integrity'] ?? 'unassessed' ] ),
 			]
 		);
+		if ( is_wp_error( $transition ) ) { return false; }
         if ( ( $result['integrity'] ?? '' ) === 'matched' ) { $this->clear_integrity_findings_for_file( $file_path ); }
+		return true;
 	}
 
 	/**
 	 * Queue a file for upload, or mark SiteFort runtime data skipped.
 	 *
 	 * @param array<string,mixed> $file File record.
-	 * @return bool True when the file was queued for upload.
+	 * @return bool True when the state change was saved.
 	 */
 	private function transition_upload_required_file( array $file ): bool {
 		$file_id = (int) ( $file['id'] ?? 0 );
@@ -1174,7 +1184,7 @@ class CloudScanService {
 			} else {
 				$this->log_runtime_artifact_skipped( $file_path );
 			}
-			return false;
+			return ! is_wp_error( $transition );
 		}
 
 		$transition = $this->fsm->transition( $file_id, 'cloud_hash_check', 'pending_upload' );
@@ -1215,18 +1225,18 @@ class CloudScanService {
 	 * @param array $file   File record.
 	 * @param array $result Hash check result.
 	 */
-	public function handle_malicious_file( array $file, array $result ): void {
+	public function handle_malicious_file( array $file, array $result ): bool {
 		$data = [
 			'hash_status'   => 'malicious',
 			'error_message' => __('Blacklist hit: malicious hash', 'sitefort'),
 		];
 
-		$this->fsm->transition( (int) $file['id'], 'cloud_hash_check', 'malicious_detected', $data );
+		$detected = ( $file['state'] ?? '' ) === 'malicious_detected'
+			|| ! is_wp_error( $this->fsm->transition( (int) $file['id'], 'cloud_hash_check', 'malicious_detected', $data ) );
 
-		// Create malware finding
 		$this->create_malware_finding( $file, $result );
 
-		$this->fsm->transition( (int) $file['id'], 'malicious_detected', 'flagged' );
+		return $detected && ! is_wp_error( $this->fsm->transition( (int) $file['id'], 'malicious_detected', 'flagged' ) );
 	}
 
 	/**

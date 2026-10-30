@@ -171,6 +171,8 @@ class ScanOrchestrator {
 	private $queue_cache_time = 0;
 	/** @var int Epoch timestamp when cloud hash checks may resume. */
 	private int $cloud_retry_defer_until = 0;
+	private ?array $persistence_retry = null;
+	private bool $persistence_warning_logged = false;
 	private int $slice_started_at = 0;
 	private int $slice_budget_seconds = 0;
 
@@ -212,6 +214,7 @@ class ScanOrchestrator {
 	 * @return void
 	 */
 	public function reset_tick_caches(): void {
+		$this->persistence_retry           = null;
 		$this->rr_phase_cache              = null;
 		$this->hashing_complete_cache      = null;
 		$this->hashing_complete_cache_time = 0;
@@ -235,7 +238,7 @@ class ScanOrchestrator {
 
 		$now         = time();
 		$candidates  = [];
-		$defer_until = $this->get_cloud_retry_defer_until();
+		$defer_until = max( $this->get_cloud_retry_defer_until(), (int) ( $this->persistence_retry_state()['retry_at'] ?? 0 ) );
 		if ( $defer_until > $now ) {
 			$candidates[] = $defer_until;
 		}
@@ -526,7 +529,7 @@ class ScanOrchestrator {
 	 * @return bool
 	 */
 	public function has_file_worker_work(): bool {
-		if ( ! $this->is_file_index_complete() ) {
+		if ( ! $this->is_file_index_complete() || ! empty( $this->persistence_retry_state()['failed'] ) ) {
 			return true;
 		}
 
@@ -946,6 +949,100 @@ class ScanOrchestrator {
 		}
 
 		return false;
+	}
+
+	private function log_persistence_warning_once( string $message ): void {
+		if ( ! $this->persistence_warning_logged ) {
+			$this->persistence_warning_logged = true;
+			sitefort_log( $message );
+		}
+	}
+
+	private function persistence_retry_key(): string {
+		return 'sitefort_state_persistence_retry_' . $this->scan_id;
+	}
+
+	private function persistence_retry_state(): array {
+		if ( $this->persistence_retry === null ) {
+			$stored = InstallationScope::get_transient( $this->persistence_retry_key() );
+			$this->persistence_retry = is_array( $stored ) ? $stored : [];
+		}
+		return $this->persistence_retry;
+	}
+
+	private function needs_hash_persistence_retry( array $row ): bool {
+		$state = (string) ( $row['state'] ?? '' );
+		if ( $state === 'hash_complete' && (int) ( $row['available_at'] ?? 0 ) > time() ) {
+			return false; // Deferred manifest recheck.
+		}
+		return in_array( $state, [ 'hash_complete', 'cloud_hash_check', 'malicious_detected' ], true );
+	}
+
+	private function settle_hash_persistence( array $attempted, array $saved, array $uncertain, array $clean_paths = [], array $verified_paths = [] ): int {
+		$saved = array_fill_keys( array_map( 'intval', $saved ), true );
+		$failed = array_fill_keys( array_map( 'intval', $uncertain ), true );
+		if ( $failed ) {
+			$rows = $this->file_repository->get_by_ids( $this->scan_id, array_keys( $failed ) );
+			foreach ( $rows ?? [] as $row ) {
+				$id = (int) $row['id'];
+				if ( ! $this->needs_hash_persistence_retry( $row ) ) {
+					unset( $failed[$id] );
+					$saved[$id] = true;
+				}
+				if ( $row['state'] !== 'verified' ) { unset( $verified_paths[$id] ); }
+				$verdict = json_decode( (string) ( $row['scan_result'] ?? '' ), true );
+				if ( ! in_array( $row['state'], [ 'verified', 'safe' ], true ) || ( $verdict['integrity'] ?? '' ) !== 'matched' ) {
+					unset( $clean_paths[$id] );
+				}
+			}
+		}
+		$confirmed_paths = array_intersect_key( $clean_paths, $saved );
+		if ( $confirmed_paths ) {
+			$this->cloud_service->clear_integrity_findings_for_files( array_values( $confirmed_paths ) );
+		}
+		foreach ( array_intersect_key( $verified_paths, $saved ) as $id => $path ) {
+			do_action( 'sitefort_verified_file_cached', $path, $id );
+		}
+		$this->record_persistence_result( $attempted, array_keys( $failed ) );
+		return count( $saved );
+	}
+
+	private function record_persistence_result( array $attempted, array $failed ): void {
+		if ( ! $attempted ) { return; }
+		$previous = $this->persistence_retry_state();
+		$remaining = array_values( array_unique( array_merge(
+			array_diff( $previous['failed'] ?? [], $attempted ), $failed
+		) ) );
+		if ( ! $remaining ) {
+			if ( $previous ) { InstallationScope::delete_transient( $this->persistence_retry_key() ); }
+			$this->persistence_retry = [];
+			return;
+		}
+		$attempt = (int) ( $previous['attempt'] ?? 0 ) + ( $failed ? 1 : 0 );
+		$this->persistence_retry = [
+			'failed' => array_slice( $remaining, 0, self::MAX_HASH_CHECK_BATCH ),
+			'attempt' => $attempt,
+			'retry_at' => $failed ? time() + ( $attempt === 1 ? 5 : 15 ) : (int) $previous['retry_at'],
+		];
+		if ( $this->persistence_retry === $previous ) { return; }
+		$stored = InstallationScope::set_transient( $this->persistence_retry_key(), $this->persistence_retry, DAY_IN_SECONDS );
+		if ( $failed ) {
+			sitefort_log( sprintf( '[SiteFort] File-state persistence attempt %d failed for %d files; sample IDs: %s',
+				$attempt, count( $remaining ), implode( ',', array_slice( $remaining, 0, 5 ) ) ) );
+		}
+		if ( $attempt >= 3 || ( $stored === false && InstallationScope::get_transient( $this->persistence_retry_key() ) !== $this->persistence_retry ) ) {
+			$this->persistence_retry['attempt'] = 3;
+			$this->fail_state_persistence();
+		}
+	}
+
+	private function fail_state_persistence(): void {
+		ScanQueue::fail(
+			__( 'The scan stopped because file results could not be saved. Please retry after checking the site database.', 'sitefort' ),
+			[ 'error_code' => 'state_persistence_failed', 'stage' => 'hash_check',
+			  'failure_origin' => 'local', 'retryable' => true ],
+			$this->scan_id
+		);
 	}
 
 	private function cloud_retry_defer_key(): string {
@@ -1373,15 +1470,44 @@ class ScanOrchestrator {
 			return 0;
 		}
 
-		$files = $this->fsm->get_cloud_check_ready_files_by_state( $this->scan_id, 'hash_complete', $limit );
+		$this->persistence_warning_logged = false;
+		$retry = $this->persistence_retry_state();
+		if ( ! empty( $retry['failed'] ) ) {
+			if ( (int) $retry['attempt'] >= 3 ) {
+				$this->fail_state_persistence();
+				return 0;
+			}
+			if ( (int) $retry['retry_at'] > time() ) { return 0; }
+			$files = $this->file_repository->get_by_ids( $this->scan_id, $retry['failed'] );
+			if ( $files === null ) {
+				$this->record_persistence_result( $retry['failed'], $retry['failed'] );
+				return 0;
+			}
+			$files = array_values( array_filter( $files, [ $this, 'needs_hash_persistence_retry' ] ) );
+			$remaining = array_map( 'intval', array_column( $files, 'id' ) );
+			$missing = array_diff( $retry['failed'], $remaining );
+			$this->record_persistence_result( $missing, [] );
+			// Detected malware only needs flagging; a fresh hash check cannot leave this state.
+			$detected = array_filter( $files, fn( $file ) => $file['state'] === 'malicious_detected' );
+			if ( $detected ) {
+				$flagged = [];
+				$unsaved = [];
+				foreach ( $detected as $file ) {
+					$result = json_decode( (string) ( $file['scan_result'] ?? '' ), true ) ?: [];
+					if ( $this->cloud_service->handle_malicious_file( $file, $result ) ) { $flagged[] = $file['id']; } else { $unsaved[] = $file['id']; }
+				}
+				return $this->settle_hash_persistence( array_merge( $flagged, $unsaved ), $flagged, $unsaved );
+			}
+		} else {
+			$files = $this->fsm->get_cloud_check_ready_files_by_state( $this->scan_id, 'hash_complete', $limit );
 
-		if ( count( $files ) < $limit ) {
-			$stuck = $this->fsm->get_cloud_check_ready_files_by_state( $this->scan_id, 'cloud_hash_check', $limit - count( $files ) );
-			if ( ! empty( $stuck ) ) {
-				$files = array_merge( $files, $stuck );
+			if ( count( $files ) < $limit ) {
+				$stuck = $this->fsm->get_cloud_check_ready_files_by_state( $this->scan_id, 'cloud_hash_check', $limit - count( $files ) );
+				if ( ! empty( $stuck ) ) {
+					$files = array_merge( $files, $stuck );
+				}
 			}
 		}
-
 		if ( empty( $files ) ) {
 			return 0;
 		}
@@ -1391,29 +1517,42 @@ class ScanOrchestrator {
 		$hashing_idle = $this->is_hash_production_idle();
 		$file_index_complete = $this->is_file_index_complete();
 		$min_flush = (int) max( 1, $limit / 5 ); // Flush at 20% of window, not 100%
-		if ( count( $files ) < $min_flush && ( ! $hashing_idle || ! $file_index_complete ) ) {
+		if ( empty( $retry['failed'] ) && count( $files ) < $min_flush && ( ! $hashing_idle || ! $file_index_complete ) ) {
 			return 0;
 		}
 
-		$files = $this->refresh_stale_hash_snapshots( $files );
+		$pre_failed = [];
+		$pre_saved = [];
+		$files = $this->refresh_stale_hash_snapshots( $files, $pre_failed, $pre_saved );
+		if ( $pre_failed ) {
+			return $this->settle_hash_persistence( array_merge( $pre_saved, $pre_failed ), $pre_saved, $pre_failed );
+		}
+		$this->record_persistence_result( $pre_saved, [] );
 		if ( empty( $files ) ) {
-			return 0;
+			return count( $pre_saved );
 		}
 
 		$hashable_files = [];
-		$size_skips     = 0;
+		$size_saved = [];
 		foreach ( $files as $file ) {
 			if ( (int) ( $file['file_size'] ?? 0 ) > CloudScanService::MAX_HASH_CHECK_FILE_SIZE ) {
 				if ( $this->hash_service->skip_oversized_file( $this->scan_id, $file, (string) ( $file['state'] ?? 'hash_complete' ) ) ) {
-					$size_skips++;
+					$size_saved[] = (int) $file['id'];
+				} else {
+					$pre_failed[] = (int) $file['id'];
 				}
 				continue;
 			}
 			$hashable_files[] = $file;
 		}
 		$files = $hashable_files;
+		if ( $pre_failed ) {
+			return count( $pre_saved ) + $this->settle_hash_persistence( array_merge( $size_saved, $pre_failed ), $size_saved, $pre_failed );
+		}
+		$this->record_persistence_result( $size_saved, [] );
+		$skipped = count( $pre_saved ) + count( $size_saved );
 		if ( empty( $files ) ) {
-			return $size_skips;
+			return $skipped;
 		}
 
 		$result = $this->cloud_service->check_hash( $files );
@@ -1455,196 +1594,192 @@ class ScanOrchestrator {
 		// Clean-verdict fast path groups: status => from_state => file ids.
 		$clean_groups = [];
 		$clean_paths  = [];
+		$verified_paths = [];
+		$saved_ids = [];
+		$uncertain = [];
+		$credit_skipped = 0;
 
 		foreach ( $files as $file ) {
-			// A file or any package can change while the cloud request is in flight.
-			if ( ! $this->collector->file_state_snapshot_matches_current( $file ) ) {
-				$this->refresh_stale_hash_snapshots( [ $file ] );
-				continue;
-			}
-			$file_path = $file['file_path'];
-			$verdict   = $hash_results[ $file_path ] ?? null;
-			$file_hash_status = sanitize_key( (string) ( $file['hash_status'] ?? '' ) );
-			$file_error_code  = sanitize_key( (string) ( $file['error_code'] ?? '' ) );
-			$is_fake_image_candidate = $file_hash_status === IssueType::FAKE_IMAGE
-				|| strpos( $file_hash_status, 'fake_image_' ) === 0
-				|| $file_error_code === 'image_type_mismatch';
-
-			if ( ! $verdict ) {
-				$this->transition_upload_required_file( $file, (string) $file['state'] );
-				continue;
-			}
-
-			$status = $verdict['status'] ?? 'unknown';
-
-			// Plain verified/safe verdicts are bulk-finalized after the loop.
-			// Special cases (fake image, runtime artifact, stale signature,
-			// proof failure) fall through to the per-file path.
-			if (
-				! $is_fake_image_candidate
-				&& in_array( $status, [ 'verified', 'safe' ], true )
-				&& ! DataDirectoryProtection::is_runtime_artifact_path( $file_path )
-			) {
-				$safe_signature_stale = 'safe' === $status && (
-					empty( $signature_version )
-					|| 'unknown' === $signature_version
-					|| ( ! empty( $verdict['signature_version'] ) && $verdict['signature_version'] !== $signature_version )
-				);
-
-				if ( ! $safe_signature_stale && $this->cloud_service->is_clean_verdict( $file, $verdict, $status ) ) {
-                    $integrity = (string) ( $verdict['integrity'] ?? 'unassessed' );
-                    $clean_groups[ $status . ':' . $integrity ][ (string) $file['state'] ][] = (int) $file['id'];
-                    if ( $integrity === 'matched' ) { $clean_paths[] = $file_path; }
-					if ( 'verified' === $status ) {
-						do_action( 'sitefort_verified_file_cached', $file['file_path'], $file['id'] );
-					}
+			$id = (int) $file['id'];
+			$saved = false;
+			$bulk = false;
+			try {
+				// A file or any package can change while the cloud request is in flight.
+				if ( ! $this->collector->file_state_snapshot_matches_current( $file ) ) {
+					$drift_failed = [];
+					$this->refresh_stale_hash_snapshots( [ $file ], $drift_failed );
+					$saved = empty( $drift_failed );
 					continue;
 				}
-			}
+				$file_path = $file['file_path'];
+				$verdict   = $hash_results[ $file_path ] ?? null;
+				$file_hash_status = sanitize_key( (string) ( $file['hash_status'] ?? '' ) );
+				$file_error_code  = sanitize_key( (string) ( $file['error_code'] ?? '' ) );
+				$is_fake_image_candidate = $file_hash_status === IssueType::FAKE_IMAGE
+					|| strpos( $file_hash_status, 'fake_image_' ) === 0
+					|| $file_error_code === 'image_type_mismatch';
 
-			// Persist hash verdict to guarantee repair eligibility survives deep-scan path.
-			$verdict_payload = $this->merge_manifest_pending_recheck_metadata( $file, $verdict );
-			if ( $file['state'] !== 'cloud_hash_check' ) {
-				$transition = $this->fsm->transition(
-					(int) $file['id'],
-					'hash_complete',
-					'cloud_hash_check',
-					[
-						'hash_status'           => $status,
-						'scanned_with_signature'=> $signature_version,
-						'scan_result'           => wp_json_encode( $verdict_payload ),
-						'error_code'            => null,
-						'error_message'         => null,
-						'available_at'          => 0,
-					]
-				);
-				if ( is_wp_error( $transition ) ) {
-					sitefort_log( sprintf(
-						'[SiteFort] Cloud hash state transition failed for %s: %s',
-						$file_path !== '' ? $file_path : '(unknown)',
-						$transition->get_error_message()
-					) );
+				if ( ! $verdict ) {
+					$saved = $this->transition_upload_required_file( $file, (string) $file['state'] );
 					continue;
 				}
-			} else {
-				$this->file_repository->update(
-					(int) $file['id'],
-					[
-						'hash_status'           => $status,
-						'scanned_with_signature'=> $signature_version,
-						'scan_result'           => wp_json_encode( $verdict_payload ),
-						'error_code'            => null,
-						'error_message'         => null,
-						'available_at'          => 0,
-					]
-				);
-			}
 
-			if ( DataDirectoryProtection::is_runtime_artifact_path( $file_path ) && $status !== 'malicious' ) {
-				$this->transition_upload_required_file( $file, 'cloud_hash_check', [ 'hash_status' => $status ] );
-				continue;
-			}
+				$status = $verdict['status'] ?? 'unknown';
 
-			switch ( $status ) {
-				case 'verified':
-					if ( $is_fake_image_candidate ) {
-						$this->transition_upload_required_file(
-							$file,
-							'cloud_hash_check',
-							[
-								'hash_status'   => 'fake_image_verified_hash',
-								'error_code'    => 'image_type_mismatch',
-								'error_message' => __('Image validation failed locally; verified hash response bypassed for full cloud analysis', 'sitefort'),
-							]
-						);
+				// Plain verified/safe verdicts are bulk-finalized after the loop.
+				if (
+					! $is_fake_image_candidate
+					&& in_array( $status, [ 'verified', 'safe' ], true )
+					&& ! DataDirectoryProtection::is_runtime_artifact_path( $file_path )
+				) {
+					$safe_signature_stale = 'safe' === $status && (
+						empty( $signature_version )
+						|| 'unknown' === $signature_version
+						|| ( ! empty( $verdict['signature_version'] ) && $verdict['signature_version'] !== $signature_version )
+					);
+
+					if ( ! $safe_signature_stale && $this->cloud_service->is_clean_verdict( $file, $verdict, $status ) ) {
+	                    $integrity = (string) ( $verdict['integrity'] ?? 'unassessed' );
+	                    $clean_groups[ $status . ':' . $integrity ][ (string) $file['state'] ][] = (int) $file['id'];
+	                    if ( $integrity === 'matched' ) { $clean_paths[$id] = $file_path; }
+						if ( $status === 'verified' ) { $verified_paths[$id] = $file_path; }
+						$bulk = true;
+						continue;
+					}
+				}
+
+				// Persist hash verdict to guarantee repair eligibility survives deep-scan path.
+				$verdict_payload = $this->merge_manifest_pending_recheck_metadata( $file, $verdict );
+				$verdict_meta = [
+					'hash_status'           => $status,
+					'scanned_with_signature'=> $signature_version,
+					'scan_result'           => wp_json_encode( $verdict_payload ),
+					'error_code'            => null,
+					'error_message'         => null,
+					'available_at'          => 0,
+				];
+				$metadata_saved = $file['state'] !== 'cloud_hash_check'
+					? ! is_wp_error( $this->fsm->transition( (int) $file['id'], 'hash_complete', 'cloud_hash_check', $verdict_meta ) )
+					: (bool) $this->file_repository->update( (int) $file['id'], $verdict_meta );
+				if ( ! $metadata_saved ) { continue; }
+
+				if ( DataDirectoryProtection::is_runtime_artifact_path( $file_path ) && $status !== 'malicious' ) {
+					$saved = $this->transition_upload_required_file( $file, 'cloud_hash_check', [ 'hash_status' => $status ] );
+					continue;
+				}
+
+				// Pending manifests are rechecked later and may verify without deep analysis.
+				if ( $status !== 'manifest_pending' && ( ! empty( $verdict['deep_scan_blocked'] ) || (string) ( $verdict['blocked_reason'] ?? '' ) === 'limit_reached' ) ) {
+					$saved = $this->handle_credit_blocked_file( $file, $status, $verdict, $is_fake_image_candidate );
+					if ( $saved ) { $credit_skipped++; }
+					continue;
+				}
+
+				switch ( $status ) {
+					case 'verified':
+						if ( $is_fake_image_candidate ) {
+							$saved = $this->transition_upload_required_file(
+								$file,
+								'cloud_hash_check',
+								[
+									'hash_status'   => 'fake_image_verified_hash',
+									'error_code'    => 'image_type_mismatch',
+									'error_message' => __('Image validation failed locally; verified hash response bypassed for full cloud analysis', 'sitefort'),
+								]
+							);
+							break;
+						}
+						$saved = $this->cloud_service->handle_verified_file( $file, $verdict );
+						break;
+					case 'modified':
+						if ( $is_fake_image_candidate ) {
+							$saved = $this->transition_upload_required_file(
+								$file,
+								'cloud_hash_check',
+								[
+									'hash_status'   => 'fake_image_modified_hash',
+									'error_code'    => 'image_type_mismatch',
+									'error_message' => __('Image validation failed locally; modified hash response bypassed for full cloud analysis', 'sitefort'),
+								]
+							);
+							break;
+						}
+						$this->cloud_service->handle_modified_file( $file, $verdict );
+						$saved = $this->transition_upload_required_file( $file, 'cloud_hash_check', [ 'hash_status' => $status ] );
+						break;
+					case 'unknown':
+						if ( $is_fake_image_candidate ) {
+							$saved = $this->transition_upload_required_file(
+								$file,
+								'cloud_hash_check',
+								[
+									'hash_status'   => 'fake_image_unknown_hash',
+									'error_code'    => 'image_type_mismatch',
+									'error_message' => __('Image validation failed locally; unknown hash response bypassed for full cloud analysis', 'sitefort'),
+								]
+							);
+							break;
+						}
+						$this->cloud_service->handle_unknown_file( $file, $verdict );
+						$saved = $this->transition_upload_required_file( $file, 'cloud_hash_check', [ 'hash_status' => $status ] );
+						break;
+					case 'safe':
+						if ( $is_fake_image_candidate ) {
+							$saved = $this->transition_upload_required_file(
+								$file,
+								'cloud_hash_check',
+								[
+									'hash_status'   => 'fake_image_safe_hash',
+									'error_code'    => 'image_type_mismatch',
+									'error_message' => __('Image validation failed locally; safe hash response bypassed for full cloud analysis', 'sitefort'),
+								]
+							);
+							break;
+						}
+						if ( empty( $signature_version ) || $signature_version === 'unknown' ) {
+							$saved = $this->transition_upload_required_file( $file, 'cloud_hash_check', [ 'hash_status' => 'safe_stale' ] );
+							break;
+						}
+						if ( ! empty( $verdict['signature_version'] ) && $verdict['signature_version'] !== $signature_version ) {
+							$saved = $this->transition_upload_required_file( $file, 'cloud_hash_check', [ 'hash_status' => 'safe_stale' ] );
+							break;
+						}
+						$saved = $this->cloud_service->handle_safe_file( $file, $verdict );
+						break;
+					case 'malicious':
+						$saved = $this->cloud_service->handle_malicious_file( $file, $verdict );
+						break;
+					case 'too_large':
+						$saved = $this->hash_service->skip_oversized_file( $this->scan_id, $file, 'cloud_hash_check' );
+						break;
+					case 'low_confidence_unknown':
+						if ( $is_fake_image_candidate || ! empty( $verdict['needs_upload'] ) ) {
+							$saved = $this->transition_upload_required_file( $file, 'cloud_hash_check', [ 'hash_status' => $status ] );
+							break;
+						}
+						$saved = $this->skip_cloud_policy_file( $file, 'cloud_hash_check', $status, $verdict );
+						break;
+					case 'manifest_pending':
+						if ( $is_fake_image_candidate || ! empty( $verdict['needs_upload'] ) ) {
+							$saved = $this->transition_upload_required_file( $file, 'cloud_hash_check', [ 'hash_status' => $status ] );
+							break;
+						}
+						$saved = $this->defer_manifest_pending_file( $file, $verdict_payload );
+						break;
+					default:
+						if ( empty( $verdict['needs_upload'] ) ) {
+							$saved = $this->skip_cloud_policy_file( $file, 'cloud_hash_check', $status, $verdict );
+							break;
+						}
+						$saved = $this->transition_upload_required_file( $file, 'cloud_hash_check', [ 'hash_status' => $status ] );
 						break;
 					}
-					$this->cloud_service->handle_verified_file( $file, $verdict );
-					break;
-				case 'modified':
-					if ( $is_fake_image_candidate ) {
-						$this->transition_upload_required_file(
-							$file,
-							'cloud_hash_check',
-							[
-								'hash_status'   => 'fake_image_modified_hash',
-								'error_code'    => 'image_type_mismatch',
-								'error_message' => __('Image validation failed locally; modified hash response bypassed for full cloud analysis', 'sitefort'),
-							]
-						);
-						break;
-					}
-					$this->cloud_service->handle_modified_file( $file, $verdict );
-					$this->transition_upload_required_file( $file, 'cloud_hash_check', [ 'hash_status' => $status ] );
-					break;
-				case 'unknown':
-					if ( $is_fake_image_candidate ) {
-						$this->transition_upload_required_file(
-							$file,
-							'cloud_hash_check',
-							[
-								'hash_status'   => 'fake_image_unknown_hash',
-								'error_code'    => 'image_type_mismatch',
-								'error_message' => __('Image validation failed locally; unknown hash response bypassed for full cloud analysis', 'sitefort'),
-							]
-						);
-						break;
-					}
-					$this->cloud_service->handle_unknown_file( $file, $verdict );
-					$this->transition_upload_required_file( $file, 'cloud_hash_check', [ 'hash_status' => $status ] );
-					break;
-				case 'safe':
-					if ( $is_fake_image_candidate ) {
-						$this->transition_upload_required_file(
-							$file,
-							'cloud_hash_check',
-							[
-								'hash_status'   => 'fake_image_safe_hash',
-								'error_code'    => 'image_type_mismatch',
-								'error_message' => __('Image validation failed locally; safe hash response bypassed for full cloud analysis', 'sitefort'),
-							]
-						);
-						break;
-					}
-					if ( empty( $signature_version ) || $signature_version === 'unknown' ) {
-						$this->transition_upload_required_file( $file, 'cloud_hash_check', [ 'hash_status' => 'safe_stale' ] );
-						break;
-					}
-					if ( ! empty( $verdict['signature_version'] ) && $verdict['signature_version'] !== $signature_version ) {
-						$this->transition_upload_required_file( $file, 'cloud_hash_check', [ 'hash_status' => 'safe_stale' ] );
-						break;
-					}
-					$this->cloud_service->handle_safe_file( $file, $verdict );
-					break;
-				case 'malicious':
-					$this->cloud_service->handle_malicious_file( $file, $verdict );
-					break;
-				case 'too_large':
-					$this->hash_service->skip_oversized_file( $this->scan_id, $file, 'cloud_hash_check' );
-					break;
-				case 'low_confidence_unknown':
-					if ( $is_fake_image_candidate || ! empty( $verdict['needs_upload'] ) ) {
-						$this->transition_upload_required_file( $file, 'cloud_hash_check', [ 'hash_status' => $status ] );
-						break;
-					}
-					$this->skip_cloud_policy_file( $file, 'cloud_hash_check', $status, $verdict );
-					break;
-				case 'manifest_pending':
-					if ( $is_fake_image_candidate || ! empty( $verdict['needs_upload'] ) ) {
-						$this->transition_upload_required_file( $file, 'cloud_hash_check', [ 'hash_status' => $status ] );
-						break;
-					}
-					$this->defer_manifest_pending_file( $file, $verdict_payload );
-					break;
-				default:
-					if ( empty( $verdict['needs_upload'] ) ) {
-						$this->skip_cloud_policy_file( $file, 'cloud_hash_check', $status, $verdict );
-						break;
-					}
-					$this->transition_upload_required_file( $file, 'cloud_hash_check', [ 'hash_status' => $status ] );
-					break;
+			} finally {
+				if ( ! $bulk ) {
+					if ( $saved ) { $saved_ids[] = $id; } else { $uncertain[] = $id; }
 				}
 			}
+		}
 
 		// One bulk UPDATE per status/from-state group, then chunked finding cleanup.
 		foreach ( $clean_groups as $clean_group => $state_groups ) {
@@ -1663,20 +1798,17 @@ class ScanOrchestrator {
 						'available_at'           => 0,
 					]
 				);
-				if ( $updated !== count( $ids ) ) {
-					sitefort_log( sprintf(
-						'[SiteFort] Clean-verdict bulk transition updated %d of %d files (%s -> %s); missed rows will be retried next slice.',
-						$updated,
-						count( $ids ),
-						(string) $from_state,
-						(string) $clean_status
-					) );
+				if ( $updated === count( $ids ) ) {
+					$saved_ids = array_merge( $saved_ids, $ids );
+				} else {
+					$uncertain = array_merge( $uncertain, $ids );
 				}
 			}
 		}
-		if ( ! empty( $clean_paths ) ) {
-			$this->cloud_service->clear_integrity_findings_for_files( $clean_paths );
-		}
+		$progress = $this->settle_hash_persistence(
+			array_column( $files, 'id' ), $saved_ids, $uncertain, $clean_paths, $verified_paths
+		);
+		$this->log_deep_analysis_credit_skip( $credit_skipped );
 
 		// Accumulate unindexed WP core versions seen during this batch.
 		$unindexed = $result['unindexed_wp_versions'] ?? [];
@@ -1687,11 +1819,9 @@ class ScanOrchestrator {
 			InstallationScope::set_transient( $tkey, $merged, 7 * DAY_IN_SECONDS );
 		}
 
-		// Credit exhaustion only disables post-hash deep analysis. Hash-check and
-		// unrelated scanner components continue, and upload-required files become
-		// terminal skipped states with an explicit deep-analysis reason.
+		// Balance only; blocked files were skipped per file above.
 		if ( ! empty( $result['credit_limit_reached'] ) ) {
-			$this->apply_deep_analysis_credit_exhaustion(
+			$this->persist_credit_exhaustion_fields(
 				[
 					'credits_remaining'  => $result['credits_remaining'] ?? null,
 					'credits_total'      => $result['credits_total'] ?? null,
@@ -1701,7 +1831,20 @@ class ScanOrchestrator {
 			);
 		}
 
-		return count( $files ) + $size_skips;
+		return $progress + $skipped;
+	}
+
+	private function handle_credit_blocked_file( array $file, string $status, array $verdict, bool $fake_image ): bool {
+		// Integrity findings still apply without deep analysis.
+		if ( ! $fake_image ) {
+			if ( $status === 'modified' ) {
+				$this->cloud_service->handle_modified_file( $file, $verdict );
+			} elseif ( $status === 'unknown' ) {
+				$this->cloud_service->handle_unknown_file( $file, $verdict );
+			}
+		}
+		$file['state'] = 'cloud_hash_check';
+		return $this->skip_files_for_deep_analysis_credit_exhaustion( [ $file ] ) === 1;
 	}
 
 	/**
@@ -1710,33 +1853,32 @@ class ScanOrchestrator {
 	 * @param array<string,mixed> $file
 	 * @param string              $from_state
 	 * @param array<string,mixed> $data
-	 * @return void
+	 * @return bool
 	 */
-	private function transition_upload_required_file( array $file, string $from_state, array $data = [] ): void {
+	private function transition_upload_required_file( array $file, string $from_state, array $data = [] ): bool {
 		$file_id = (int) ( $file['id'] ?? 0 );
 		if ( $file_id <= 0 ) {
-			return;
+			return false;
 		}
 
 		$file_path = (string) ( $file['file_path'] ?? '' );
 		if ( DataDirectoryProtection::is_runtime_artifact_path( $file_path ) ) {
-			$this->skip_runtime_artifact_file( $file, $from_state, $data );
-			return;
+			return $this->skip_runtime_artifact_file( $file, $from_state, $data );
 		}
 		if ( (int) ( $file['file_size'] ?? 0 ) > CloudScanService::MAX_UPLOAD_FILE_SIZE ) {
-			$this->skip_oversized_upload_file( $file, $from_state, $data );
-			return;
+			return $this->skip_oversized_upload_file( $file, $from_state, $data );
 		}
 
 		$transition = $this->fsm->transition( $file_id, $from_state, 'pending_upload', $data );
 		if ( is_wp_error( $transition ) ) {
-			sitefort_log( sprintf(
+			$this->log_persistence_warning_once( sprintf(
 				'[SiteFort] Upload-required transition failed for %s from %s: %s',
 				$file_path !== '' ? $file_path : '(unknown)',
 				$from_state,
 				$transition->get_error_message()
 			) );
 		}
+		return ! is_wp_error( $transition );
 	}
 
 	/**
@@ -1774,7 +1916,7 @@ class ScanOrchestrator {
 			)
 		);
 		if ( is_wp_error( $transition ) ) {
-			sitefort_log( sprintf( '[SiteFort] Oversized upload skip failed for %s: %s', $file_path !== '' ? $file_path : '(unknown)', $transition->get_error_message() ) );
+			$this->log_persistence_warning_once( sprintf( '[SiteFort] Oversized upload skip failed for %s: %s', $file_path !== '' ? $file_path : '(unknown)', $transition->get_error_message() ) );
 			return false;
 		}
 
@@ -1886,7 +2028,7 @@ class ScanOrchestrator {
 			)
 		);
 		if ( is_wp_error( $transition ) ) {
-			sitefort_log( sprintf(
+			$this->log_persistence_warning_once( sprintf(
 				'[SiteFort] Runtime artifact skip transition failed for %s from %s: %s',
 				$file_path !== '' ? $file_path : '(unknown)',
 				$from_state,
@@ -1948,14 +2090,6 @@ class ScanOrchestrator {
 			$message = __( 'Low-priority manifest miss suppressed pending stronger evidence.', 'sitefort' );
 		}
 
-		// Files the cloud refused for deep analysis because the credit ceiling was hit are
-		// accounted as credit skips (not generic policy skips) so the "files not inspected"
-		// count on the scanner page stays accurate.
-		if ( ! empty( $verdict['deep_scan_blocked'] ) || (string) ( $verdict['blocked_reason'] ?? '' ) === 'limit_reached' ) {
-			$reason  = self::DEEP_ANALYSIS_CREDIT_SKIP_REASON;
-			$message = __( 'Deep threat analysis requires cloud credits. Credits are exhausted, so this file was skipped for deep analysis while the rest of the scan continues.', 'sitefort' );
-		}
-
 		$transition = $this->fsm->transition(
 			$file_id,
 			$from_state,
@@ -1970,7 +2104,7 @@ class ScanOrchestrator {
 			]
 		);
 		if ( is_wp_error( $transition ) ) {
-			sitefort_log( sprintf(
+			$this->log_persistence_warning_once( sprintf(
 				'[SiteFort] Cloud policy skip transition failed for %s from %s: %s',
 				$file_path !== '' ? $file_path : '(unknown)',
 				$from_state,
@@ -2027,7 +2161,7 @@ class ScanOrchestrator {
 				]
 			);
 			if ( is_wp_error( $transition ) ) {
-				sitefort_log( sprintf(
+				$this->log_persistence_warning_once( sprintf(
 					'[SiteFort] Manifest-pending retry-limit recheck transition failed for %s: %s',
 					$file_path !== '' ? $file_path : '(unknown)',
 					$transition->get_error_message()
@@ -2063,7 +2197,7 @@ class ScanOrchestrator {
 			]
 		);
 		if ( is_wp_error( $transition ) ) {
-			sitefort_log( sprintf(
+			$this->log_persistence_warning_once( sprintf(
 				'[SiteFort] Manifest-pending recheck transition failed for %s: %s',
 				$file_path !== '' ? $file_path : '(unknown)',
 				$transition->get_error_message()
@@ -2103,7 +2237,7 @@ class ScanOrchestrator {
 	 * @param array<int,array<string,mixed>> $files
 	 * @return array<int,array<string,mixed>>
 	 */
-	private function refresh_stale_hash_snapshots( array $files ): array {
+	private function refresh_stale_hash_snapshots( array $files, array &$failed = [], array &$saved = [] ): array {
 		$ready = [];
 
 		foreach ( $files as $file ) {
@@ -2116,7 +2250,7 @@ class ScanOrchestrator {
 
 			$absolute_path = ABSPATH . $path;
 			if ( ! is_file( $absolute_path ) || ! is_readable( $absolute_path ) ) {
-				$this->fsm->transition(
+				$transition = $this->fsm->transition(
 					$id,
 					$state,
 					'error',
@@ -2125,6 +2259,7 @@ class ScanOrchestrator {
 						'error_message' => __('File missing or unreadable before cloud hash check', 'sitefort'),
 					]
 				);
+				if ( is_wp_error( $transition ) ) { $failed[] = $id; } else { $saved[] = $id; }
 				continue;
 			}
 
@@ -2135,7 +2270,7 @@ class ScanOrchestrator {
 
 			$refreshed = $this->collector->build_hash_snapshot( $path, $absolute_path );
 			if ( empty( $refreshed['stable'] ) || false === ( $refreshed['hash'] ?? false ) ) {
-				$this->fsm->transition(
+				$transition = $this->fsm->transition(
 					$id,
 					$state,
 					'scan_skipped',
@@ -2145,6 +2280,7 @@ class ScanOrchestrator {
 						'error_message' => __('File changed during scan before cloud hash check; rerun after updates finish', 'sitefort'),
 					]
 				);
+				if ( is_wp_error( $transition ) ) { $failed[] = $id; } else { $saved[] = $id; }
 				$this->log_scan_warning( '[Skipped] ' . $path . ' - file changed during scan before cloud hash check' );
 				continue;
 			}
@@ -2183,6 +2319,7 @@ class ScanOrchestrator {
 
 			$result = $this->fsm->transition( $id, $state, 'hash_complete', $update );
 			if ( is_wp_error( $result ) ) {
+				$failed[] = $id;
 				$this->log_scan_warning( '[SiteFort] Failed to refresh stale hash snapshot for ' . $path . ': ' . $result->get_error_message() );
 				continue;
 			}
@@ -2207,21 +2344,21 @@ class ScanOrchestrator {
 		return self::DEEP_ANALYSIS_CREDIT_SUMMARY_LOG_PREFIX . $this->scan_id;
 	}
 
-	private function is_deep_analysis_credit_exhausted(): bool {
-		return (bool) InstallationScope::get_transient( $this->deep_analysis_credit_transient_key() );
-	}
-
 	private function guard_deep_analysis_upload_credit_exhausted(): bool {
-		if ( ! $this->is_deep_analysis_credit_exhausted() ) {
+		// Only an upload refusal blocks; boolean flags were preflight balances.
+		$reason = InstallationScope::get_transient( $this->deep_analysis_credit_transient_key() );
+		if ( $reason !== 'upload_refused' ) {
+			if ( $reason ) {
+				InstallationScope::delete_transient( $this->deep_analysis_credit_transient_key() );
+			}
 			return false;
 		}
-
 		$this->skip_pending_deep_analysis_files_for_credit_exhaustion();
 		return true;
 	}
 
 	private function mark_deep_analysis_credit_exhausted(): void {
-		InstallationScope::set_transient( $this->deep_analysis_credit_transient_key(), true, DAY_IN_SECONDS );
+		InstallationScope::set_transient( $this->deep_analysis_credit_transient_key(), 'upload_refused', DAY_IN_SECONDS );
 		InstallationScope::delete_transient( 'sitefort_credit_exhausted_' . $this->scan_id );
 	}
 
@@ -2915,6 +3052,7 @@ class ScanOrchestrator {
 	 * Helper to check if hashing is done.
 	 */
 	private function check_hashing_complete(): bool {
+		if ( ! empty( $this->persistence_retry_state()['failed'] ) ) { return false; }
 		if ( $this->hashing_complete_cache === true ) {
 			return true;
 		}

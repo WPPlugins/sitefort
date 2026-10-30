@@ -61,7 +61,7 @@ class ScanQueueRepository {
             $params[] = $lease_token;
             $params[] = time();
         }
-        // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared,WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Validated table identifier, fixed predicates, prepared values.
+        // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared,WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,PluginCheck.Security.DirectDB.UnescapedDBParameter -- Validated table identifier, fixed predicates, prepared values.
         $result = $wpdb->query( $wpdb->prepare( $sql, $params ) );
         self::invalidate_active_job_cache();
         return 1 === $result;

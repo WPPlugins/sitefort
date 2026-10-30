@@ -36,6 +36,7 @@ class CommandExecutor {
 			'scan.stop',
 			'finding.ignore',
 			'finding.unignore',
+			'finding.mark_fixed',
 			'plugin.update',
 			'plugin.toggle',
 			'theme.update',
@@ -81,6 +82,7 @@ class CommandExecutor {
 			'scan.stop',
 			'finding.ignore',
 			'finding.unignore',
+			'finding.mark_fixed',
 			'plugin.toggle',
 			'theme.switch',
 			'hardening.apply',
@@ -166,6 +168,8 @@ class CommandExecutor {
 				return $this->finding_ignore( $params );
 			case 'finding.unignore':
 				return $this->finding_unignore( $params );
+			case 'finding.mark_fixed':
+				return $this->finding_mark_fixed( $params );
 			case 'plugin.update':
 				return $this->plugin_update( $params );
 			case 'plugin.toggle':
@@ -414,6 +418,49 @@ class CommandExecutor {
 		}
 
 		return [ 'ok' => true, 'issue_hash' => $issue_hash, 'finding_state' => 'active' ];
+	}
+
+	/**
+	 * Remove one finding the operator fixed outside SiteFort. The next scan re-detects it if still present.
+	 *
+	 * @param array<string,mixed> $params
+	 * @return array<string,mixed>
+	 */
+	private function finding_mark_fixed( array $params ): array {
+		$issue_hash = $this->resolve_issue_hash( $params );
+		if ( $issue_hash === '' ) {
+			return [ 'ok' => false, 'error' => 'issue_hash_required', 'error_code' => 'CMD_PARAM_INVALID' ];
+		}
+
+		if ( ! class_exists( '\\SiteFort\\Modules\\Scanner\\Repository\\IssueRepository' ) || ! class_exists( '\\SiteFort\\Modules\\Scanner\\ScanController' ) ) {
+			return [ 'ok' => false, 'error' => 'scanner_unavailable', 'error_code' => 'CMD_PRECONDITION' ];
+		}
+
+		$issue = \SiteFort\Modules\Scanner\Repository\IssueRepository::getByHash( $issue_hash );
+		if ( ! is_array( $issue ) ) {
+			return [ 'ok' => false, 'error' => 'finding_not_found', 'error_code' => 'CMD_PRECONDITION' ];
+		}
+
+		if ( (int) ( $issue['resolved_at'] ?? 0 ) > 0 ) {
+			return [ 'ok' => false, 'error' => 'finding_resolved', 'error_code' => 'CMD_PRECONDITION' ];
+		}
+
+		// Vulnerabilities clear by updating the component, same as the local scanner UI.
+		if ( (string) ( $issue['type'] ?? '' ) === \SiteFort\Modules\Scanner\Service\IssueType::VULNERABILITY ) {
+			return [ 'ok' => false, 'error' => 'finding_not_markable', 'error_code' => 'CMD_PRECONDITION' ];
+		}
+
+		$controller = new \SiteFort\Modules\Scanner\ScanController();
+		if ( ! $controller->mark_item_fixed( $issue_hash, (string) ( $issue['scan_id'] ?? '' ) ) ) {
+			return [ 'ok' => false, 'error' => 'finding_mark_fixed_failed', 'error_code' => 'CMD_EXECUTION_FAILED' ];
+		}
+
+		\SiteFort\Modules\Scanner\ScanController::emit_issue_state_change( 'fixed', $issue_hash );
+		if ( class_exists( '\\SiteFort\\Modules\\Cloud\\Services\\StatePush' ) ) {
+			\SiteFort\Modules\Cloud\Services\StatePush::push_scan_state_now();
+		}
+
+		return [ 'ok' => true, 'issue_hash' => $issue_hash, 'finding_state' => 'fixed' ];
 	}
 
 

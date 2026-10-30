@@ -10,6 +10,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 
 use SiteFort\Modules\Cloud\SecureApi;
 use SiteFort\Modules\Cloud\Service\CloudSettings;
+use SiteFort\Modules\Cloud\Service\ConsoleGate;
 use SiteFort\Modules\Cloud\Service\KeyBackupService;
 use SiteFort\Modules\Cloud\Services\StatePush;
 use SiteFort\Modules\WhiteLabel\WhiteLabel;
@@ -353,6 +354,9 @@ class LicenseManager {
         $this->settings['reachability_status'] = 'unknown';
         $this->settings['reachability_error_code'] = '';
         $this->settings['activation_channel'] = 'public_pull';
+        // Console's side goes with the link. The gate is the site's own choice and stays.
+        $this->settings['console_enabled'] = false;
+        $this->settings['console_pending_request'] = false;
         $this->reset_migration_state( ! $preserve_migration_context );
         if ( CloudSettings::save( $this->settings ) ) {
             WhiteLabel::sync_for_license_state( $this->settings );
@@ -487,9 +491,8 @@ class LicenseManager {
         return 'https://securewp.net/pricing/';
     }
 
-    private function schedule_console_state_sync_if_needed( bool $previous_console_enabled ): void {
-        $current_console_enabled = ! empty( $this->settings['console_enabled'] );
-        if ( ! $current_console_enabled || $previous_console_enabled ) {
+    private function schedule_console_state_sync_if_needed( bool $previous_access_allowed ): void {
+        if ( $previous_access_allowed || ! ConsoleGate::access_allowed( $this->settings ) ) {
             return;
         }
 
@@ -532,7 +535,11 @@ class LicenseManager {
                 ? 0
                 : absint( $response['expires_at'] );
         }
-        if ( isset( $response['console_enabled'] ) ) {
+        // Console's side only; the site's gate is never read from Console. console_enabled is the
+        // fallback for Consoles that predate console_policy_enabled (it also folds in the gate).
+        if ( isset( $response['console_policy_enabled'] ) ) {
+            $this->settings['console_enabled'] = (bool) $response['console_policy_enabled'];
+        } elseif ( isset( $response['console_enabled'] ) ) {
             $this->settings['console_enabled'] = (bool) $response['console_enabled'];
         }
         if ( isset( $response['connectivity'] ) ) {
@@ -566,11 +573,11 @@ class LicenseManager {
 
     private function apply_activation_response( array $response, string $fallback_plan ): void {
         $this->last_runtime_error_message = null;
-        $previous_console_enabled = ! empty( $this->settings['console_enabled'] );
         if ( empty( $response['site_token'] ) || empty( $response['site_secret'] ) ) {
             // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- Plain-text exception returned as API data.
             throw new \RuntimeException( __( 'Failed to obtain site credentials from cloud.', 'sitefort' ) );
         }
+        $previous_access_allowed = ConsoleGate::access_allowed( $this->settings );
 
         $site_token = (string) $response['site_token'];
         $site_secret = (string) $response['site_secret'];
@@ -638,7 +645,7 @@ class LicenseManager {
             }
         }
 
-        $this->schedule_console_state_sync_if_needed( $previous_console_enabled );
+        $this->schedule_console_state_sync_if_needed( $previous_access_allowed );
 
         $this->api = new SecureApi(
             (string) ( $this->settings['license_key'] ?? '' ),
@@ -1193,10 +1200,10 @@ class LicenseManager {
      * with an upgrade URL for UI redirect.
      */
     public function activate_pro() {
-        $previous_console_enabled = ! empty( $this->settings['console_enabled'] );
         if ( empty( $this->settings['site_token'] ) || empty( $this->settings['site_secret'] ) ) {
             return new \WP_Error( 'not_connected', __( 'Site is not connected.', 'sitefort' ) );
         }
+        $previous_access_allowed = ConsoleGate::access_allowed( $this->settings );
 
         // Use activate_pro=1 flag so the backend clears any manual-unlink guard
         // and allows re-assignment of a Pro seat.
@@ -1235,7 +1242,7 @@ class LicenseManager {
             array_key_exists( 'branding', $response )
         );
 
-        $this->schedule_console_state_sync_if_needed( $previous_console_enabled );
+        $this->schedule_console_state_sync_if_needed( $previous_access_allowed );
 
         $plan = strtolower( (string) ( $this->settings['license_plan'] ?? 'free' ) );
         if ( $plan === 'pro' || $plan === 'managed' ) {
@@ -1280,10 +1287,10 @@ class LicenseManager {
      * @return true|\WP_Error|null True on success, WP_Error on failure (strict), null on failure (silent).
      */
     private function validate_license( bool $strict, bool $preserve_current_plan = false ) {
-        $previous_console_enabled = ! empty( $this->settings['console_enabled'] );
         if ( empty( $this->settings['site_token'] ) || empty( $this->settings['site_secret'] ) ) {
             return $strict ? new \WP_Error( 'not_connected', __( 'Site is not connected.', 'sitefort' ) ) : null;
         }
+        $previous_access_allowed = ConsoleGate::access_allowed( $this->settings );
 
         $query = $preserve_current_plan ? [ 'preserve_plan' => '1' ] : [];
         $response = $this->api->get( 'services/license/check', $query );
@@ -1338,7 +1345,7 @@ class LicenseManager {
         // until the next admin page view.
         \SiteFort\Modules\Cloud\Service\Entitlements::reconcile();
 
-        $this->schedule_console_state_sync_if_needed( $previous_console_enabled );
+        $this->schedule_console_state_sync_if_needed( $previous_access_allowed );
 
         if ( isset( $response['migration_status'] ) && $response['migration_status'] === 'approved_connect_new' ) {
             $this->clear_local_activation( true );

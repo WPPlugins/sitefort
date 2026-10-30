@@ -54,6 +54,52 @@ class ScanController {
     }
 
     /**
+     * Mark an issue as fixed by removing it. The next scan reports it again if still present.
+     *
+     * @param string $hash    Issue hash.
+     * @param string $scan_id Scan the issue was staged under, if known.
+     * @return bool Success.
+     */
+    public function mark_item_fixed( string $hash, string $scan_id = '' ): bool {
+        if ( ! self::delete_issue_records( $hash, $scan_id ) ) {
+            return false;
+        }
+        \SiteFort\Modules\AuditLog\AuditLog::add_log( 'Issue Marked Fixed', [ 'hash' => $hash ], 'info', 'scanner' );
+        return true;
+    }
+
+    /**
+     * Delete an issue row plus its staged instances so a running scan can't republish it.
+     *
+     * @param string $hash    Issue hash.
+     * @param string $scan_id Scan the issue was staged under, if known.
+     * @return bool Success.
+     */
+    public static function delete_issue_records( string $hash, string $scan_id = '' ): bool {
+        if ( $hash === '' ) {
+            return false;
+        }
+
+        IssueRepository::delete( $hash );
+
+        $staged_scan_ids = [];
+        if ( $scan_id !== '' ) {
+            $staged_scan_ids[] = $scan_id;
+        }
+
+        $active_queue = Queue\ScanQueue::get();
+        if ( $active_queue && ! empty( $active_queue['id'] ) ) {
+            $staged_scan_ids[] = (string) $active_queue['id'];
+        }
+
+        foreach ( array_unique( array_filter( $staged_scan_ids ) ) as $staged_scan_id ) {
+            IssueRepository::deleteStagedByHash( $staged_scan_id, $hash );
+        }
+
+        return true;
+    }
+
+    /**
      * Register a scanner engine.
      */
     public function register_scanner( $slug, $scanner ) {

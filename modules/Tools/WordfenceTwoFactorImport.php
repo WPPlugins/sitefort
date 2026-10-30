@@ -525,14 +525,18 @@ final class WordfenceTwoFactorImport {
 		}
 
 		$two_factor = SchemaInspector::table_identifier( InstallationScope::table_prefix() . 'sitefort_two_factor' );
-		// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared,WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,PluginCheck.Security.DirectDB.UnescapedDBParameter
-		return max( 0, (int) $wpdb->get_var(
+		// phpcs:disable WordPress.DB.PreparedSQL.InterpolatedNotPrepared,PluginCheck.Security.DirectDB.UnescapedDBParameter
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Validated identifiers, no user input.
+		$count = (int) $wpdb->get_var(
 			"SELECT COUNT(DISTINCT s.user_id)
 			 FROM {$table} s
 			 INNER JOIN {$users} u ON u.ID = s.user_id
 			 LEFT JOIN {$two_factor} t ON t.user_id = s.user_id AND t.is_enabled = 1 AND t.confirmed_at > 0
 			 WHERE t.user_id IS NULL"
-		) );
+		);
+		// phpcs:enable WordPress.DB.PreparedSQL.InterpolatedNotPrepared,PluginCheck.Security.DirectDB.UnescapedDBParameter
+
+		return max( 0, $count );
 	}
 
 	/**
@@ -590,7 +594,7 @@ final class WordfenceTwoFactorImport {
 			$settings = [];
 			if ( SchemaInspector::table_exists( $table ) ) {
 				$table = SchemaInspector::table_identifier( $table );
-				// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared,WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Validated identifier, fixed setting names; no credentials read.
+				// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared,WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,PluginCheck.Security.DirectDB.UnescapedDBParameter -- Validated identifier, fixed setting names; no credentials read.
 				$rows = $wpdb->get_results( "SELECT name, value FROM {$table} WHERE name IN ('use-ntp', 'ntp-offset', 'ntp-failure-count')" );
 				if ( ! is_array( $rows ) || '' !== (string) $wpdb->last_error ) {
 					return null;
@@ -626,7 +630,7 @@ final class WordfenceTwoFactorImport {
 					continue;
 				}
 				$table = SchemaInspector::table_identifier( $table );
-				// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared,WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Read the core fallback clock offset only.
+				// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared,WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,PluginCheck.Security.DirectDB.UnescapedDBParameter -- Read the core fallback clock offset only.
 				$value = $wpdb->get_var( "SELECT val FROM {$table} WHERE name = 'timeoffset_wf' LIMIT 1" );
 				if ( '' !== (string) $wpdb->last_error ) {
 					return null;

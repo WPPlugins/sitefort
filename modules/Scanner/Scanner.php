@@ -1246,32 +1246,7 @@ class Scanner extends Module {
     }
 
     private function cleanup_issue_records( string $item_hash, string $item_scan_id = '' ): bool {
-        if ( $item_hash === '' ) {
-            return false;
-        }
-
-        if ( ! class_exists( 'SiteFort\\Modules\\Scanner\\Repository\\IssueRepository' ) ) {
-            require_once __DIR__ . '/Repository/IssueRepository.php';
-        }
-
-        \SiteFort\Modules\Scanner\Repository\IssueRepository::delete( $item_hash );
-
-        $staged_scan_ids = [];
-        if ( $item_scan_id !== '' ) {
-            $staged_scan_ids[] = $item_scan_id;
-        }
-
-        $active_queue = Queue\ScanQueue::get();
-        if ( $active_queue && ! empty( $active_queue['id'] ) ) {
-            $staged_scan_ids[] = (string) $active_queue['id'];
-        }
-
-        $staged_scan_ids = array_values( array_unique( array_filter( $staged_scan_ids ) ) );
-        foreach ( $staged_scan_ids as $staged_scan_id ) {
-            \SiteFort\Modules\Scanner\Repository\IssueRepository::deleteStagedByHash( $staged_scan_id, $item_hash );
-        }
-
-        return true;
+        return ScanController::delete_issue_records( $item_hash, $item_scan_id );
     }
 
     /**

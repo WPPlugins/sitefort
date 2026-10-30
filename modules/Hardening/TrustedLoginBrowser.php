@@ -177,6 +177,7 @@ final class TrustedLoginBrowser {
 
 	private static function enabled(): bool {
 		// Custom session stores need their own bulk-revocation integration.
+		// phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- Resolves core's session store the way WP_Session_Tokens::get_instance() does.
 		$manager = apply_filters( 'session_token_manager', 'WP_User_Meta_Session_Tokens' );
 		if ( ! is_a( $manager, TrustedLoginSessionTokens::class, true ) ) {
 			return false;

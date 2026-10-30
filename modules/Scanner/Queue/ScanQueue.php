@@ -868,6 +868,7 @@ class ScanQueue {
 
         foreach ( [
             'sitefort_scan_preflight_',
+            'sitefort_state_persistence_retry_',
             'sitefort_rr_phase_',
             'sitefort_last_poll_check_',
             'sitefort_scan_start_',
@@ -1051,6 +1052,10 @@ class ScanQueue {
 
         // Not pinned yet; don't memoize so a later pin is picked up.
         return null;
+    }
+
+    public static function is_placeholder_signature_version( string $version ): bool {
+        return in_array( $version, [ '', 'unknown', '0.0.0' ], true );
     }
 
     /**

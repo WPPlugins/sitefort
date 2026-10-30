@@ -7,6 +7,7 @@ namespace SiteFort\Modules\Cloud\Services;
 use SiteFort\Modules\Cloud\Repository\OutboundEventRepository;
 use SiteFort\Modules\Cloud\SecureApi;
 use SiteFort\Modules\Cloud\Service\CloudSettings;
+use SiteFort\Modules\Cloud\Service\ConsoleGate;
 use SiteFort\Modules\Notifications\WebhookDelivery;
 use SiteFort\Includes\InstallationScope;
 
@@ -61,12 +62,16 @@ final class OutboundEventDispatcher {
 	}
 
 	public static function dispatch_console(): void {
+		$repository = new OutboundEventRepository();
 		$api = self::build_console_api();
 		if ( null === $api ) {
+			// Revoked approval discards what was queued; other pauses keep it for later.
+			if ( empty( CloudSettings::get_all()['console_gate_allowed'] ) ) {
+				$repository->cancel_pending( OutboundEventRepository::DESTINATION_CONSOLE, 'Console access not approved on this site' );
+			}
 			return;
 		}
 
-		$repository = new OutboundEventRepository();
 		$claim      = $repository->claim_batch(
 			OutboundEventRepository::DESTINATION_CONSOLE,
 			self::CONSOLE_BATCH_SIZE,
@@ -359,12 +364,8 @@ final class OutboundEventDispatcher {
 	}
 
 	private static function build_console_api(): ?SecureApi {
-		$settings = CloudSettings::get_all();
-		if ( empty( $settings['console_enabled'] ) || empty( $settings['site_token'] ) || empty( $settings['site_secret'] ) ) {
-			return null;
-		}
-		$migration_status = strtolower( trim( (string) ( $settings['migration_status'] ?? 'none' ) ) );
-		if ( $migration_status !== '' && $migration_status !== 'none' ) {
+		$settings = ConsoleGate::sync_settings();
+		if ( null === $settings ) {
 			return null;
 		}
 

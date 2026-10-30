@@ -589,6 +589,14 @@ class CloudSettings {
     }
 
     /**
+     * Whether the key was persisted, as opposed to supplied by get_defaults().
+     */
+    public static function has_stored_field( string $key ): bool {
+        self::ensure_table();
+        return array_key_exists( $key, self::get_stored_settings() );
+    }
+
+    /**
      * Remove keys for retired features that should no longer survive in stored
      * cloud settings payloads.
      *

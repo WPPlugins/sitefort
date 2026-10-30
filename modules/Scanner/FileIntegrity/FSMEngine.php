@@ -14,6 +14,7 @@ if ( ! defined( 'ABSPATH' ) ) {
  * Manage file state transitions during a scan.
  */
 class FSMEngine {
+	private bool $transition_error_logged = false;
 
 	/**
 	 * Valid state transitions map.
@@ -113,14 +114,17 @@ class FSMEngine {
 
 		if ( false === $result ) {
 			// Log database details locally and return a generic error upstream.
-			sitefort_log( sprintf(
-				'[SiteFort FSM] DB transition failed (file_id=%d, %s→%s): %s',
-				$file_id,
-				$from_state,
-				$to_state,
-				$this->wpdb->last_error
-			) );
-			
+			if ( ! $this->transition_error_logged ) {
+				$this->transition_error_logged = true;
+				sitefort_log( sprintf(
+					'[SiteFort FSM] DB transition failed (file_id=%d, %s→%s): %s',
+					$file_id,
+					$from_state,
+					$to_state,
+					$this->wpdb->last_error
+				) );
+			}
+
 			return new \WP_Error(
 				'transition_failed',
 				__( 'Database operation failed. Check error logs for details.', 'sitefort' )

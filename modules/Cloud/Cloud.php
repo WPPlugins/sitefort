@@ -811,12 +811,7 @@ class Cloud implements Module {
     }
 
     private function should_schedule_metrics_push(): bool {
-        $migration_status = strtolower( trim( (string) ( $this->get_settings()['migration_status'] ?? 'none' ) ) );
-
-        return ! empty( $this->get_settings()['console_enabled'] )
-            && ! empty( $this->get_settings()['site_token'] )
-            && ! empty( $this->get_settings()['site_secret'] )
-            && ( $migration_status === '' || $migration_status === 'none' );
+        return \SiteFort\Modules\Cloud\Service\ConsoleGate::sync_settings() !== null;
     }
 
     public function run_daily_syncs() {

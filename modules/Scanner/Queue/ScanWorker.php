@@ -84,7 +84,7 @@ class ScanWorker {
 
 		$preflight_key = 'sitefort_scan_preflight_' . $scan_id;
 		$admission_key = self::admission_transient_key( $scan_id );
-		InstallationScope::set_transient( $preflight_key, true, HOUR_IN_SECONDS );
+		InstallationScope::set_transient( $preflight_key, true, DAY_IN_SECONDS );
 		InstallationScope::set_transient(
 			$admission_key,
 			[
@@ -706,9 +706,9 @@ class ScanWorker {
 			return $preflight;
 		}
 
-		$signature_version = $preflight['signature_version'] ?? null;
+		$signature_version = (string) ( $preflight['signature_version'] ?? '' );
 
-		if ( ! $signature_version ) {
+		if ( ScanQueue::is_placeholder_signature_version( $signature_version ) ) {
 			return new \WP_Error(
 				'preflight_failed',
 				__( 'Failed to retrieve malware signature version from Intel Engine', 'sitefort' )
@@ -753,16 +753,6 @@ class ScanWorker {
 						'scan_credit_limit_reached' => $credit_limit_reached,
 						'scan_credit_block_reason'  => $credit_block_reason,
 					] );
-				}
-
-				if ( $scan_id !== '' ) {
-					$transient_key = 'sitefort_deep_analysis_credit_exhausted_' . $scan_id;
-					if ( $credit_limit_reached ) {
-						InstallationScope::set_transient( $transient_key, true, DAY_IN_SECONDS );
-						InstallationScope::delete_transient( 'sitefort_credit_exhausted_' . $scan_id );
-					} else {
-						InstallationScope::delete_transient( $transient_key );
-					}
 				}
 			}
 		}

@@ -15,6 +15,7 @@ namespace SiteFort\Modules\Scanner\API;
 use SiteFort\Includes\RequestVerifier;
 use SiteFort\Includes\RestRateLimiter;
 use SiteFort\Modules\Cloud\Service\CloudSettings;
+use SiteFort\Modules\Cloud\Service\ConsoleGate;
 use SiteFort\Modules\Cloud\Services\CommandExecutor;
 use SiteFort\Modules\Cloud\Services\CommandQueue;
 
@@ -236,24 +237,11 @@ class CommandReceiver {
 				return new \WP_REST_Response( $existing_status, 200 );
 			}
 
-			// Gate: console must be enabled for all commands except a few that always bypass.
-			// console.enable / console.disable: needed for remote toggle.
-			$settings = CloudSettings::get_all();
-			$cmd_lower = strtolower( $command );
-			$bypass_gate = in_array( $cmd_lower, [ 'console.enable', 'console.disable' ], true );
-			if ( empty( $settings['console_enabled'] ) && ! $bypass_gate ) {
-				$gate = \SiteFort\Modules\Cloud\Service\ConsoleGate::status();
-				$error_code = $gate['gate_allowed'] ? 'CONSOLE_DISABLED' : 'CONSOLE_GATE_CLOSED';
-				return new \WP_REST_Response(
-					[
-						'ok'                      => false,
-						'error'                   => 'console_disabled',
-						'error_code'              => $error_code,
-						'console_gate_allowed'    => $gate['gate_allowed'],
-						'console_pending_request' => $gate['pending_request'],
-					],
-					403
-				);
+			if ( ! ConsoleGate::is_access_independent_command( $command ) ) {
+				$denied = self::access_denied_response();
+				if ( null !== $denied ) {
+					return $denied;
+				}
 			}
 
 			$inline = CommandExecutor::runs_inline( $command );
@@ -369,6 +357,10 @@ class CommandReceiver {
 	 * @return \WP_REST_Response
 	 */
 	public static function get_scan_status( $request ) {
+		$denied = self::access_denied_response();
+		if ( null !== $denied ) {
+			return $denied;
+		}
 		if ( ! class_exists( '\\SiteFort\\Modules\\Scanner\\Queue\\ScanQueue' ) ) {
 			return new \WP_REST_Response( [ 'active' => false, 'ok' => false, 'error' => 'scanner_unavailable' ], 200 );
 		}
@@ -383,6 +375,27 @@ class CommandReceiver {
 			'status'   => $queue['status'] ?? '',
 			'progress' => \SiteFort\Modules\Scanner\Queue\ScanQueue::get_progress(),
 		], 200 );
+	}
+
+	/**
+	 * 403 for Console requests while access is off, with the gate state Console mirrors.
+	 */
+	private static function access_denied_response(): ?\WP_REST_Response {
+		if ( ConsoleGate::access_allowed() ) {
+			return null;
+		}
+
+		$gate = ConsoleGate::status();
+		return new \WP_REST_Response(
+			[
+				'ok'                      => false,
+				'error'                   => 'console_disabled',
+				'error_code'              => $gate['gate_allowed'] ? 'CONSOLE_DISABLED' : 'CONSOLE_GATE_CLOSED',
+				'console_gate_allowed'    => $gate['gate_allowed'],
+				'console_pending_request' => $gate['pending_request'],
+			],
+			403
+		);
 	}
 
 	/**

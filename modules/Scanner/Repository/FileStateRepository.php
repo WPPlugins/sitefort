@@ -554,6 +554,18 @@ class FileStateRepository {
 		return $result ?: null;
 	}
 
+	/** Null on read failure. */
+	public function get_by_ids( string $scan_id, array $ids ): ?array {
+		$ids = array_values( array_unique( array_map( 'intval', $ids ) ) );
+		if ( empty( $ids ) ) { return []; }
+		$placeholders = implode( ',', array_fill( 0, count( $ids ), '%d' ) );
+		$rows = $this->get_results_prepared(
+			"SELECT * FROM {$this->table_identifier()} WHERE scan_id = %s AND id IN ({$placeholders})",
+			$scan_id, ...$ids
+		);
+		return $this->wpdb->last_error === '' ? $rows : null;
+	}
+
 	/**
 	 * Update a file state record.
 	 *

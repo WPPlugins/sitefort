@@ -6,27 +6,27 @@
 msgid ""
 msgstr ""
 "Project-Id-Version: SiteFort Security - Malware Scanner, Firewall, Login "
-"Security & Hardening 2.0.2\n"
+"Security & Hardening 2.0.3\n"
 "Report-Msgid-Bugs-To: https://wordpress.org/support/plugin/source\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=utf-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"POT-Creation-Date: 2026-10-28T19:34:33+00:00\n"
+"POT-Creation-Date: 2026-10-30T10:00:29+00:00\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "X-Domain: sitefort\n"
 "Language: \n"
 "Plural-Forms: nplurals=2; plural=(n != 1);\n"
 "X-Generator: WP-CLI + SiteFort TypeScript AST extractor\n"
 
-#: modules/Scanner/Queue/ScanOrchestrator.php:3777
+#: modules/Scanner/Queue/ScanOrchestrator.php:3915
 #. translators: 1: remaining file count, 2: files awaiting cloud processing.
 #, php-format
 msgid " %1$s file(s) still in progress, including %2$s awaiting cloud processing."
 msgstr ""
 
-#: modules/Scanner/Queue/ScanOrchestrator.php:3783
+#: modules/Scanner/Queue/ScanOrchestrator.php:3921
 #. translators: %s: remaining file count.
 #, php-format
 msgid " %s file(s) still in progress."
@@ -87,7 +87,7 @@ msgstr ""
 msgid " Copies saved to quarantine."
 msgstr ""
 
-#: modules/Scanner/Queue/ScanOrchestrator.php:3788
+#: modules/Scanner/Queue/ScanOrchestrator.php:3926
 msgid " Finalizing scan results."
 msgstr ""
 
@@ -182,7 +182,7 @@ msgid ""
 "available for this environment."
 msgstr ""
 
-#: modules/Scanner/Cloud/CloudScanService.php:1487
+#: modules/Scanner/Cloud/CloudScanService.php:1497
 #: modules/Scanner/Repository/IssueDisplayContractBuilder.php:394
 #. translators: %s: installed component version.
 #, php-format
@@ -221,7 +221,7 @@ msgstr ""
 msgid "\"%1$s\" removed."
 msgstr ""
 
-#: modules/Scanner/Queue/ScanOrchestrator.php:3709
+#: modules/Scanner/Queue/ScanOrchestrator.php:3847
 #. translators: %.1f: pending file size in megabytes.
 #, php-format
 msgid "%.1fMB of files awaiting cloud analysis"
@@ -429,7 +429,7 @@ msgstr ""
 msgid "%1$s Detected in %2$s"
 msgstr ""
 
-#: modules/Scanner/Cloud/CloudScanService.php:1392
+#: modules/Scanner/Cloud/CloudScanService.php:1402
 #. translators: 1: component type, 2: finding description.
 #, php-format
 msgid "%1$s File Modified: %2$s"
@@ -2199,7 +2199,7 @@ msgstr ""
 msgid "+%1$s more"
 msgstr ""
 
-#: modules/Scanner/Scanner.php:3100
+#: modules/Scanner/Scanner.php:3075
 #. translators: Keep these technical names/identifiers unchanged: .htaccess.
 msgid ".htaccess is not writable. Update permissions and retry."
 msgstr ""
@@ -2613,7 +2613,7 @@ msgid ""
 "early-loader fallback."
 msgstr ""
 
-#: modules/Scanner/Cloud/CloudScanService.php:1615
+#: modules/Scanner/Cloud/CloudScanService.php:1625
 #. translators: %s: plugin name.
 #, php-format
 msgid ""
@@ -3184,12 +3184,12 @@ msgstr ""
 #: modules/Cloud/Cloud.php:357
 #: modules/Cloud/Cloud.php:375
 #: modules/Cloud/Cloud.php:421
-#: modules/Cloud/Cloud.php:1191
-#: modules/Cloud/Cloud.php:1270
-#: modules/Cloud/Cloud.php:1435
-#: modules/Cloud/Cloud.php:1464
-#: modules/Cloud/License/LicenseManager.php:907
-#: modules/Cloud/License/LicenseManager.php:992
+#: modules/Cloud/Cloud.php:1186
+#: modules/Cloud/Cloud.php:1265
+#: modules/Cloud/Cloud.php:1430
+#: modules/Cloud/Cloud.php:1459
+#: modules/Cloud/License/LicenseManager.php:914
+#: modules/Cloud/License/LicenseManager.php:999
 msgid "Activation session token is required."
 msgstr ""
 
@@ -3988,7 +3988,7 @@ msgstr ""
 msgid "Analysis could not be completed"
 msgstr ""
 
-#: modules/Scanner/Queue/ScanOrchestrator.php:3166
+#: modules/Scanner/Queue/ScanOrchestrator.php:3304
 msgid "Analysis failed"
 msgstr ""
 
@@ -4325,7 +4325,7 @@ msgstr ""
 msgid "Automatic media playback without user interaction"
 msgstr ""
 
-#: modules/Scanner/Scanner.php:3076
+#: modules/Scanner/Scanner.php:3051
 #. translators: %s: public file path without the leading slash. Keep the Nginx directive unchanged.
 #. translators: Keep these technical names/identifiers unchanged: Apache, LiteSpeed, Nginx.
 #, php-format
@@ -4547,7 +4547,7 @@ msgstr ""
 msgid "Blacklist & Link Safety"
 msgstr ""
 
-#: modules/Scanner/Cloud/CloudScanService.php:1221
+#: modules/Scanner/Cloud/CloudScanService.php:1231
 msgid "Blacklist hit: malicious hash"
 msgstr ""
 
@@ -5003,11 +5003,11 @@ msgstr ""
 msgid "Botswana"
 msgstr ""
 
-#: modules/Cloud/Services/CommandExecutor.php:1078
+#: modules/Cloud/Services/CommandExecutor.php:1125
 msgid "Branding payload contains an unsupported field."
 msgstr ""
 
-#: modules/Cloud/Services/CommandExecutor.php:1056
+#: modules/Cloud/Services/CommandExecutor.php:1103
 msgid "Branding payload must be an object."
 msgstr ""
 
@@ -5149,7 +5149,7 @@ msgstr ""
 msgid "CAPTCHA protection"
 msgstr ""
 
-#: modules/Cloud/Services/CommandExecutor.php:123
+#: modules/Cloud/Services/CommandExecutor.php:125
 #. translators: Keep these technical names/identifiers unchanged: CAPTCHA.
 msgid "CAPTCHA secrets must use one-time encrypted delivery."
 msgstr ""
@@ -5257,7 +5257,7 @@ msgid ""
 "permission on %2$s, or use SITEFORT_MASTER_KEY in wp-config.php."
 msgstr ""
 
-#: modules/Cloud/License/LicenseManager.php:287
+#: modules/Cloud/License/LicenseManager.php:288
 msgid "Cannot create the encryption key file. Check directory write permissions."
 msgstr ""
 
@@ -5283,7 +5283,7 @@ msgid ""
 "Fallback to wp-config.php also failed: %2$s"
 msgstr ""
 
-#: modules/Scanner/Scanner.php:3060
+#: modules/Scanner/Scanner.php:3035
 msgid "Cannot protect a file that does not exist."
 msgstr ""
 
@@ -5726,7 +5726,7 @@ msgstr ""
 msgid "Close setup wizard"
 msgstr ""
 
-#: modules/Scanner/Queue/ScanOrchestrator.php:3326
+#: modules/Scanner/Queue/ScanOrchestrator.php:3464
 #. translators: 1: cloud operation name, 2: error message, 3: optional HTTP status suffix.
 #, php-format
 msgid "Cloud %1$s error: %2$s%3$s"
@@ -5805,27 +5805,27 @@ msgstr ""
 msgid "Cloud credentials could not be read during encryption recovery."
 msgstr ""
 
-#: modules/Scanner/Queue/ScanOrchestrator.php:3205
+#: modules/Scanner/Queue/ScanOrchestrator.php:3343
 msgid "Cloud did not confirm job status; retries exhausted"
 msgstr ""
 
-#: modules/Scanner/Queue/ScanOrchestrator.php:2573
+#: modules/Scanner/Queue/ScanOrchestrator.php:2710
 msgid "Cloud hash registration missing; re-checking hash before upload retry"
 msgstr ""
 
-#: modules/Scanner/Queue/ScanOrchestrator.php:3571
+#: modules/Scanner/Queue/ScanOrchestrator.php:3709
 msgid "Cloud job completed but results could not be retrieved"
 msgstr ""
 
-#: modules/Scanner/Queue/ScanOrchestrator.php:3588
+#: modules/Scanner/Queue/ScanOrchestrator.php:3726
 msgid "Cloud job did not complete within expected timeframe"
 msgstr ""
 
-#: modules/Scanner/Queue/ScanOrchestrator.php:3415
+#: modules/Scanner/Queue/ScanOrchestrator.php:3553
 msgid "Cloud never acknowledged file receipt after multiple re-uploads"
 msgstr ""
 
-#: modules/Scanner/Queue/ScanOrchestrator.php:1944
+#: modules/Scanner/Queue/ScanOrchestrator.php:2086
 msgid "Cloud policy suppressed this low-confidence integrity finding."
 msgstr ""
 
@@ -5849,7 +5849,7 @@ msgstr ""
 msgid "Cloud scan error"
 msgstr ""
 
-#: modules/Scanner/Queue/ScanOrchestrator.php:3565
+#: modules/Scanner/Queue/ScanOrchestrator.php:3703
 msgid "Cloud scan job failed or timed out"
 msgstr ""
 
@@ -5859,7 +5859,7 @@ msgid ""
 "later."
 msgstr ""
 
-#: modules/Scanner/Scanner.php:2073
+#: modules/Scanner/Scanner.php:2048
 msgid "Cloud service is temporarily unavailable. Please try again in a few minutes."
 msgstr ""
 
@@ -5867,7 +5867,7 @@ msgstr ""
 msgid "Cloud service is temporarily unavailable. Please try again later."
 msgstr ""
 
-#: modules/Scanner/Scanner.php:2074
+#: modules/Scanner/Scanner.php:2049
 msgid ""
 "Cloud service returned an unexpected response. Please try again in a few "
 "minutes."
@@ -5877,7 +5877,7 @@ msgstr ""
 msgid "Cloud service temporarily unavailable. Please try again later."
 msgstr ""
 
-#: modules/Scanner/Scanner.php:2078
+#: modules/Scanner/Scanner.php:2053
 msgid ""
 "Cloud services are disabled for this site. Contact support to restore "
 "access."
@@ -5894,9 +5894,9 @@ msgstr ""
 msgid "Cloud settings could not be JSON-encoded for database persistence."
 msgstr ""
 
-#: modules/Cloud/License/LicenseManager.php:594
-#: modules/Cloud/License/LicenseManager.php:1225
-#: modules/Cloud/License/LicenseManager.php:1321
+#: modules/Cloud/License/LicenseManager.php:601
+#: modules/Cloud/License/LicenseManager.php:1232
+#: modules/Cloud/License/LicenseManager.php:1328
 #. translators: %1$s: credential persistence error message.
 msgid "Cloud settings could not be persisted to the database."
 msgstr ""
@@ -5912,7 +5912,7 @@ msgstr ""
 msgid "Cloud settings database write failed: %1$s"
 msgstr ""
 
-#: modules/Scanner/Queue/ScanOrchestrator.php:2796
+#: modules/Scanner/Queue/ScanOrchestrator.php:2933
 msgid "Cloud upload failed after multiple attempts"
 msgstr ""
 
@@ -6463,7 +6463,7 @@ msgstr ""
 msgid "Colombia"
 msgstr ""
 
-#: modules/Cloud/Services/CommandQueue.php:393
+#: modules/Cloud/Services/CommandQueue.php:407
 msgid "Command execution failed after acceptance."
 msgstr ""
 
@@ -6833,7 +6833,7 @@ msgstr ""
 msgid "Connect with %s"
 msgstr ""
 
-#: modules/Cloud/Service/ConsoleGate.php:40
+#: modules/Cloud/Service/ConsoleGate.php:87
 #: admin/app/src/components/firewall/CloudflareTab.tsx:534
 #: admin/app/src/components/settings/IntegrationsTab.tsx:907
 #: admin/app/src/components/settings/IntegrationsTab.tsx:921
@@ -7132,7 +7132,7 @@ msgstr ""
 msgid "Copy user agent"
 msgstr ""
 
-#: modules/Scanner/Cloud/CloudScanService.php:1766
+#: modules/Scanner/Cloud/CloudScanService.php:1776
 #: admin/app/src/services/IssueClassifier.ts:644
 msgid "Core"
 msgstr ""
@@ -7175,7 +7175,7 @@ msgid ""
 "file."
 msgstr ""
 
-#: modules/Scanner/Scanner.php:3095
+#: modules/Scanner/Scanner.php:3070
 #. translators: Keep these technical names/identifiers unchanged: .htaccess.
 msgid "Could not create .htaccess for protection rules."
 msgstr ""
@@ -7222,7 +7222,7 @@ msgstr ""
 msgid "Could not deploy must-use plugin loader."
 msgstr ""
 
-#: modules/Scanner/Scanner.php:2789
+#: modules/Scanner/Scanner.php:2764
 msgid "Could not derive relative file path."
 msgstr ""
 
@@ -7369,7 +7369,7 @@ msgstr ""
 msgid "Could not remove the existing key file. Check file permissions."
 msgstr ""
 
-#: modules/Scanner/Scanner.php:2805
+#: modules/Scanner/Scanner.php:2780
 msgid "Could not resolve file path."
 msgstr ""
 
@@ -7589,20 +7589,20 @@ msgid ""
 "permissions, zone ID, and Cloudflare service availability."
 msgstr ""
 
-#: modules/Cloud/License/LicenseManager.php:597
-#: modules/Cloud/License/LicenseManager.php:610
+#: modules/Cloud/License/LicenseManager.php:604
+#: modules/Cloud/License/LicenseManager.php:617
 msgid "Credentials could not be saved."
 msgstr ""
 
-#: modules/Cloud/License/LicenseManager.php:614
+#: modules/Cloud/License/LicenseManager.php:621
 #. translators: Keep these technical names/identifiers unchanged: SiteFort.
 msgid ""
 "Credentials could not be saved. The encryption key may be missing or "
 "unreadable. Check the SiteFort Settings page for key status."
 msgstr ""
 
-#: modules/Cloud/License/LicenseManager.php:594
-#: modules/Cloud/License/LicenseManager.php:608
+#: modules/Cloud/License/LicenseManager.php:601
+#: modules/Cloud/License/LicenseManager.php:615
 #. translators: %1$s: credential persistence error message.
 #. translators: %1$s: credential encryption error message.
 #, php-format
@@ -7876,7 +7876,7 @@ msgstr ""
 msgid "Database modification"
 msgstr ""
 
-#: modules/Scanner/FileIntegrity/FSMEngine.php:126
+#: modules/Scanner/FileIntegrity/FSMEngine.php:130
 msgid "Database operation failed. Check error logs for details."
 msgstr ""
 
@@ -8002,14 +8002,13 @@ msgstr ""
 msgid "Deep analysis paused"
 msgstr ""
 
-#: modules/Scanner/Scanner.php:2077
+#: modules/Scanner/Scanner.php:2052
 msgid ""
 "Deep threat analysis credits are exhausted for this period. Hash checks and "
 "other scanner checks can continue."
 msgstr ""
 
-#: modules/Scanner/Queue/ScanOrchestrator.php:1956
-#: modules/Scanner/Queue/ScanOrchestrator.php:2254
+#: modules/Scanner/Queue/ScanOrchestrator.php:2391
 msgid ""
 "Deep threat analysis requires cloud credits. Credits are exhausted, so this "
 "file was skipped for deep analysis while the rest of the scan continues."
@@ -8693,8 +8692,8 @@ msgstr ""
 #: modules/Cloud/Cloud.php:284
 #: modules/Cloud/Cloud.php:304
 #: modules/Cloud/Cloud.php:555
-#: modules/Cloud/Cloud.php:1154
-#: modules/Cloud/Cloud.php:1187
+#: modules/Cloud/Cloud.php:1149
+#: modules/Cloud/Cloud.php:1182
 #: admin/app/src/components/settings/KeyErrorBanner.tsx:72
 msgid "Email and OTP are required."
 msgstr ""
@@ -8720,11 +8719,11 @@ msgstr ""
 
 #: modules/Cloud/Cloud.php:249
 #: modules/Cloud/Cloud.php:275
-#: modules/Cloud/Cloud.php:1058
-#: modules/Cloud/Cloud.php:1130
-#: modules/Cloud/License/LicenseManager.php:790
-#: modules/Cloud/License/LicenseManager.php:852
-#: modules/Cloud/License/LicenseManager.php:904
+#: modules/Cloud/Cloud.php:1053
+#: modules/Cloud/Cloud.php:1125
+#: modules/Cloud/License/LicenseManager.php:797
+#: modules/Cloud/License/LicenseManager.php:859
+#: modules/Cloud/License/LicenseManager.php:911
 msgid "Email is required."
 msgstr ""
 
@@ -8915,7 +8914,7 @@ msgstr ""
 msgid "Enabled on"
 msgstr ""
 
-#: modules/Cloud/Service/ConsoleGate.php:38
+#: modules/Cloud/Service/ConsoleGate.php:85
 msgid "Enabled, Not Connected"
 msgstr ""
 
@@ -8986,11 +8985,11 @@ msgid ""
 "continuing."
 msgstr ""
 
-#: modules/Scanner/Scanner.php:1883
+#: modules/Scanner/Scanner.php:1858
 msgid "Encryption key issue detected. Visit Settings to resolve."
 msgstr ""
 
-#: modules/Cloud/License/LicenseManager.php:291
+#: modules/Cloud/License/LicenseManager.php:292
 #. translators: Keep these technical names/identifiers unchanged: SiteFort.
 msgid "Encryption key issue. Go to SiteFort Settings to resolve."
 msgstr ""
@@ -10093,7 +10092,7 @@ msgstr ""
 msgid "Failed to load wp-config rule state"
 msgstr ""
 
-#: modules/Cloud/License/LicenseManager.php:572
+#: modules/Cloud/License/LicenseManager.php:578
 msgid "Failed to obtain site credentials from cloud."
 msgstr ""
 
@@ -10101,7 +10100,7 @@ msgstr ""
 msgid "Failed to open file stream."
 msgstr ""
 
-#: modules/Scanner/Scanner.php:1610
+#: modules/Scanner/Scanner.php:1585
 msgid "Failed to open the temporary download file."
 msgstr ""
 
@@ -10109,7 +10108,7 @@ msgstr ""
 msgid "Failed to overwrite file system."
 msgstr ""
 
-#: modules/Scanner/Scanner.php:3115
+#: modules/Scanner/Scanner.php:3090
 #. translators: Keep these technical names/identifiers unchanged: .htaccess.
 msgid "Failed to persist protection rule to .htaccess."
 msgstr ""
@@ -10131,8 +10130,8 @@ msgstr ""
 msgid "Failed to read local file content."
 msgstr ""
 
-#: modules/Scanner/Cloud/CloudScanService.php:798
-#: modules/Scanner/Cloud/CloudScanService.php:850
+#: modules/Scanner/Cloud/CloudScanService.php:802
+#: modules/Scanner/Cloud/CloudScanService.php:854
 msgid "Failed to read upload file"
 msgstr ""
 
@@ -10241,6 +10240,7 @@ msgstr ""
 msgid "Failed to retrieve logs"
 msgstr ""
 
+#: modules/Scanner/Cloud/CloudScanService.php:220
 #: modules/Scanner/Queue/ScanWorker.php:714
 msgid "Failed to retrieve malware signature version from Intel Engine"
 msgstr ""
@@ -10388,7 +10388,7 @@ msgstr ""
 msgid "Failed to update the runtime advisory."
 msgstr ""
 
-#: modules/Scanner/Cloud/CloudScanService.php:356
+#: modules/Scanner/Cloud/CloudScanService.php:360
 msgid "Failed to upload all files to S3. Job aborted."
 msgstr ""
 
@@ -10429,7 +10429,7 @@ msgstr ""
 msgid "Feature Permissions"
 msgstr ""
 
-#: modules/Scanner/Cloud/CloudScanService.php:1768
+#: modules/Scanner/Cloud/CloudScanService.php:1778
 #: modules/Scanner/Repository/IssueDisplayContractBuilder.php:137
 #: admin/app/src/components/scanner/RemediationModal.tsx:149
 #: admin/app/src/components/scanner/layouts/MalwareIssueLayout.tsx:59
@@ -10439,7 +10439,7 @@ msgid_plural "Files"
 msgstr[0] ""
 msgstr[1] ""
 
-#: modules/Scanner/Cloud/CloudScanService.php:294
+#: modules/Scanner/Cloud/CloudScanService.php:298
 #. translators: 1: file path, 2: upload size limit in megabytes.
 #, php-format
 msgid "File %1$s exceeds the %2$dMB content upload limit."
@@ -10505,7 +10505,7 @@ msgstr ""
 msgid "File changed before missing batch recovery; re-queued for re-check"
 msgstr ""
 
-#: modules/Scanner/Queue/ScanOrchestrator.php:2145
+#: modules/Scanner/Queue/ScanOrchestrator.php:2280
 msgid "File changed during scan before cloud hash check; rerun after updates finish"
 msgstr ""
 
@@ -10513,11 +10513,11 @@ msgstr ""
 msgid "File changed while it was being hashed; rerun the scan after updates finish"
 msgstr ""
 
-#: modules/Scanner/Queue/ScanOrchestrator.php:2448
+#: modules/Scanner/Queue/ScanOrchestrator.php:2585
 msgid "File changed while verifying upload snapshot; rerun after updates finish"
 msgstr ""
 
-#: modules/Scanner/Queue/ScanOrchestrator.php:2489
+#: modules/Scanner/Queue/ScanOrchestrator.php:2626
 msgid "File content changed between hashing and upload; re-queued for re-check"
 msgstr ""
 
@@ -10564,7 +10564,7 @@ msgstr ""
 msgid "File extension does not match parsed image format"
 msgstr ""
 
-#: modules/Scanner/Cloud/CloudScanService.php:1551
+#: modules/Scanner/Cloud/CloudScanService.php:1561
 #: modules/Scanner/Repository/IssueDisplayContractBuilder.php:1269
 #. translators: Keep these technical names/identifiers unchanged: WordPress.
 msgid "File from an Older WordPress Version"
@@ -10574,7 +10574,7 @@ msgstr ""
 msgid "File hash changed during upload; re-queued for re-check"
 msgstr ""
 
-#: modules/Scanner/Queue/ScanOrchestrator.php:3520
+#: modules/Scanner/Queue/ScanOrchestrator.php:3658
 msgid "File in cloud state but no matching job record exists"
 msgstr ""
 
@@ -10602,15 +10602,15 @@ msgstr ""
 msgid "File missing during retry after hash mismatch"
 msgstr ""
 
-#: modules/Scanner/Queue/ScanOrchestrator.php:2125
+#: modules/Scanner/Queue/ScanOrchestrator.php:2259
 msgid "File missing or unreadable before cloud hash check"
 msgstr ""
 
-#: modules/Scanner/Queue/ScanOrchestrator.php:2425
+#: modules/Scanner/Queue/ScanOrchestrator.php:2562
 msgid "File missing or unreadable during upload"
 msgstr ""
 
-#: modules/Scanner/Scanner.php:2798
+#: modules/Scanner/Scanner.php:2773
 msgid "File not found on disk."
 msgstr ""
 
@@ -10654,7 +10654,7 @@ msgstr ""
 msgid "File restored from quarantine to its original location."
 msgstr ""
 
-#: modules/Scanner/Scanner.php:1521
+#: modules/Scanner/Scanner.php:1496
 #: modules/Scanner/Service/QuarantineService.php:104
 msgid "File restored from quarantine."
 msgstr ""
@@ -12011,25 +12011,25 @@ msgstr ""
 msgid "Image header not found"
 msgstr ""
 
-#: modules/Scanner/Queue/ScanOrchestrator.php:1572
+#: modules/Scanner/Queue/ScanOrchestrator.php:1702
 msgid ""
 "Image validation failed locally; modified hash response bypassed for full "
 "cloud analysis"
 msgstr ""
 
-#: modules/Scanner/Queue/ScanOrchestrator.php:1604
+#: modules/Scanner/Queue/ScanOrchestrator.php:1734
 msgid ""
 "Image validation failed locally; safe hash response bypassed for full cloud "
 "analysis"
 msgstr ""
 
-#: modules/Scanner/Queue/ScanOrchestrator.php:1588
+#: modules/Scanner/Queue/ScanOrchestrator.php:1718
 msgid ""
 "Image validation failed locally; unknown hash response bypassed for full "
 "cloud analysis"
 msgstr ""
 
-#: modules/Scanner/Queue/ScanOrchestrator.php:1557
+#: modules/Scanner/Queue/ScanOrchestrator.php:1687
 msgid ""
 "Image validation failed locally; verified hash response bypassed for full "
 "cloud analysis"
@@ -12338,10 +12338,10 @@ msgstr ""
 msgid "Invalid asset type: %s"
 msgstr ""
 
-#: modules/Cloud/Services/CommandExecutor.php:1085
-#: modules/Cloud/Services/CommandExecutor.php:1092
-#: modules/Cloud/Services/CommandExecutor.php:1106
-#: modules/Cloud/Services/CommandExecutor.php:1113
+#: modules/Cloud/Services/CommandExecutor.php:1132
+#: modules/Cloud/Services/CommandExecutor.php:1139
+#: modules/Cloud/Services/CommandExecutor.php:1153
+#: modules/Cloud/Services/CommandExecutor.php:1160
 #. translators: %s: branding field name.
 #, php-format
 msgid "Invalid branding field: %s."
@@ -12357,7 +12357,7 @@ msgstr ""
 msgid "Invalid expected hash for repair verification."
 msgstr ""
 
-#: modules/Scanner/Scanner.php:2792
+#: modules/Scanner/Scanner.php:2767
 msgid "Invalid file path."
 msgstr ""
 
@@ -12379,7 +12379,7 @@ msgstr ""
 msgid "Invalid multisite super admin metadata row."
 msgstr ""
 
-#: modules/Scanner/Scanner.php:1816
+#: modules/Scanner/Scanner.php:1791
 msgid "Invalid notification email address."
 msgstr ""
 
@@ -12421,8 +12421,8 @@ msgstr ""
 msgid "Invalid request signature."
 msgstr ""
 
-#: modules/Cloud/License/LicenseManager.php:1039
-#: modules/Cloud/License/LicenseManager.php:1061
+#: modules/Cloud/License/LicenseManager.php:1046
+#: modules/Cloud/License/LicenseManager.php:1068
 msgid "Invalid return URL."
 msgstr ""
 
@@ -12430,7 +12430,7 @@ msgstr ""
 msgid "Invalid settings"
 msgstr ""
 
-#: modules/Scanner/Scanner.php:1804
+#: modules/Scanner/Scanner.php:1779
 #: modules/Settings/Settings.php:131
 msgid "Invalid settings payload."
 msgstr ""
@@ -12443,7 +12443,7 @@ msgstr ""
 msgid "Invalid site token."
 msgstr ""
 
-#: modules/Scanner/FileIntegrity/FSMEngine.php:87
+#: modules/Scanner/FileIntegrity/FSMEngine.php:88
 #. translators: 1: current file state, 2: requested file state. Keep state identifiers unchanged.
 #, php-format
 msgid "Invalid state transition from %1$s to %2$s"
@@ -12531,25 +12531,25 @@ msgstr ""
 msgid "JavaScript execution sources"
 msgstr ""
 
-#: modules/Scanner/Queue/ScanOrchestrator.php:3187
+#: modules/Scanner/Queue/ScanOrchestrator.php:3325
 #. translators: 1: cloud job state, 2: elapsed time in seconds.
 #, php-format
 msgid "Job %1$s for %2$ds; re-queueing upload batch"
 msgstr ""
 
-#: modules/Scanner/Queue/ScanOrchestrator.php:3201
+#: modules/Scanner/Queue/ScanOrchestrator.php:3339
 #. translators: 1: cloud job state, 2: retry limit.
 #, php-format
 msgid "Job %1$s; retries exhausted (%2$d)"
 msgstr ""
 
-#: modules/Scanner/Queue/ScanOrchestrator.php:3234
+#: modules/Scanner/Queue/ScanOrchestrator.php:3372
 #. translators: %d: retry count.
 #, php-format
 msgid "Job failed after %d retries"
 msgstr ""
 
-#: modules/Scanner/Queue/ScanOrchestrator.php:3591
+#: modules/Scanner/Queue/ScanOrchestrator.php:3729
 #. translators: %d: elapsed time in seconds.
 #, php-format
 msgid "Job stale after %ds with no completion"
@@ -12696,7 +12696,7 @@ msgstr ""
 msgid "Laos"
 msgstr ""
 
-#: modules/Scanner/Queue/ScanOrchestrator.php:1760
+#: modules/Scanner/Queue/ScanOrchestrator.php:1902
 #. translators: %d: file size limit in megabytes.
 #, php-format
 msgid ""
@@ -12876,7 +12876,7 @@ msgstr ""
 
 #: includes/CLI/ActivateCommand.php:126
 #: modules/Cloud/Cloud.php:438
-#: modules/Cloud/Cloud.php:1532
+#: modules/Cloud/Cloud.php:1527
 #: admin/app/src/components/settings/LicenseTab.tsx:1875
 msgid "License deactivated."
 msgstr ""
@@ -12914,14 +12914,14 @@ msgstr ""
 #: modules/Cloud/Cloud.php:266
 #: modules/Cloud/Cloud.php:327
 #: modules/Cloud/Cloud.php:351
-#: modules/Cloud/Cloud.php:1082
-#: modules/Cloud/Cloud.php:1106
-#: modules/Cloud/Cloud.php:1224
-#: modules/Cloud/Cloud.php:1262
-#: modules/Cloud/License/LicenseManager.php:807
-#: modules/Cloud/License/LicenseManager.php:826
-#: modules/Cloud/License/LicenseManager.php:945
-#: modules/Cloud/License/LicenseManager.php:988
+#: modules/Cloud/Cloud.php:1077
+#: modules/Cloud/Cloud.php:1101
+#: modules/Cloud/Cloud.php:1219
+#: modules/Cloud/Cloud.php:1257
+#: modules/Cloud/License/LicenseManager.php:814
+#: modules/Cloud/License/LicenseManager.php:833
+#: modules/Cloud/License/LicenseManager.php:952
+#: modules/Cloud/License/LicenseManager.php:995
 msgid "License key is required."
 msgstr ""
 
@@ -12937,7 +12937,7 @@ msgstr ""
 msgid "License owner email is missing."
 msgstr ""
 
-#: modules/Cloud/Cloud.php:1560
+#: modules/Cloud/Cloud.php:1555
 #: admin/app/src/components/settings/LicenseTab.tsx:1167
 msgid "License revalidated successfully."
 msgstr ""
@@ -13265,7 +13265,7 @@ msgstr ""
 msgid "Low disk space detected: %s"
 msgstr ""
 
-#: modules/Scanner/Queue/ScanOrchestrator.php:1948
+#: modules/Scanner/Queue/ScanOrchestrator.php:2090
 msgid "Low-priority manifest miss suppressed pending stronger evidence."
 msgstr ""
 
@@ -13366,7 +13366,7 @@ msgstr ""
 msgid "Malware Detected: %1$s"
 msgstr ""
 
-#: modules/Scanner/Cloud/CloudScanService.php:1252
+#: modules/Scanner/Cloud/CloudScanService.php:1262
 #. translators: %s: malware threat type.
 #, php-format
 msgid "Malware Detected: %s"
@@ -13675,17 +13675,17 @@ msgstr ""
 
 #: modules/Cloud/Cloud.php:497
 #: modules/Cloud/Cloud.php:515
-#: modules/Cloud/Cloud.php:1354
-#: modules/Cloud/Cloud.php:1383
-#: modules/Cloud/Cloud.php:1412
-#: modules/Cloud/License/LicenseManager.php:1090
-#: modules/Cloud/License/LicenseManager.php:1119
-#: modules/Cloud/License/LicenseManager.php:1159
+#: modules/Cloud/Cloud.php:1349
+#: modules/Cloud/Cloud.php:1378
+#: modules/Cloud/Cloud.php:1407
+#: modules/Cloud/License/LicenseManager.php:1097
+#: modules/Cloud/License/LicenseManager.php:1126
+#: modules/Cloud/License/LicenseManager.php:1166
 msgid "Missing exchange code."
 msgstr ""
 
-#: modules/Scanner/Scanner.php:2778
-#: modules/Scanner/Scanner.php:2835
+#: modules/Scanner/Scanner.php:2753
+#: modules/Scanner/Scanner.php:2810
 msgid "Missing file path for this action."
 msgstr ""
 
@@ -13706,9 +13706,9 @@ msgstr ""
 msgid "Missing parameters"
 msgstr ""
 
-#: modules/Scanner/Scanner.php:1501
-#: modules/Scanner/Scanner.php:1536
-#: modules/Scanner/Scanner.php:1592
+#: modules/Scanner/Scanner.php:1476
+#: modules/Scanner/Scanner.php:1511
+#: modules/Scanner/Scanner.php:1567
 msgid "Missing quarantine item identifier."
 msgstr ""
 
@@ -13730,7 +13730,7 @@ msgstr ""
 msgid "Mode"
 msgstr ""
 
-#: modules/Scanner/Cloud/CloudScanService.php:1394
+#: modules/Scanner/Cloud/CloudScanService.php:1404
 #. translators: %s: component type, such as Plugin, Theme or Core.
 #, php-format
 msgid "Modified %s File Detected"
@@ -14197,8 +14197,8 @@ msgstr ""
 msgid "No Pro Subscription Found"
 msgstr ""
 
-#: modules/Cloud/License/LicenseManager.php:1252
-#: modules/Cloud/License/LicenseManager.php:1257
+#: modules/Cloud/License/LicenseManager.php:1259
+#: modules/Cloud/License/LicenseManager.php:1264
 msgid "No Pro license found for your account. Visit the pricing page to get one."
 msgstr ""
 
@@ -14260,8 +14260,8 @@ msgstr ""
 msgid "No active findings require review"
 msgstr ""
 
-#: modules/Scanner/Scanner.php:2520
-#: modules/Scanner/Scanner.php:2652
+#: modules/Scanner/Scanner.php:2495
+#: modules/Scanner/Scanner.php:2627
 msgid "No active scan"
 msgstr ""
 
@@ -14342,7 +14342,7 @@ msgstr ""
 msgid "No file content available"
 msgstr ""
 
-#: modules/Scanner/Cloud/CloudScanService.php:282
+#: modules/Scanner/Cloud/CloudScanService.php:286
 msgid "No files provided for upload"
 msgstr ""
 
@@ -14575,7 +14575,7 @@ msgstr ""
 msgid "No supported encryption provider is available for quarantine storage."
 msgstr ""
 
-#: modules/Cloud/Services/CommandExecutor.php:1485
+#: modules/Cloud/Services/CommandExecutor.php:1532
 msgid "No supported settings modules were provided for import."
 msgstr ""
 
@@ -14700,7 +14700,7 @@ msgstr ""
 msgid "Not Checked Yet"
 msgstr ""
 
-#: modules/Cloud/Service/ConsoleGate.php:34
+#: modules/Cloud/Service/ConsoleGate.php:81
 msgid "Not Connected"
 msgstr ""
 
@@ -14803,21 +14803,21 @@ msgstr ""
 msgid "Notifications"
 msgstr ""
 
-#: modules/Cloud/License/LicenseManager.php:950
-#: modules/Cloud/License/LicenseManager.php:997
+#: modules/Cloud/License/LicenseManager.php:957
+#: modules/Cloud/License/LicenseManager.php:1004
 msgid "OTP is required to activate a license key."
 msgstr ""
 
 #: modules/Cloud/Cloud.php:330
 #: modules/Cloud/Cloud.php:354
-#: modules/Cloud/Cloud.php:1228
-#: modules/Cloud/Cloud.php:1266
-#: modules/Cloud/License/LicenseManager.php:910
+#: modules/Cloud/Cloud.php:1223
+#: modules/Cloud/Cloud.php:1261
+#: modules/Cloud/License/LicenseManager.php:917
 msgid "OTP is required."
 msgstr ""
 
-#: modules/Cloud/License/LicenseManager.php:953
-#: modules/Cloud/License/LicenseManager.php:1000
+#: modules/Cloud/License/LicenseManager.php:960
+#: modules/Cloud/License/LicenseManager.php:1007
 msgid "OTP must be a valid 6-digit code."
 msgstr ""
 
@@ -14838,23 +14838,23 @@ msgstr ""
 msgid "Off"
 msgstr ""
 
-#: modules/Scanner/Queue/ScanOrchestrator.php:2023
-#: modules/Scanner/Queue/ScanOrchestrator.php:2180
+#: modules/Scanner/Queue/ScanOrchestrator.php:2157
+#: modules/Scanner/Queue/ScanOrchestrator.php:2316
 #. translators: Keep these technical names/identifiers unchanged: WordPress.
 msgid ""
 "Official WordPress.org baseline refresh did not complete after retry limit; "
 "rechecking hash for deep analysis registration."
 msgstr ""
 
-#: modules/Scanner/Queue/ScanOrchestrator.php:1946
+#: modules/Scanner/Queue/ScanOrchestrator.php:2088
 #. translators: Keep these technical names/identifiers unchanged: WordPress.
 msgid ""
 "Official WordPress.org baseline refresh is pending; rerun scan after "
 "refresh completes."
 msgstr ""
 
-#: modules/Scanner/Queue/ScanOrchestrator.php:2050
-#: modules/Scanner/Queue/ScanOrchestrator.php:2181
+#: modules/Scanner/Queue/ScanOrchestrator.php:2184
+#: modules/Scanner/Queue/ScanOrchestrator.php:2317
 #. translators: Keep these technical names/identifiers unchanged: WordPress.
 msgid ""
 "Official WordPress.org baseline refresh is pending; this file will be "
@@ -14890,7 +14890,7 @@ msgstr ""
 msgid "On shared hosting, another site on the same server can cause this."
 msgstr ""
 
-#: modules/Scanner/Scanner.php:1902
+#: modules/Scanner/Scanner.php:1877
 #: admin/app/src/components/Scanner.tsx:1306
 #: admin/app/src/components/scanner/ScanOverview.tsx:1121
 msgid "On-demand scans are currently unavailable for this site."
@@ -15725,7 +15725,7 @@ msgid "Please try again."
 msgstr ""
 
 #: modules/Notifications/templates/vuln-alert.php:23
-#: modules/Scanner/Cloud/CloudScanService.php:1760
+#: modules/Scanner/Cloud/CloudScanService.php:1770
 #: modules/Scanner/Repository/IssueDisplayContractBuilder.php:322
 #: modules/Vulnerability/Vulnerability.php:131
 #: admin/app/src/components/scanner/layouts/VulnerabilityGroupLayout.tsx:111
@@ -15957,7 +15957,7 @@ msgstr ""
 msgid "Present"
 msgstr ""
 
-#: modules/Scanner/Cloud/CloudScanService.php:613
+#: modules/Scanner/Cloud/CloudScanService.php:617
 #. translators: %1$s: untrusted upload hostname.
 #, php-format
 msgid "Presigned URL points to an untrusted host: %1$s"
@@ -16099,7 +16099,7 @@ msgid "Pro activated"
 msgstr ""
 
 #: modules/Cloud/Cloud.php:410
-#: modules/Cloud/Cloud.php:1513
+#: modules/Cloud/Cloud.php:1508
 msgid "Pro activation completed."
 msgstr ""
 
@@ -16353,12 +16353,12 @@ msgstr ""
 msgid "Quarantine is only available for malware and integrity file findings."
 msgstr ""
 
-#: modules/Scanner/Scanner.php:1551
+#: modules/Scanner/Scanner.php:1526
 #: modules/Scanner/Service/QuarantineService.php:268
 msgid "Quarantine item purged."
 msgstr ""
 
-#: modules/Scanner/Scanner.php:1575
+#: modules/Scanner/Scanner.php:1550
 msgid "Quarantine purge completed."
 msgstr ""
 
@@ -17153,7 +17153,7 @@ msgstr[1] ""
 msgid "Request timestamp expired."
 msgstr ""
 
-#: modules/Scanner/Scanner.php:2850
+#: modules/Scanner/Scanner.php:2825
 msgid "Requested file does not match the recorded finding."
 msgstr ""
 
@@ -17527,7 +17527,7 @@ msgid ""
 "restored, you can recover from backup or generate a new key."
 msgstr ""
 
-#: modules/Scanner/Scanner.php:1329
+#: modules/Scanner/Scanner.php:1304
 msgid "Restored from quarantine."
 msgstr ""
 
@@ -18297,7 +18297,7 @@ msgstr ""
 msgid "Scan Notice"
 msgstr ""
 
-#: modules/Scanner/Queue/ScanOrchestrator.php:3769
+#: modules/Scanner/Queue/ScanOrchestrator.php:3907
 #. translators: 1: completed file count, 2: total file count.
 #, php-format
 msgid "Scan Progress: %1$s/%2$s files reached a final state."
@@ -18335,13 +18335,13 @@ msgstr ""
 msgid "Scan Timed Out"
 msgstr ""
 
-#: modules/Scanner/Queue/ScanOrchestrator.php:427
+#: modules/Scanner/Queue/ScanOrchestrator.php:430
 msgid ""
 "Scan aborted due to persistent upload failures. Please check your "
 "connection or server logs."
 msgstr ""
 
-#: modules/Scanner/Queue/ScanOrchestrator.php:480
+#: modules/Scanner/Queue/ScanOrchestrator.php:483
 #. translators: %1$s: available disk space in megabytes.
 #, php-format
 msgid "Scan aborted: only %1$sMB disk space available. Minimum 50MB required."
@@ -18351,7 +18351,7 @@ msgstr ""
 msgid "Scan admission state could not be persisted locally."
 msgstr ""
 
-#: modules/Scanner/Scanner.php:1914
+#: modules/Scanner/Scanner.php:1889
 msgid "Scan already in progress"
 msgstr ""
 
@@ -18413,7 +18413,7 @@ msgstr ""
 msgid "Scan in Progress"
 msgstr ""
 
-#: modules/Scanner/Queue/ScanOrchestrator.php:3238
+#: modules/Scanner/Queue/ScanOrchestrator.php:3376
 msgid "Scan job failed after maximum retries"
 msgstr ""
 
@@ -18430,7 +18430,7 @@ msgstr ""
 msgid "Scan settings"
 msgstr ""
 
-#: modules/Scanner/Scanner.php:1975
+#: modules/Scanner/Scanner.php:1950
 msgid "Scan started"
 msgstr ""
 
@@ -18438,7 +18438,7 @@ msgstr ""
 msgid "Scan started..."
 msgstr ""
 
-#: modules/Scanner/Scanner.php:2675
+#: modules/Scanner/Scanner.php:2650
 #: admin/app/src/components/Scanner.tsx:864
 #: admin/app/src/components/Scanner.tsx:1007
 #: admin/app/src/components/Scanner.tsx:1443
@@ -18471,7 +18471,7 @@ msgid ""
 "app shows."
 msgstr ""
 
-#: modules/Scanner/Queue/ScanOrchestrator.php:1301
+#: modules/Scanner/Queue/ScanOrchestrator.php:1398
 #: modules/Scanner/Queue/ScanQueue.php:737
 msgid "Scan time limit exceeded."
 msgstr ""
@@ -18500,7 +18500,7 @@ msgstr ""
 #: admin/Admin.php:446
 #: admin/Admin.php:447
 #: modules/Scanner/Repository/IssueDisplayContractBuilder.php:1308
-#: modules/Scanner/Scanner.php:3122
+#: modules/Scanner/Scanner.php:3097
 #: admin/app/src/components/Settings.tsx:22
 msgid "Scanner"
 msgstr ""
@@ -18621,7 +18621,7 @@ msgstr ""
 msgid "Scanner schedule is not supported."
 msgstr ""
 
-#: modules/Scanner/Scanner.php:1851
+#: modules/Scanner/Scanner.php:1826
 #: admin/app/src/components/settings/ScannerTab.tsx:58
 msgid "Scanner settings saved."
 msgstr ""
@@ -18647,7 +18647,7 @@ msgstr ""
 msgid "Scanning Temporarily Unavailable"
 msgstr ""
 
-#: modules/Scanner/Scanner.php:1897
+#: modules/Scanner/Scanner.php:1872
 #: admin/app/src/components/Scanner.tsx:1302
 #: admin/app/src/components/scanner/ScanOverview.tsx:1119
 msgid "Scanning is currently unavailable for this site."
@@ -19316,7 +19316,7 @@ msgstr ""
 msgid "Server configuration"
 msgstr ""
 
-#: modules/Scanner/Cloud/CloudScanService.php:328
+#: modules/Scanner/Cloud/CloudScanService.php:332
 msgid "Server did not return job_id"
 msgstr ""
 
@@ -19356,7 +19356,7 @@ msgstr ""
 msgid "Server hardening rules will be applied on the next sync."
 msgstr ""
 
-#: modules/Scanner/Queue/ScanOrchestrator.php:3162
+#: modules/Scanner/Queue/ScanOrchestrator.php:3300
 msgid "Server reported failure"
 msgstr ""
 
@@ -19973,13 +19973,13 @@ msgstr ""
 msgid "Settings saved."
 msgstr ""
 
-#: modules/Scanner/Scanner.php:1850
+#: modules/Scanner/Scanner.php:1825
 msgid ""
 "Settings saved. Scheduled scans are not available on this license, so the "
 "schedule was not applied."
 msgstr ""
 
-#: modules/Scanner/Scanner.php:1842
+#: modules/Scanner/Scanner.php:1817
 msgid ""
 "Settings were saved, but scheduled scans could not be enabled. Please try "
 "again."
@@ -20353,13 +20353,13 @@ msgstr ""
 msgid "Site connected successfully."
 msgstr ""
 
-#: modules/Cloud/License/LicenseManager.php:1210
-#: modules/Cloud/License/LicenseManager.php:1295
+#: modules/Cloud/License/LicenseManager.php:1217
+#: modules/Cloud/License/LicenseManager.php:1302
 msgid "Site credentials are no longer valid. Reconnect this site from Console."
 msgstr ""
 
-#: modules/Cloud/License/LicenseManager.php:1217
-#: modules/Cloud/License/LicenseManager.php:1303
+#: modules/Cloud/License/LicenseManager.php:1224
+#: modules/Cloud/License/LicenseManager.php:1310
 msgid "Site has been unlinked from your subscription."
 msgstr ""
 
@@ -20372,8 +20372,8 @@ msgstr ""
 msgid "Site is not connected to SiteFort Console."
 msgstr ""
 
-#: modules/Cloud/License/LicenseManager.php:1198
-#: modules/Cloud/License/LicenseManager.php:1285
+#: modules/Cloud/License/LicenseManager.php:1204
+#: modules/Cloud/License/LicenseManager.php:1291
 msgid "Site is not connected."
 msgstr ""
 
@@ -20393,13 +20393,13 @@ msgstr ""
 msgid "Site key is required."
 msgstr ""
 
-#: modules/Cloud/License/LicenseManager.php:322
-#: modules/Cloud/License/LicenseManager.php:831
-#: modules/Cloud/License/LicenseManager.php:857
-#: modules/Cloud/License/LicenseManager.php:915
-#: modules/Cloud/License/LicenseManager.php:1006
-#: modules/Cloud/License/LicenseManager.php:1066
-#: modules/Cloud/License/LicenseManager.php:1124
+#: modules/Cloud/License/LicenseManager.php:323
+#: modules/Cloud/License/LicenseManager.php:838
+#: modules/Cloud/License/LicenseManager.php:864
+#: modules/Cloud/License/LicenseManager.php:922
+#: modules/Cloud/License/LicenseManager.php:1013
+#: modules/Cloud/License/LicenseManager.php:1073
+#: modules/Cloud/License/LicenseManager.php:1131
 msgid "Site key is unavailable on this server."
 msgstr ""
 
@@ -20516,7 +20516,7 @@ msgstr ""
 msgid "SiteFort Security - Malware Scanner, Firewall, Login Security & Hardening"
 msgstr ""
 
-#: modules/Cloud/License/LicenseManager.php:1243
+#: modules/Cloud/License/LicenseManager.php:1250
 #. translators: Keep these technical names/identifiers unchanged: SiteFort.
 msgid "SiteFort activated successfully."
 msgstr ""
@@ -20622,7 +20622,7 @@ msgstr ""
 msgid "SiteFort cloud analysis rate-limited this request. Please retry shortly."
 msgstr ""
 
-#: modules/Cloud/Services/CommandQueue.php:639
+#: modules/Cloud/Services/CommandQueue.php:653
 #. translators: Keep these technical names/identifiers unchanged: SiteFort.
 msgid "SiteFort command worker did not start before the command expired."
 msgstr ""
@@ -20632,7 +20632,7 @@ msgstr ""
 msgid "SiteFort compatibility advisory:"
 msgstr ""
 
-#: modules/Cloud/Services/CommandQueue.php:780
+#: modules/Cloud/Services/CommandQueue.php:794
 #. translators: Keep these technical names/identifiers unchanged: SiteFort.
 msgid "SiteFort completed the command but could not durably store the final state."
 msgstr ""
@@ -20661,7 +20661,7 @@ msgid ""
 "check."
 msgstr ""
 
-#: modules/Scanner/Queue/ScanOrchestrator.php:3350
+#: modules/Scanner/Queue/ScanOrchestrator.php:3488
 #. translators: 1: cloud operation name, 2: HTTP status code.
 #. translators: Keep these technical names/identifiers unchanged: HTTP, SiteFort.
 #, php-format
@@ -20670,7 +20670,7 @@ msgid ""
 "contact SiteFort support before starting a new scan."
 msgstr ""
 
-#: modules/Scanner/Queue/ScanOrchestrator.php:3324
+#: modules/Scanner/Queue/ScanOrchestrator.php:3462
 #. translators: %s: cloud operation name.
 #. translators: Keep these technical names/identifiers unchanged: SiteFort.
 #, php-format
@@ -20783,7 +20783,7 @@ msgid ""
 "WordPress file permissions for the SiteFort data directory."
 msgstr ""
 
-#: modules/Cloud/Services/CommandQueue.php:729
+#: modules/Cloud/Services/CommandQueue.php:743
 #. translators: Keep these technical names/identifiers unchanged: SiteFort.
 msgid "SiteFort could not durably store the running command state."
 msgstr ""
@@ -21390,7 +21390,7 @@ msgstr ""
 msgid "SiteFort locked out repeated failed login attempts."
 msgstr ""
 
-#: modules/Cloud/Services/CommandQueue.php:588
+#: modules/Cloud/Services/CommandQueue.php:602
 #. translators: Keep these technical names/identifiers unchanged: SiteFort.
 msgid "SiteFort lost execution progress before the command finished."
 msgstr ""
@@ -21746,7 +21746,7 @@ msgid ""
 "automatically after verification."
 msgstr ""
 
-#: modules/Scanner/FileIntegrity/FSMEngine.php:133
+#: modules/Scanner/FileIntegrity/FSMEngine.php:137
 #. translators: 1: file record ID, 2: expected state identifier.
 #, php-format
 msgid "State conflict: file %1$d is not in expected state %2$s"
@@ -21788,11 +21788,11 @@ msgstr ""
 msgid "Stopped"
 msgstr ""
 
-#: modules/Cloud/Services/CommandExecutor.php:317
+#: modules/Cloud/Services/CommandExecutor.php:321
 msgid "Stopped by Console command"
 msgstr ""
 
-#: modules/Scanner/Scanner.php:2660
+#: modules/Scanner/Scanner.php:2635
 msgid "Stopped by user"
 msgstr ""
 
@@ -22172,7 +22172,7 @@ msgstr ""
 msgid "Target file is not writable."
 msgstr ""
 
-#: modules/Scanner/Scanner.php:2811
+#: modules/Scanner/Scanner.php:2786
 #. translators: Keep these technical names/identifiers unchanged: WordPress.
 msgid "Target file is outside WordPress root."
 msgstr ""
@@ -22263,7 +22263,7 @@ msgstr ""
 msgid "That verification code was invalid. Check the latest email and try again."
 msgstr ""
 
-#: modules/Cloud/Cloud.php:1609
+#: modules/Cloud/Cloud.php:1604
 msgid "The \"allowed\" parameter is required."
 msgstr ""
 
@@ -22360,7 +22360,7 @@ msgid ""
 "cannot decrypt stored secrets or authenticator app data."
 msgstr ""
 
-#: modules/Cloud/License/LicenseManager.php:288
+#: modules/Cloud/License/LicenseManager.php:289
 #. translators: Keep these technical names/identifiers unchanged: SITEFORT_MASTER_KEY, wp-config.php.
 msgid "The SITEFORT_MASTER_KEY constant in wp-config.php is invalid."
 msgstr ""
@@ -22437,7 +22437,7 @@ msgid ""
 "will require verification at the next sign-in."
 msgstr ""
 
-#: modules/Scanner/Queue/ScanOrchestrator.php:3352
+#: modules/Scanner/Queue/ScanOrchestrator.php:3490
 #. translators: Keep these technical names/identifiers unchanged: SiteFort.
 msgid ""
 "The cloud service is temporarily unavailable. SiteFort could not complete "
@@ -23102,6 +23102,12 @@ msgid ""
 "retry the scan. If this happens again, review the troubleshooting guide."
 msgstr ""
 
+#: modules/Scanner/Queue/ScanOrchestrator.php:1041
+msgid ""
+"The scan stopped because file results could not be saved. Please retry "
+"after checking the site database."
+msgstr ""
+
 #: admin/app/src/components/scanner/ScanOverview.tsx:197
 msgid ""
 "The scan was stopped before completing. A new scan can be started at any "
@@ -23552,7 +23558,7 @@ msgid ""
 msgstr ""
 
 #: modules/Notifications/templates/vuln-alert.php:24
-#: modules/Scanner/Cloud/CloudScanService.php:1763
+#: modules/Scanner/Cloud/CloudScanService.php:1773
 #: modules/Scanner/Repository/IssueDisplayContractBuilder.php:324
 #: modules/Vulnerability/Vulnerability.php:131
 #: admin/app/src/components/scanner/layouts/VulnerabilityGroupLayout.tsx:111
@@ -23633,7 +23639,7 @@ msgid ""
 "report access problems or you notice unusual patterns."
 msgstr ""
 
-#: modules/Scanner/Cloud/CloudScanService.php:1516
+#: modules/Scanner/Cloud/CloudScanService.php:1526
 #. translators: %s: component type, such as Plugin, Theme or Core.
 #, php-format
 msgid ""
@@ -23909,7 +23915,7 @@ msgid ""
 "be blocked. Blocking it would drop every visitor."
 msgstr ""
 
-#: modules/Scanner/Cloud/CloudScanService.php:1554
+#: modules/Scanner/Cloud/CloudScanService.php:1564
 #: modules/Scanner/Repository/IssueDisplayContractBuilder.php:1271
 #. translators: Keep these technical names/identifiers unchanged: WordPress.
 msgid ""
@@ -23957,8 +23963,8 @@ msgid ""
 "account. Tighten it to 640 or 600 if the site still operates normally."
 msgstr ""
 
-#: modules/Scanner/Cloud/CloudScanService.php:1493
-#: modules/Scanner/Cloud/CloudScanService.php:1502
+#: modules/Scanner/Cloud/CloudScanService.php:1503
+#: modules/Scanner/Cloud/CloudScanService.php:1512
 #. translators: 1: reference file description, 2: optional installed-version clause, including its leading space.
 #, php-format
 msgid ""
@@ -23968,7 +23974,7 @@ msgid ""
 "before marking it safe."
 msgstr ""
 
-#: modules/Scanner/Cloud/CloudScanService.php:1510
+#: modules/Scanner/Cloud/CloudScanService.php:1520
 #. translators: %s: optional installed-version clause, including its leading space.
 #. translators: Keep these technical names/identifiers unchanged: WordPress.
 #, php-format
@@ -24042,7 +24048,7 @@ msgid ""
 "through the hosting file manager, SFTP, or SSH if it is not expected."
 msgstr ""
 
-#: modules/Scanner/Cloud/CloudScanService.php:1561
+#: modules/Scanner/Cloud/CloudScanService.php:1571
 #. translators: Keep these technical names/identifiers unchanged: WordPress.
 msgid ""
 "This file is in a WordPress system directory but is not included in the "
@@ -24051,7 +24057,7 @@ msgid ""
 "removing it or marking it as fixed."
 msgstr ""
 
-#: modules/Scanner/Cloud/CloudScanService.php:1557
+#: modules/Scanner/Cloud/CloudScanService.php:1567
 #. translators: %s: WordPress version.
 #. translators: Keep these technical names/identifiers unchanged: WordPress.
 #, php-format
@@ -24072,7 +24078,7 @@ msgid ""
 "file before removing it or marking the finding as safe."
 msgstr ""
 
-#: modules/Scanner/Scanner.php:2869
+#: modules/Scanner/Scanner.php:2844
 msgid "This file is not associated with a recorded scanner finding."
 msgstr ""
 
@@ -24133,7 +24139,7 @@ msgid ""
 "manager, SFTP, or SSH, then rerun the scan to confirm integrity."
 msgstr ""
 
-#: modules/Scanner/Scanner.php:2841
+#: modules/Scanner/Scanner.php:2816
 msgid ""
 "This finding is not file-backed and cannot be opened or remediated as a "
 "file."
@@ -24360,7 +24366,7 @@ msgstr ""
 
 #: modules/Cloud/Cloud.php:705
 #: modules/Cloud/Cloud.php:733
-#: modules/Scanner/Scanner.php:1891
+#: modules/Scanner/Scanner.php:1866
 #. translators: Keep these technical names/identifiers unchanged: SiteFort.
 msgid "This site is not connected to SiteFort Console. Go to Settings to connect."
 msgstr ""
@@ -24680,7 +24686,7 @@ msgstr ""
 msgid "Too many requests."
 msgstr ""
 
-#: modules/Scanner/Scanner.php:2075
+#: modules/Scanner/Scanner.php:2050
 msgid "Too many requests. Please wait a moment before starting another scan."
 msgstr ""
 
@@ -25369,11 +25375,11 @@ msgstr ""
 msgid "Unable to complete the lookup. Please try again."
 msgstr ""
 
-#: modules/Scanner/Cloud/CloudScanService.php:721
+#: modules/Scanner/Cloud/CloudScanService.php:725
 msgid "Unable to configure cURL streamed upload."
 msgstr ""
 
-#: modules/Scanner/Scanner.php:1965
+#: modules/Scanner/Scanner.php:1940
 msgid "Unable to create scan queue. Another scan may already be active."
 msgstr ""
 
@@ -25400,7 +25406,7 @@ msgstr ""
 msgid "Unable to disconnect Cloudflare. Please try again."
 msgstr ""
 
-#: modules/Scanner/Cloud/CloudScanService.php:661
+#: modules/Scanner/Cloud/CloudScanService.php:665
 msgid "Unable to initialize cURL for streamed upload."
 msgstr ""
 
@@ -25463,7 +25469,7 @@ msgstr ""
 msgid "Unable to lock the admin user account before changing the username."
 msgstr ""
 
-#: modules/Scanner/Cloud/CloudScanService.php:655
+#: modules/Scanner/Cloud/CloudScanService.php:659
 msgid "Unable to open upload file for streaming."
 msgstr ""
 
@@ -25471,7 +25477,7 @@ msgstr ""
 msgid "Unable to preserve default multisite super admin metadata."
 msgstr ""
 
-#: modules/Scanner/Scanner.php:2076
+#: modules/Scanner/Scanner.php:2051
 msgid ""
 "Unable to reach the cloud service. Please check your server's internet "
 "connectivity."
@@ -25559,7 +25565,7 @@ msgstr ""
 msgid "Unable to save notification settings. Please try again."
 msgstr ""
 
-#: modules/Scanner/Scanner.php:1830
+#: modules/Scanner/Scanner.php:1805
 #: admin/app/src/components/settings/ScannerTab.tsx:65
 #: admin/app/src/components/settings/ScannerTab.tsx:68
 msgid "Unable to save scanner settings. Please try again."
@@ -25592,7 +25598,7 @@ msgstr ""
 msgid "Unable to start a database transaction for the username change."
 msgstr ""
 
-#: modules/Scanner/Scanner.php:2670
+#: modules/Scanner/Scanner.php:2645
 msgid "Unable to stop the scan. Please try again."
 msgstr ""
 
@@ -25635,7 +25641,7 @@ msgstr ""
 msgid "Unable to verify requester account. Start a new connection from %s."
 msgstr ""
 
-#: modules/Cloud/License/LicenseManager.php:1175
+#: modules/Cloud/License/LicenseManager.php:1182
 #. translators: Keep these technical names/identifiers unchanged: SiteFort.
 msgid ""
 "Unable to verify requester account. Start the connection again from "
@@ -25656,25 +25662,25 @@ msgstr ""
 msgid "Unable to verify whether the requested username is available."
 msgstr ""
 
-#: modules/Cloud/Cloud.php:1052
-#: modules/Cloud/Cloud.php:1076
-#: modules/Cloud/Cloud.php:1099
-#: modules/Cloud/Cloud.php:1123
-#: modules/Cloud/Cloud.php:1147
-#: modules/Cloud/Cloud.php:1179
-#: modules/Cloud/Cloud.php:1216
-#: modules/Cloud/Cloud.php:1253
-#: modules/Cloud/Cloud.php:1295
-#: modules/Cloud/Cloud.php:1320
-#: modules/Cloud/Cloud.php:1348
-#: modules/Cloud/Cloud.php:1377
-#: modules/Cloud/Cloud.php:1406
-#: modules/Cloud/Cloud.php:1429
-#: modules/Cloud/Cloud.php:1458
-#: modules/Cloud/Cloud.php:1487
-#: modules/Cloud/Cloud.php:1525
-#: modules/Cloud/Cloud.php:1541
-#: modules/Cloud/Cloud.php:1581
+#: modules/Cloud/Cloud.php:1047
+#: modules/Cloud/Cloud.php:1071
+#: modules/Cloud/Cloud.php:1094
+#: modules/Cloud/Cloud.php:1118
+#: modules/Cloud/Cloud.php:1142
+#: modules/Cloud/Cloud.php:1174
+#: modules/Cloud/Cloud.php:1211
+#: modules/Cloud/Cloud.php:1248
+#: modules/Cloud/Cloud.php:1290
+#: modules/Cloud/Cloud.php:1315
+#: modules/Cloud/Cloud.php:1343
+#: modules/Cloud/Cloud.php:1372
+#: modules/Cloud/Cloud.php:1401
+#: modules/Cloud/Cloud.php:1424
+#: modules/Cloud/Cloud.php:1453
+#: modules/Cloud/Cloud.php:1482
+#: modules/Cloud/Cloud.php:1520
+#: modules/Cloud/Cloud.php:1536
+#: modules/Cloud/Cloud.php:1576
 #: modules/Cloud/Service/ConsoleGateNotice.php:80
 #: modules/Cloud/Service/PlanSuspensionNotice.php:49
 #: modules/Cloudflare/Cloudflare.php:203
@@ -25686,19 +25692,19 @@ msgstr ""
 #: modules/Scanner/Scanner.php:489
 #: modules/Scanner/Scanner.php:559
 #: modules/Scanner/Scanner.php:589
+#: modules/Scanner/Scanner.php:1445
 #: modules/Scanner/Scanner.php:1470
-#: modules/Scanner/Scanner.php:1495
-#: modules/Scanner/Scanner.php:1530
-#: modules/Scanner/Scanner.php:1560
-#: modules/Scanner/Scanner.php:1587
-#: modules/Scanner/Scanner.php:1744
-#: modules/Scanner/Scanner.php:1761
-#: modules/Scanner/Scanner.php:1792
-#: modules/Scanner/Scanner.php:1862
-#: modules/Scanner/Scanner.php:1875
-#: modules/Scanner/Scanner.php:2334
-#: modules/Scanner/Scanner.php:2588
-#: modules/Scanner/Scanner.php:2646
+#: modules/Scanner/Scanner.php:1505
+#: modules/Scanner/Scanner.php:1535
+#: modules/Scanner/Scanner.php:1562
+#: modules/Scanner/Scanner.php:1719
+#: modules/Scanner/Scanner.php:1736
+#: modules/Scanner/Scanner.php:1767
+#: modules/Scanner/Scanner.php:1837
+#: modules/Scanner/Scanner.php:1850
+#: modules/Scanner/Scanner.php:2309
+#: modules/Scanner/Scanner.php:2563
+#: modules/Scanner/Scanner.php:2621
 #: modules/Scanner/Service/ScanLogger.php:683
 #: modules/Settings/Settings.php:109
 #: modules/Settings/Settings.php:119
@@ -25765,7 +25771,7 @@ msgstr ""
 msgid "Unexpected Administrator Privilege Change"
 msgstr ""
 
-#: modules/Scanner/Cloud/CloudScanService.php:1552
+#: modules/Scanner/Cloud/CloudScanService.php:1562
 #: modules/Scanner/Repository/IssueDisplayContractBuilder.php:1273
 #. translators: Keep these technical names/identifiers unchanged: WordPress.
 msgid "Unexpected File in WordPress Core"
@@ -25867,7 +25873,7 @@ msgstr ""
 msgid "Unknown Component"
 msgstr ""
 
-#: modules/Scanner/Cloud/CloudScanService.php:1613
+#: modules/Scanner/Cloud/CloudScanService.php:1623
 #. translators: %s: plugin name.
 #, php-format
 msgid "Unknown File in Plugin: %s"
@@ -25908,8 +25914,8 @@ msgstr ""
 msgid "Unknown component"
 msgstr ""
 
-#: modules/Scanner/Cloud/CloudScanService.php:1073
-#: modules/Scanner/Scanner.php:2038
+#: modules/Scanner/Cloud/CloudScanService.php:1077
+#: modules/Scanner/Scanner.php:2013
 #: admin/app/src/components/Scanner.tsx:1417
 #: admin/app/src/components/Vulnerability.tsx:150
 #: admin/app/src/components/Vulnerability.tsx:197
@@ -26028,7 +26034,7 @@ msgstr ""
 msgid "Unsupported asset type."
 msgstr ""
 
-#: modules/Cloud/Services/CommandExecutor.php:119
+#: modules/Cloud/Services/CommandExecutor.php:121
 msgid "Unsupported command."
 msgstr ""
 
@@ -26225,11 +26231,11 @@ msgstr ""
 msgid "Upload failed repeatedly during cloud retry"
 msgstr ""
 
-#: modules/Scanner/Cloud/CloudScanService.php:622
+#: modules/Scanner/Cloud/CloudScanService.php:626
 msgid "Upload file is empty or unreadable"
 msgstr ""
 
-#: modules/Scanner/Cloud/CloudScanService.php:617
+#: modules/Scanner/Cloud/CloudScanService.php:621
 msgid "Upload file not found"
 msgstr ""
 
@@ -26245,7 +26251,7 @@ msgstr ""
 msgid "Upload retry limit exceeded after missing cloud batch entry"
 msgstr ""
 
-#: modules/Scanner/Queue/ScanOrchestrator.php:886
+#: modules/Scanner/Queue/ScanOrchestrator.php:889
 msgid "Upload stuck for >5 minutes"
 msgstr ""
 
@@ -26253,7 +26259,7 @@ msgstr ""
 msgid "Upload the file to"
 msgstr ""
 
-#: modules/Scanner/Queue/ScanOrchestrator.php:875
+#: modules/Scanner/Queue/ScanOrchestrator.php:878
 msgid "Upload timeout - retrying"
 msgstr ""
 
@@ -27293,7 +27299,7 @@ msgstr ""
 msgid "Waiting"
 msgstr ""
 
-#: modules/Cloud/Service/ConsoleGate.php:36
+#: modules/Cloud/Service/ConsoleGate.php:83
 msgid "Waiting for Approval"
 msgstr ""
 
@@ -27381,7 +27387,7 @@ msgstr ""
 msgid "Web font sources"
 msgstr ""
 
-#: modules/Scanner/Scanner.php:3090
+#: modules/Scanner/Scanner.php:3065
 #. translators: Keep these technical names/identifiers unchanged: .htaccess.
 msgid "Web root is not writable. Create .htaccess and add deny rules manually."
 msgstr ""
@@ -27868,16 +27874,16 @@ msgstr ""
 msgid "You do not have permission to deactivate plugins."
 msgstr ""
 
-#: modules/Scanner/Scanner.php:1410
+#: modules/Scanner/Scanner.php:1385
 #. translators: Keep these technical names/identifiers unchanged: WordPress.
 msgid "You do not have permission to delete WordPress core files."
 msgstr ""
 
-#: modules/Scanner/Scanner.php:1402
+#: modules/Scanner/Scanner.php:1377
 msgid "You do not have permission to delete plugin files."
 msgstr ""
 
-#: modules/Scanner/Scanner.php:1406
+#: modules/Scanner/Scanner.php:1381
 msgid "You do not have permission to delete theme files."
 msgstr ""
 
@@ -27885,7 +27891,7 @@ msgstr ""
 msgid "You do not have permission to delete themes."
 msgstr ""
 
-#: modules/Scanner/Scanner.php:1414
+#: modules/Scanner/Scanner.php:1389
 msgid "You do not have permission to delete this file."
 msgstr ""
 
@@ -27898,20 +27904,20 @@ msgstr ""
 msgid "You do not have permission to edit the admin user account."
 msgstr ""
 
-#: modules/Scanner/Scanner.php:1411
+#: modules/Scanner/Scanner.php:1386
 #. translators: Keep these technical names/identifiers unchanged: WordPress.
 msgid "You do not have permission to repair WordPress core files."
 msgstr ""
 
-#: modules/Scanner/Scanner.php:1403
+#: modules/Scanner/Scanner.php:1378
 msgid "You do not have permission to repair plugin files."
 msgstr ""
 
-#: modules/Scanner/Scanner.php:1407
+#: modules/Scanner/Scanner.php:1382
 msgid "You do not have permission to repair theme files."
 msgstr ""
 
-#: modules/Scanner/Scanner.php:1415
+#: modules/Scanner/Scanner.php:1390
 msgid "You do not have permission to repair this file."
 msgstr ""
 
@@ -28086,13 +28092,13 @@ msgstr ""
 msgid "Your email address"
 msgstr ""
 
-#: modules/Cloud/License/LicenseManager.php:286
+#: modules/Cloud/License/LicenseManager.php:287
 msgid ""
 "Your encryption key file cannot be read. Check file permissions and try "
 "again."
 msgstr ""
 
-#: modules/Cloud/License/LicenseManager.php:285
+#: modules/Cloud/License/LicenseManager.php:286
 #. translators: Keep these technical names/identifiers unchanged: SiteFort.
 msgid ""
 "Your encryption key file is corrupt. Go to SiteFort Settings to restore or "
@@ -28288,7 +28294,7 @@ msgstr ""
 msgid "blocklist"
 msgstr ""
 
-#: modules/Scanner/Cloud/CloudScanService.php:650
+#: modules/Scanner/Cloud/CloudScanService.php:654
 msgid "cURL is not available for streamed upload."
 msgstr ""
 
@@ -28296,7 +28302,7 @@ msgstr ""
 msgid "challenge storage was unavailable"
 msgstr ""
 
-#: modules/Scanner/Queue/ScanOrchestrator.php:3712
+#: modules/Scanner/Queue/ScanOrchestrator.php:3850
 msgid "cloud analysis queue saturated"
 msgstr ""
 
@@ -28418,7 +28424,7 @@ msgstr ""
 msgid "manual host-managed configuration"
 msgstr ""
 
-#: modules/Scanner/Queue/ScanOrchestrator.php:3705
+#: modules/Scanner/Queue/ScanOrchestrator.php:3843
 #. translators: %.1f: average memory usage percentage.
 #, php-format
 msgid "memory usage high (%.1f%% avg)"
@@ -28430,7 +28436,7 @@ msgid_plural "minutes"
 msgstr[0] ""
 msgstr[1] ""
 
-#: modules/Scanner/Queue/ScanOrchestrator.php:3179
+#: modules/Scanner/Queue/ScanOrchestrator.php:3317
 msgid "not returned by cloud poll"
 msgstr ""
 
@@ -28440,7 +28446,7 @@ msgstr ""
 msgid "of %s"
 msgstr ""
 
-#: modules/Scanner/Queue/ScanOrchestrator.php:3715
+#: modules/Scanner/Queue/ScanOrchestrator.php:3853
 #. translators: %d: free PHP memory in megabytes.
 #. translators: Keep these technical names/identifiers unchanged: PHP.
 #, php-format
@@ -28496,7 +28502,7 @@ msgid_plural "quarantined items"
 msgstr[0] ""
 msgstr[1] ""
 
-#: modules/Scanner/Queue/ScanOrchestrator.php:3718
+#: modules/Scanner/Queue/ScanOrchestrator.php:3856
 msgid "recent upload failures"
 msgstr ""
 
@@ -28506,7 +28512,7 @@ msgid_plural "recorded events"
 msgstr[0] ""
 msgstr[1] ""
 
-#: modules/Scanner/Queue/ScanOrchestrator.php:3728
+#: modules/Scanner/Queue/ScanOrchestrator.php:3866
 msgid "resource pressure"
 msgstr ""
 
@@ -28514,7 +28520,7 @@ msgstr ""
 msgid "setup is not finished"
 msgstr ""
 
-#: modules/Scanner/Queue/ScanOrchestrator.php:3721
+#: modules/Scanner/Queue/ScanOrchestrator.php:3859
 msgid "sustained from earlier readings"
 msgstr ""
 
@@ -28538,24 +28544,24 @@ msgstr ""
 msgid "the connection"
 msgstr ""
 
-#: modules/Scanner/Cloud/CloudScanService.php:1491
+#: modules/Scanner/Cloud/CloudScanService.php:1501
 #. translators: %s: plugin name.
 #, php-format
 msgid "the official %s plugin files"
 msgstr ""
 
-#: modules/Scanner/Cloud/CloudScanService.php:1500
+#: modules/Scanner/Cloud/CloudScanService.php:1510
 #. translators: %s: theme name.
 #, php-format
 msgid "the official %s theme files"
 msgstr ""
 
-#: modules/Scanner/Cloud/CloudScanService.php:1491
+#: modules/Scanner/Cloud/CloudScanService.php:1501
 #. translators: %s: plugin name.
 msgid "the official plugin files"
 msgstr ""
 
-#: modules/Scanner/Cloud/CloudScanService.php:1500
+#: modules/Scanner/Cloud/CloudScanService.php:1510
 #. translators: %s: theme name.
 msgid "the official theme files"
 msgstr ""
