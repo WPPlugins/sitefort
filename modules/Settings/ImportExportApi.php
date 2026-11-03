@@ -85,16 +85,8 @@ class ImportExportApi {
 
 		if ( isset( $body['settings_data'] ) && is_array( $body['settings_data'] ) ) {
 			$payload = $body['settings_data'];
-		} elseif ( isset( $body['version'], $body['settings'] ) && is_array( $body['settings'] ) ) {
-			$payload = $body;
 		} else {
-			return new \WP_REST_Response(
-				[
-					'success' => false,
-					'message' => __( 'Missing or invalid import payload in request body.', 'sitefort' ),
-				],
-				400
-			);
+			$payload = $body;
 		}
 
 		$result = $this->import_export->import( $payload );
@@ -105,6 +97,8 @@ class ImportExportApi {
 			return new \WP_REST_Response(
 				[
 					'success' => false,
+					'code' => $result->get_error_code(),
+					'warnings' => $error_data['warnings'] ?? [],
 					'status' => sanitize_key( (string) ( $error_data['operation_status'] ?? 'failed' ) ),
 					'message' => $result->get_error_message(),
 					'rollback_failed' => ! empty( $error_data['rollback_failed'] ),
@@ -119,7 +113,12 @@ class ImportExportApi {
 			[
 				'success' => ! empty( $result['ok'] ),
 				'status' => sanitize_key( (string) ( $result['status'] ?? 'success' ) ),
-				'message' => __( 'Settings imported successfully.', 'sitefort' ),
+				'message' => $result['status'] === 'partial'
+					? __( 'Settings were saved, but some activation steps need attention.', 'sitefort' )
+					: __( 'Settings imported successfully.', 'sitefort' ),
+				'warnings' => $result['warnings'] ?? [],
+				'notices' => $result['notices'] ?? [],
+				'effect_failures' => $result['effect_failures'] ?? [],
 				'result' => $result,
 			],
 			200

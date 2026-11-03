@@ -96,6 +96,117 @@ class LockoutManager {
         return $entries;
     }
 
+    /** Permanent manual bans only. An entry without metadata is a manual rule from an older version. */
+    public function portable_bans( string $entries ): string {
+        $meta = $this->get_meta();
+        return implode( "\n", array_values( array_filter( $this->parse_list( $entries ), static function ( string $ip ) use ( $meta ): bool {
+            return self::is_manual_rule( $meta[$ip] ?? [] );
+        } ) ) );
+    }
+
+    private static function is_manual_rule( array $entry ): bool {
+        return empty( $entry['expires_at'] ) && ( $entry['source'] ?? 'manual' ) === 'manual';
+    }
+
+    /** A fresh read bypasses the request cache to see lockouts added by other requests. */
+    public function configuration_metadata( bool $fresh = false ): array {
+        if ( $fresh ) {
+            InstallationScope::on_owner( static function (): void {
+                wp_cache_delete( self::META_OPTION, 'options' );
+            } );
+        }
+        return $this->get_meta();
+    }
+
+    /**
+     * Prepare manual rules and metadata together without touching storage.
+     *
+     * Supplied lists replace the manual rules. Temporary and automatic bans stay
+     * local, except where a supplied allowlist entry covers them.
+     *
+     * @return array{patch: array, metadata: array, events: array<int,array>, lifted: string[]}
+     */
+    public function prepare_configuration( array $current, array $patch ): array {
+        $meta       = $this->get_meta();
+        $old_bans   = $this->parse_list( (string) ( $current['banned_ips'] ?? '' ) );
+        $old_allow  = $this->parse_list( (string) ( $current['allowlist'] ?? '' ) );
+        $old_manual = $this->parse_list( $this->portable_bans( implode( "\n", $old_bans ) ) );
+        $runtime    = array_values( array_diff( $old_bans, $old_manual ) );
+        $manual     = array_key_exists( 'banned_ips', $patch ) ? $this->parse_list( (string) $patch['banned_ips'] ) : $old_manual;
+        $allow      = array_key_exists( 'allowlist', $patch ) ? $this->parse_list( (string) $patch['allowlist'] ) : $old_allow;
+
+        foreach ( array_diff( $manual, $old_manual ) as $entry ) {
+            $rejection = ProtectedNetworkGuard::describe_block_rejection( $entry );
+            if ( $rejection !== null ) {
+                throw new \InvalidArgumentException( (string) $rejection['message'] );
+            }
+        }
+        foreach ( $allow as $entry ) {
+            $overlap = $this->find_overlapping_entry( $entry, $manual );
+            if ( $overlap !== null ) {
+                throw new \InvalidArgumentException( sprintf(
+                    /* translators: 1: allowlist entry, 2: conflicting block rule. */
+                    __( 'Allowlist entry %1$s conflicts with block rule %2$s.', 'sitefort' ),
+                    $entry,
+                    $overlap
+                ) );
+            }
+        }
+
+        // A supplied allowlist entry lifts the temporary and automatic bans it covers.
+        $lifted = array_values( array_filter( $runtime, function ( string $ip ) use ( $allow ): bool {
+            return $this->find_overlapping_entry( $ip, $allow ) !== null;
+        } ) );
+        $bans = array_values( array_unique( array_merge( $manual, array_diff( $runtime, $lifted ) ) ) );
+
+        $next_meta = $meta;
+        foreach ( array_diff( array_merge( $old_bans, $old_allow ), $bans, $allow ) as $ip ) {
+            unset( $next_meta[$ip] );
+        }
+        $events = [];
+        foreach ( [ 'ban' => [ $manual, $old_manual, $old_bans ], 'allow' => [ $allow, $old_allow, $old_allow ] ] as $type => [ $incoming, $kept, $listed ] ) {
+            foreach ( $incoming as $ip ) {
+                // Keep local descriptive metadata only for unchanged permanent manual rules.
+                if ( in_array( $ip, $kept, true ) ) {
+                    continue;
+                }
+                $next_meta[$ip] = [ 'source' => 'manual', 'reason' => '', 'created_at' => time(), 'expires_at' => null ];
+                if ( ! in_array( $ip, $listed, true ) ) {
+                    $events[] = [ 'event' => 'added', 'ip' => $ip, 'type' => $type, 'source' => 'manual', 'reason' => '', 'expires_at' => null ];
+                }
+            }
+        }
+        foreach ( array_diff( $old_bans, $bans ) as $ip ) {
+            $events[] = [ 'event' => 'removed', 'ip' => $ip, 'type' => 'ban', 'manual' => in_array( $ip, $old_manual, true ) ];
+        }
+        foreach ( array_diff( $old_allow, $allow ) as $ip ) {
+            $events[] = [ 'event' => 'removed', 'ip' => $ip, 'type' => 'allow', 'manual' => true ];
+        }
+
+        if ( array_key_exists( 'banned_ips', $patch ) || $lifted !== [] ) {
+            $patch['banned_ips'] = implode( "\n", $bans );
+        }
+        if ( array_key_exists( 'allowlist', $patch ) ) {
+            $patch['allowlist'] = implode( "\n", $allow );
+        }
+        return [ 'patch' => $patch, 'metadata' => $next_meta, 'events' => $events, 'lifted' => $lifted ];
+    }
+
+    /** Fires the lockout-changed action for each rule change once the rules are saved. */
+    public function dispatch_configuration_events( array $events ): void {
+        foreach ( $events as $event ) {
+            do_action( 'sitefort_firewall_lockout_changed', $event );
+        }
+    }
+
+    /** Saves metadata exactly as given, so an import can restore its snapshot. */
+    public function persist_configuration_metadata( array $metadata ): bool {
+        if ( $this->get_meta() === $metadata ) {
+            return true;
+        }
+        return InstallationScope::update_option( self::META_OPTION, $metadata, false );
+    }
+
     /**
      * Count entries by type.
      *
@@ -222,9 +333,10 @@ class LockoutManager {
 
         if ( $same_entry_conflict ) {
             do_action( 'sitefort_firewall_lockout_changed', [
-                'event' => 'removed',
-                'ip'    => $ip,
-                'type'  => $other_type,
+                'event'  => 'removed',
+                'ip'     => $ip,
+                'type'   => $other_type,
+                'manual' => $other_type === 'allow' || self::is_manual_rule( $original_meta[ $ip ] ?? [] ),
             ] );
         }
 
@@ -293,9 +405,10 @@ class LockoutManager {
         }
 
         do_action( 'sitefort_firewall_lockout_changed', [
-            'event' => 'removed',
-            'ip'    => $ip,
-            'type'  => $type,
+            'event'  => 'removed',
+            'ip'     => $ip,
+            'type'   => $type,
+            'manual' => $type === 'allow' || self::is_manual_rule( $original_meta[ $ip ] ?? [] ),
         ] );
 
         return [ 'success' => true, 'message' => __( 'IP removed successfully.', 'sitefort' ) ];
@@ -369,9 +482,10 @@ class LockoutManager {
 
         foreach ( $removed as $entry ) {
             do_action( 'sitefort_firewall_lockout_changed', [
-                'event' => 'removed',
-                'ip'    => $entry,
-                'type'  => 'allow',
+                'event'  => 'removed',
+                'ip'     => $entry,
+                'type'   => 'allow',
+                'manual' => true,
             ] );
         }
 

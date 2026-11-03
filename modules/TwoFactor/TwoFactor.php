@@ -462,6 +462,50 @@ class TwoFactor implements Module {
 		return self::sanitize_allowed_methods( $settings['allowed_methods'] ?? [] ) ?: self::get_default_settings()['allowed_methods'];
 	}
 
+	/** Shared by the settings API, Console commands and configuration import. */
+	public static function sanitize_settings_patch( array $current, array $params ): array {
+		$current = array_replace( self::get_default_settings(), $current );
+		$sanitized = $current;
+
+		if ( array_key_exists( 'enabled', $params ) ) {
+			$sanitized['enabled'] = rest_sanitize_boolean( $params['enabled'] );
+		}
+
+		if ( array_key_exists( 'enforce_for_roles', $params ) ) {
+			if ( is_array( $params['enforce_for_roles'] ) ) {
+				$raw_roles = array_map( 'sanitize_key', $params['enforce_for_roles'] );
+				$wp_roles  = function_exists( 'wp_roles' ) ? wp_roles() : null;
+				$valid_map = ( $wp_roles && is_array( $wp_roles->roles ) ) ? $wp_roles->roles : [];
+				$sanitized['enforce_for_roles'] = array_values(
+					array_unique(
+						array_filter(
+							$raw_roles,
+							static function ( $role ) use ( $valid_map ) {
+								return is_string( $role ) && $role !== '' && isset( $valid_map[ $role ] );
+							}
+						)
+					)
+				);
+			}
+		}
+
+		if ( array_key_exists( 'remember_device_days', $params ) ) {
+			$days = absint( $params['remember_device_days'] );
+			$sanitized['remember_device_days'] = max( 1, min( 365, $days ) );
+		}
+
+		if ( array_key_exists( 'grace_period_days', $params ) ) {
+			$days = absint( $params['grace_period_days'] );
+			$sanitized['grace_period_days'] = max( 0, min( 30, $days ) );
+		}
+
+		if ( array_key_exists( 'allowed_methods', $params ) && is_array( $params['allowed_methods'] ) ) {
+			$sanitized['allowed_methods'] = self::allowed_methods( $params );
+		}
+
+		return $sanitized;
+	}
+
 	/** Shared by plugin and Console saves so deadlines, trusted devices and pending sign-ins follow the new policy. */
 	public static function apply_settings_side_effects( array $previous, array $current ): void {
 		UserDirectory::flush_coverage();

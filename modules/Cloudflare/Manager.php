@@ -572,6 +572,16 @@ class Manager {
         ];
     }
 
+    /** Only the policy is portable between sites. */
+    public static function configuration_defaults(): array {
+        $defaults = self::defaults();
+        return [ 'policy' => $defaults['policy'] ];
+    }
+
+    public function sanitize_configuration_policy( array $current, array $patch ): array {
+        return $this->sanitize_policy( $patch, $current );
+    }
+
     /**
      * Save and sanitize policy.
      *
@@ -1888,8 +1898,9 @@ class Manager {
      */
     private function sanitize_policy( array $policy_input, array $base ): array {
         $defaults = self::defaults()['policy'];
-        $merged = $this->deep_merge( $defaults, $base );
-        $policy = $this->deep_merge( $merged, $policy_input );
+        // Policy fields are scalar values or complete lists, never positional patches.
+        $merged = array_replace( $defaults, $base );
+        $policy = array_replace( $merged, $policy_input );
 
         // SiteFort owns the edge enforcement decision. Use block uniformly so
         // Cloudflare managed rules and access-rule fallback behave the same way.

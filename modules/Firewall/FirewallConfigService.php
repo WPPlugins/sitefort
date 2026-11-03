@@ -73,17 +73,6 @@ final class FirewallConfigService {
 	}
 
 	/**
-	 * @param array<string,mixed> $settings
-	 * @return array{settings: array<string,mixed>, readiness: ?array<string,mixed>}
-	 */
-	public static function prepare_imported_settings( array $settings, string $context ): array {
-		$settings = FirewallSettings::sanitize( $settings );
-		FirewallSettings::assert_supported_configuration( $settings );
-
-		return self::apply_contextual_mode( $settings, $context );
-	}
-
-	/**
 	 * @param array<string,mixed> $settings Sanitized firewall settings.
 	 * @return array{settings: array<string,mixed>, readiness: ?array<string,mixed>, mode: string, changed: bool, enforce: bool}
 	 */
@@ -300,6 +289,13 @@ final class FirewallConfigService {
 		}
 
 		return true;
+	}
+
+	/** After an import, readiness is revalidated rather than judged from the importing request. */
+	public static function apply_configuration_effects( array $previous, array $next ): void {
+		if ( self::build_effective_mode_readiness_signature( $previous ) !== self::build_effective_mode_readiness_signature( $next ) ) {
+			self::sync_pending_validation_state( $next );
+		}
 	}
 
 	/**

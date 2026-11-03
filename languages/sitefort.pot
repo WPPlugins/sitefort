@@ -6,14 +6,14 @@
 msgid ""
 msgstr ""
 "Project-Id-Version: SiteFort Security - Malware Scanner, Firewall, Login "
-"Security & Hardening 2.0.3\n"
+"Security & Hardening 2.0.4\n"
 "Report-Msgid-Bugs-To: https://wordpress.org/support/plugin/source\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=utf-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"POT-Creation-Date: 2026-10-30T10:00:29+00:00\n"
+"POT-Creation-Date: 2026-11-03T06:22:05+00:00\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "X-Domain: sitefort\n"
 "Language: \n"
@@ -207,7 +207,7 @@ msgstr ""
 msgid "\"%1$s\" added to trusted user-agent bypass rules."
 msgstr ""
 
-#: modules/AuditLog/AuditLog.php:706
+#: modules/AuditLog/AuditLog.php:709
 #: admin/app/src/components/AuditLog.tsx:127
 #. translators: 1: administrator username, 2: user label.
 #. translators: 1: administrator username, 2: affected user label.
@@ -227,7 +227,7 @@ msgstr ""
 msgid "%.1fMB of files awaiting cloud analysis"
 msgstr ""
 
-#: modules/Cloudflare/Manager.php:1095
+#: modules/Cloudflare/Manager.php:1105
 #. translators: 1: skipped entry count, 2: literal block or allow list identifier, 3: list of skipped entries.
 #. translators: Keep these technical names/identifiers unchanged: Cloudflare.
 #, php-format
@@ -236,7 +236,7 @@ msgid_plural "%1$d %2$s entries not supported by Cloudflare Lists were skipped: 
 msgstr[0] ""
 msgstr[1] ""
 
-#: modules/Cloudflare/Manager.php:977
+#: modules/Cloudflare/Manager.php:987
 #. translators: 1: skipped entry count, 2: list of skipped IP addresses or ranges.
 #. translators: Keep these technical names/identifiers unchanged: Cloudflare.
 #, php-format
@@ -247,7 +247,7 @@ msgid_plural ""
 msgstr[0] ""
 msgstr[1] ""
 
-#: modules/Cloudflare/Manager.php:1181
+#: modules/Cloudflare/Manager.php:1191
 #. translators: 1: skipped entry count, 2: list of unsupported IP addresses or ranges.
 #. translators: Keep these technical names/identifiers unchanged: Cloudflare.
 #, php-format
@@ -260,7 +260,7 @@ msgid_plural ""
 msgstr[0] ""
 msgstr[1] ""
 
-#: modules/AuditLog/AuditLog.php:1028
+#: modules/AuditLog/AuditLog.php:1031
 #. translators: 1: failed attempt count, 2: time window, e.g. "5 minutes".
 #. translators: Keep these technical names/identifiers unchanged: XML-RPC.
 #, php-format
@@ -269,7 +269,7 @@ msgid_plural "%1$d failed XML-RPC attempts in %2$s"
 msgstr[0] ""
 msgstr[1] ""
 
-#: modules/AuditLog/AuditLog.php:1029
+#: modules/AuditLog/AuditLog.php:1032
 #. translators: 1: failed attempt count, 2: time window, e.g. "5 minutes".
 #, php-format
 msgid "%1$d failed attempt in %2$s"
@@ -398,7 +398,7 @@ msgid ""
 "Proxies using the Custom option."
 msgstr ""
 
-#: modules/AuditLog/AuditLog.php:631
+#: modules/AuditLog/AuditLog.php:634
 #. translators: 1: verification failure sentence, 2: failed verification count, 3: verification attempt limit.
 #, php-format
 msgid "%1$s Attempt %2$d of %3$d."
@@ -496,7 +496,7 @@ msgid_plural "%1$s blocked %2$d requests on %3$s during the %4$s."
 msgstr[0] ""
 msgstr[1] ""
 
-#: modules/AuditLog/AuditLog.php:669
+#: modules/AuditLog/AuditLog.php:672
 #. translators: 1: user label, 2: previous two-factor method, 3: new two-factor method.
 #, php-format
 msgid "%1$s changed the two-factor method from %2$s to %3$s."
@@ -508,7 +508,7 @@ msgstr ""
 msgid "%1$s changed their own password."
 msgstr ""
 
-#: modules/AuditLog/AuditLog.php:617
+#: modules/AuditLog/AuditLog.php:620
 #. translators: 1: user label, 2: two-factor method.
 #, php-format
 msgid ""
@@ -516,7 +516,7 @@ msgid ""
 "for future sign-ins."
 msgstr ""
 
-#: modules/AuditLog/AuditLog.php:620
+#: modules/AuditLog/AuditLog.php:623
 #. translators: 1: user label, 2: two-factor method.
 #, php-format
 msgid "%1$s completed two-factor verification with %2$s."
@@ -536,13 +536,13 @@ msgstr ""
 msgid "%1$s could not be updated."
 msgstr ""
 
-#: modules/AuditLog/AuditLog.php:660
+#: modules/AuditLog/AuditLog.php:663
 #. translators: 1: user label, 2: fallback or unavailability reason.
 #, php-format
 msgid "%1$s could not continue two-factor verification because %2$s."
 msgstr ""
 
-#: modules/AuditLog/AuditLog.php:744
+#: modules/AuditLog/AuditLog.php:747
 #: admin/app/src/components/AuditLog.tsx:156
 #. translators: 1: user label, 2: application password name.
 #, php-format, javascript-format
@@ -585,7 +585,7 @@ msgstr[1] ""
 msgid "%1$s deleted an application password."
 msgstr ""
 
-#: modules/AuditLog/AuditLog.php:750
+#: modules/AuditLog/AuditLog.php:753
 #: admin/app/src/components/AuditLog.tsx:160
 #. translators: 1: user label, 2: application password name.
 #, php-format, javascript-format
@@ -600,13 +600,13 @@ msgid_plural "%1$s detections"
 msgstr[0] ""
 msgstr[1] ""
 
-#: modules/AuditLog/AuditLog.php:599
+#: modules/AuditLog/AuditLog.php:602
 #. translators: 1: user label, 2: two-factor method.
 #, php-format
 msgid "%1$s disabled two-factor authentication (%2$s)."
 msgstr ""
 
-#: modules/AuditLog/AuditLog.php:593
+#: modules/AuditLog/AuditLog.php:596
 #. translators: 1: user label, 2: two-factor method.
 #, php-format
 msgid "%1$s enabled two-factor authentication with %2$s."
@@ -656,7 +656,7 @@ msgstr[1] ""
 msgid "%1$s from the last file scan."
 msgstr ""
 
-#: modules/AuditLog/AuditLog.php:605
+#: modules/AuditLog/AuditLog.php:608
 #. translators: 1: user label, 2: available recovery code count.
 #, php-format
 msgid "%1$s generated a new set of recovery codes (%2$d available)."
@@ -695,7 +695,7 @@ msgid_plural "%1$s ignored findings"
 msgstr[0] ""
 msgstr[1] ""
 
-#: modules/AuditLog/AuditLog.php:688
+#: modules/AuditLog/AuditLog.php:691
 #. translators: 1: administrator username, 2: user label.
 #, php-format
 msgid "%1$s imported Wordfence two-factor authentication for %2$s."
@@ -748,7 +748,7 @@ msgid_plural "%1$s issues found"
 msgstr[0] ""
 msgstr[1] ""
 
-#: modules/AuditLog/AuditLog.php:937
+#: modules/AuditLog/AuditLog.php:940
 #. translators: 1: user label, 2: failed sign-in attempt count, 3: observation window duration.
 #, php-format
 msgid ""
@@ -970,7 +970,7 @@ msgstr ""
 msgid "%1$s requests over %2$s, starting %3$s"
 msgstr ""
 
-#: modules/AuditLog/AuditLog.php:675
+#: modules/AuditLog/AuditLog.php:678
 #. translators: 1: administrator username, 2: user label.
 #, php-format
 msgid "%1$s reset two-factor authentication for %2$s."
@@ -998,7 +998,7 @@ msgstr[1] ""
 msgid "%1$s set a new password using the reset link."
 msgstr ""
 
-#: modules/AuditLog/AuditLog.php:681
+#: modules/AuditLog/AuditLog.php:684
 #. translators: 1: administrator username, 2: user label, 3: number of days.
 #, php-format
 msgid "%1$s set the two-factor setup deadline for %2$s to %3$d day from now."
@@ -1006,7 +1006,7 @@ msgid_plural "%1$s set the two-factor setup deadline for %2$s to %3$d days from 
 msgstr[0] ""
 msgstr[1] ""
 
-#: modules/AuditLog/AuditLog.php:826
+#: modules/AuditLog/AuditLog.php:829
 #: admin/app/src/components/AuditLog.tsx:222
 #. translators: 1: setting label, 2: new setting value.
 #. translators: 1: setting label, 2: new value.
@@ -1014,7 +1014,7 @@ msgstr[1] ""
 msgid "%1$s set to \"%2$s\""
 msgstr ""
 
-#: modules/AuditLog/AuditLog.php:627
+#: modules/AuditLog/AuditLog.php:630
 #. translators: 1: user label, 2: two-factor method.
 #, php-format
 msgid "%1$s submitted an invalid %2$s code."
@@ -1112,7 +1112,7 @@ msgid_plural ""
 msgstr[0] ""
 msgstr[1] ""
 
-#: modules/AuditLog/AuditLog.php:848
+#: modules/AuditLog/AuditLog.php:851
 #: admin/app/src/components/AuditLog.tsx:243
 #. translators: 1: setting label, 2: previous setting value, 3: new setting value.
 #. translators: 1: setting label, 2: previous value, 3: new value.
@@ -1138,7 +1138,7 @@ msgstr ""
 msgid "%1$s was granted Super Admin access to the network."
 msgstr ""
 
-#: modules/AuditLog/AuditLog.php:940
+#: modules/AuditLog/AuditLog.php:943
 #. translators: 1: user label, 2: failed login attempt count, 3: observation window duration.
 #, php-format
 msgid "%1$s was locked after %2$d failed login attempt within %3$s."
@@ -1169,7 +1169,7 @@ msgid ""
 "configured limit."
 msgstr ""
 
-#: modules/AuditLog/AuditLog.php:930
+#: modules/AuditLog/AuditLog.php:933
 #. translators: 1: user label, 2: failed login attempt count, 3: observation window duration.
 #. translators: Keep these technical names/identifiers unchanged: XML-RPC.
 #, php-format
@@ -1187,7 +1187,7 @@ msgid ""
 "%2$s-attempt limit within %3$s."
 msgstr ""
 
-#: modules/AuditLog/AuditLog.php:704
+#: modules/AuditLog/AuditLog.php:707
 #: admin/app/src/components/AuditLog.tsx:125
 #. translators: 1: user label, 2: password-change reason.
 #, php-format, javascript-format
@@ -1235,7 +1235,7 @@ msgstr ""
 msgid "%1$s%% more than the %2$s"
 msgstr ""
 
-#: modules/AuditLog/AuditLog.php:768
+#: modules/AuditLog/AuditLog.php:771
 #: admin/app/src/components/AuditLog.tsx:177
 #. translators: 1: user label, 2: previous role, 3: new role.
 #, php-format, javascript-format
@@ -1248,19 +1248,19 @@ msgstr ""
 msgid "%1$s's role was changed."
 msgstr ""
 
-#: modules/AuditLog/AuditLog.php:648
+#: modules/AuditLog/AuditLog.php:651
 #. translators: 1: user label, 2: previous two-factor method, 3: new two-factor method, 4: fallback or unavailability reason.
 #, php-format
 msgid "%1$s's two-factor challenge switched from %2$s to %3$s because %4$s."
 msgstr ""
 
-#: modules/AuditLog/AuditLog.php:652
+#: modules/AuditLog/AuditLog.php:655
 #. translators: 1: user label, 2: previous two-factor method, 3: new two-factor method.
 #, php-format
 msgid "%1$s's two-factor challenge switched from %2$s to %3$s."
 msgstr ""
 
-#: modules/AuditLog/AuditLog.php:639
+#: modules/AuditLog/AuditLog.php:642
 #. translators: 1: user label, 2: failed verification count.
 #, php-format
 msgid ""
@@ -1344,7 +1344,7 @@ msgid_plural "%d additional controls could not be checked automatically on this 
 msgstr[0] ""
 msgstr[1] ""
 
-#: modules/Cloudflare/Manager.php:851
+#: modules/Cloudflare/Manager.php:861
 #. translators: %d: allowlist entries omitted from the edge rule.
 #, php-format
 msgid ""
@@ -1352,7 +1352,7 @@ msgid ""
 "(expression size limit)."
 msgstr ""
 
-#: modules/AuditLog/AuditLog.php:1042
+#: modules/AuditLog/AuditLog.php:1045
 #. translators: %d: duration in days.
 #, php-format
 msgid "%d day"
@@ -1368,7 +1368,7 @@ msgid_plural "%d failed login attempts"
 msgstr[0] ""
 msgstr[1] ""
 
-#: modules/AuditLog/AuditLog.php:1047
+#: modules/AuditLog/AuditLog.php:1050
 #. translators: %d: duration in hours.
 #, php-format
 msgid "%d hour"
@@ -1392,7 +1392,7 @@ msgid_plural "%d malware detections"
 msgstr[0] ""
 msgstr[1] ""
 
-#: modules/AuditLog/AuditLog.php:1052
+#: modules/AuditLog/AuditLog.php:1055
 #: modules/TwoFactor/EmailOTPProvider.php:387
 #. translators: %d: duration in minutes.
 #. translators: %d: number of minutes.
@@ -1448,7 +1448,7 @@ msgid_plural "%d scan issues require attention"
 msgstr[0] ""
 msgstr[1] ""
 
-#: modules/AuditLog/AuditLog.php:1055
+#: modules/AuditLog/AuditLog.php:1058
 #: modules/Notifications/templates/scan-complete.php:36
 #. translators: %d: duration in seconds.
 #. translators: %d: number of seconds.
@@ -1474,7 +1474,7 @@ msgid_plural "%d theme updates available"
 msgstr[0] ""
 msgstr[1] ""
 
-#: modules/Cloudflare/Manager.php:1449
+#: modules/Cloudflare/Manager.php:1459
 #. translators: %d: omitted trusted user-agent entry count.
 #, php-format
 msgid ""
@@ -1482,7 +1482,7 @@ msgid ""
 "size limit)."
 msgstr ""
 
-#: modules/Cloudflare/Manager.php:1443
+#: modules/Cloudflare/Manager.php:1453
 #. translators: %d: omitted user-agent entry count.
 #, php-format
 msgid ""
@@ -1501,7 +1501,7 @@ msgid_plural "%d vulnerabilities detected"
 msgstr[0] ""
 msgstr[1] ""
 
-#: modules/Cloudflare/Manager.php:944
+#: modules/Cloudflare/Manager.php:954
 #. translators: %d: unsupported wildcard IP patterns.
 #. translators: Keep these technical names/identifiers unchanged: Cloudflare.
 #, php-format
@@ -1549,7 +1549,7 @@ msgid_plural "%s IP addresses and ranges"
 msgstr[0] ""
 msgstr[1] ""
 
-#: modules/Cloudflare/Manager.php:1174
+#: modules/Cloudflare/Manager.php:1184
 #. translators: %s: number of IP entries left out.
 #. translators: Keep these technical names/identifiers unchanged: Cloudflare.
 #, php-format
@@ -1572,7 +1572,7 @@ msgid_plural "%s Wordfence 2FA records belong to deleted users."
 msgstr[0] ""
 msgstr[1] ""
 
-#: admin/app/src/components/Tools.tsx:940
+#: admin/app/src/components/Tools.tsx:944
 #. translators: %s: number of Wordfence 2FA accounts not yet set up in SiteFort.
 #, javascript-format
 msgid "%s account"
@@ -1662,19 +1662,19 @@ msgid_plural "%s administrator accounts without SiteFort 2FA"
 msgstr[0] ""
 msgstr[1] ""
 
-#: modules/AuditLog/AuditLog.php:664
+#: modules/AuditLog/AuditLog.php:667
 #. translators: %s: user label.
 #, php-format
 msgid "%s bypassed the interactive two-factor challenge using a remembered device."
 msgstr ""
 
-#: modules/AuditLog/AuditLog.php:670
+#: modules/AuditLog/AuditLog.php:673
 #. translators: %s: user label.
 #, php-format
 msgid "%s changed the two-factor method."
 msgstr ""
 
-#: modules/AuditLog/AuditLog.php:707
+#: modules/AuditLog/AuditLog.php:710
 #. translators: %s: user label.
 #, php-format
 msgid "%s changed their own password."
@@ -1688,13 +1688,13 @@ msgid_plural "%s checks passed"
 msgstr[0] ""
 msgstr[1] ""
 
-#: modules/AuditLog/AuditLog.php:613
+#: modules/AuditLog/AuditLog.php:616
 #. translators: %s: user label.
 #, php-format
 msgid "%s completed two-factor verification."
 msgstr ""
 
-#: modules/AuditLog/AuditLog.php:661
+#: modules/AuditLog/AuditLog.php:664
 #. translators: %s: user label.
 #, php-format
 msgid ""
@@ -1710,7 +1710,7 @@ msgid ""
 "record. Reload this page and try again."
 msgstr ""
 
-#: modules/AuditLog/AuditLog.php:745
+#: modules/AuditLog/AuditLog.php:748
 #. translators: %s: user label.
 #, php-format
 msgid "%s created an application password."
@@ -1748,20 +1748,20 @@ msgstr[1] ""
 msgid "%s deactivated"
 msgstr ""
 
-#: modules/AuditLog/AuditLog.php:751
+#: modules/AuditLog/AuditLog.php:754
 #. translators: %s: user label.
 #, php-format
 msgid "%s deleted an application password."
 msgstr ""
 
-#: modules/AuditLog/AuditLog.php:824
+#: modules/AuditLog/AuditLog.php:827
 #: admin/app/src/components/AuditLog.tsx:221
 #. translators: %s: setting label.
 #, php-format, javascript-format
 msgid "%s disabled"
 msgstr ""
 
-#: modules/AuditLog/AuditLog.php:600
+#: modules/AuditLog/AuditLog.php:603
 #. translators: %s: user label.
 #, php-format
 msgid "%s disabled two-factor authentication."
@@ -1775,14 +1775,14 @@ msgid_plural "%s emails could not be sent. Check the site email delivery setting
 msgstr[0] ""
 msgstr[1] ""
 
-#: modules/AuditLog/AuditLog.php:824
+#: modules/AuditLog/AuditLog.php:827
 #: admin/app/src/components/AuditLog.tsx:221
 #. translators: %s: setting label.
 #, php-format, javascript-format
 msgid "%s enabled"
 msgstr ""
 
-#: modules/AuditLog/AuditLog.php:594
+#: modules/AuditLog/AuditLog.php:597
 #. translators: %s: user label.
 #, php-format
 msgid "%s enabled two-factor authentication."
@@ -1796,7 +1796,7 @@ msgid_plural "%s firewall blocks"
 msgstr[0] ""
 msgstr[1] ""
 
-#: modules/AuditLog/AuditLog.php:606
+#: modules/AuditLog/AuditLog.php:609
 #. translators: %s: user label.
 #, php-format
 msgid "%s generated a new set of recovery codes."
@@ -1847,13 +1847,13 @@ msgid ""
 "so nothing is being blocked."
 msgstr ""
 
-#: modules/AuditLog/AuditLog.php:577
+#: modules/AuditLog/AuditLog.php:580
 #. translators: %s: user label.
 #, php-format
 msgid "%s logged in successfully."
 msgstr ""
 
-#: modules/AuditLog/AuditLog.php:579
+#: modules/AuditLog/AuditLog.php:582
 #. translators: %s: user label.
 #, php-format
 msgid "%s logged out."
@@ -1869,7 +1869,7 @@ msgid ""
 "Loader fallback."
 msgstr ""
 
-#: modules/Cloudflare/Manager.php:2867
+#: modules/Cloudflare/Manager.php:2878
 #. translators: %s: number of manual IP entries left out.
 #. translators: Keep these technical names/identifiers unchanged: Cloudflare.
 #, php-format
@@ -1890,7 +1890,7 @@ msgid_plural "%s minutes remaining"
 msgstr[0] ""
 msgstr[1] ""
 
-#: modules/AuditLog/AuditLog.php:763
+#: modules/AuditLog/AuditLog.php:766
 #. translators: %s: user label.
 #, php-format
 msgid "%s no longer has Super Admin access to the network."
@@ -1956,7 +1956,7 @@ msgid_plural "%s requests"
 msgstr[0] ""
 msgstr[1] ""
 
-#: modules/AuditLog/AuditLog.php:713
+#: modules/AuditLog/AuditLog.php:716
 #. translators: %s: user label.
 #, php-format
 msgid "%s requested a password reset link."
@@ -1988,7 +1988,7 @@ msgstr[1] ""
 msgid "%s scan findings detected"
 msgstr ""
 
-#: modules/AuditLog/AuditLog.php:715
+#: modules/AuditLog/AuditLog.php:718
 #. translators: %s: user label.
 #, php-format
 msgid "%s set a new password using the reset link."
@@ -2002,7 +2002,7 @@ msgid_plural "%s skipped"
 msgstr[0] ""
 msgstr[1] ""
 
-#: modules/AuditLog/AuditLog.php:628
+#: modules/AuditLog/AuditLog.php:631
 #. translators: %s: user label.
 #, php-format
 msgid "%s submitted an invalid two-factor verification code."
@@ -2024,13 +2024,13 @@ msgid_plural "%s unresolved malware findings"
 msgstr[0] ""
 msgstr[1] ""
 
-#: modules/AuditLog/AuditLog.php:758
+#: modules/AuditLog/AuditLog.php:761
 #. translators: %s: user label.
 #, php-format
 msgid "%s updated their email address."
 msgstr ""
 
-#: modules/AuditLog/AuditLog.php:759
+#: modules/AuditLog/AuditLog.php:762
 #. translators: %s: user label.
 #, php-format
 msgid "%s updated their profile."
@@ -2082,25 +2082,25 @@ msgstr[1] ""
 msgid "%s vulnerability detected"
 msgstr ""
 
-#: modules/AuditLog/AuditLog.php:854
+#: modules/AuditLog/AuditLog.php:857
 #. translators: %s: setting label.
 #, php-format
 msgid "%s was changed."
 msgstr ""
 
-#: modules/AuditLog/AuditLog.php:761
+#: modules/AuditLog/AuditLog.php:764
 #. translators: %s: user label.
 #, php-format
 msgid "%s was granted Super Admin access to the network."
 msgstr ""
 
-#: modules/AuditLog/AuditLog.php:945
+#: modules/AuditLog/AuditLog.php:948
 #. translators: %s: user label.
 #, php-format
 msgid "%s was locked out after repeated failed login attempts."
 msgstr ""
 
-#: modules/AuditLog/AuditLog.php:944
+#: modules/AuditLog/AuditLog.php:947
 #. translators: %s: user label.
 #. translators: Keep these technical names/identifiers unchanged: XML-RPC.
 #, php-format
@@ -2129,19 +2129,19 @@ msgstr ""
 msgid "%s%% of firewall events"
 msgstr ""
 
-#: modules/AuditLog/AuditLog.php:769
+#: modules/AuditLog/AuditLog.php:772
 #. translators: %s: user label.
 #, php-format
 msgid "%s's role was changed."
 msgstr ""
 
-#: modules/AuditLog/AuditLog.php:655
+#: modules/AuditLog/AuditLog.php:658
 #. translators: %s: user label.
 #, php-format
 msgid "%s's two-factor challenge switched to an alternate verification method."
 msgstr ""
 
-#: modules/AuditLog/AuditLog.php:640
+#: modules/AuditLog/AuditLog.php:643
 #. translators: %s: user label.
 #, php-format
 msgid ""
@@ -2302,7 +2302,7 @@ msgstr ""
 #: modules/TwoFactor/TwoFactorApi.php:334
 #: modules/TwoFactor/TwoFactorApi.php:506
 #: modules/TwoFactor/TwoFactorApi.php:646
-#: modules/TwoFactor/TwoFactorApi.php:893
+#: modules/TwoFactor/TwoFactorApi.php:857
 #: modules/TwoFactor/TwoFactorUsersApi.php:176
 msgid "2FA is temporarily unavailable. Try again shortly."
 msgstr ""
@@ -2462,7 +2462,7 @@ msgid ""
 "better is required."
 msgstr ""
 
-#: modules/Hardening/Hardening.php:3214
+#: modules/Hardening/Hardening.php:3235
 #: modules/Hardening/Tweaks/WordPressTweaks.php:428
 #. translators: %s: human-readable time remaining until the account lockout expires.
 #, php-format
@@ -2471,7 +2471,7 @@ msgid ""
 "again in %s."
 msgstr ""
 
-#: modules/Hardening/Hardening.php:3206
+#: modules/Hardening/Hardening.php:3227
 #: modules/Hardening/Tweaks/WordPressTweaks.php:421
 #. translators: %s: human-readable time remaining until the IP lockout expires.
 #, php-format
@@ -2663,27 +2663,27 @@ msgstr ""
 msgid "A newer scan completed. Latest results loaded."
 msgstr ""
 
-#: modules/AuditLog/AuditLog.php:865
+#: modules/AuditLog/AuditLog.php:868
 msgid "A pending Console connection request was approved."
 msgstr ""
 
-#: modules/AuditLog/AuditLog.php:867
+#: modules/AuditLog/AuditLog.php:870
 msgid "A pending Console connection request was dismissed."
 msgstr ""
 
-#: modules/AuditLog/AuditLog.php:775
+#: modules/AuditLog/AuditLog.php:778
 #: admin/app/src/components/AuditLog.tsx:183
 #. translators: %s: plugin name.
 msgid "A plugin was activated."
 msgstr ""
 
-#: modules/AuditLog/AuditLog.php:779
+#: modules/AuditLog/AuditLog.php:782
 #: admin/app/src/components/AuditLog.tsx:185
 #. translators: %s: plugin name.
 msgid "A plugin was deactivated."
 msgstr ""
 
-#: modules/AuditLog/AuditLog.php:783
+#: modules/AuditLog/AuditLog.php:786
 #: admin/app/src/components/AuditLog.tsx:187
 #. translators: %s: plugin name.
 msgid "A plugin was updated."
@@ -2743,7 +2743,7 @@ msgid ""
 "automatic block."
 msgstr ""
 
-#: modules/AuditLog/AuditLog.php:845
+#: modules/AuditLog/AuditLog.php:848
 msgid "A site setting"
 msgstr ""
 
@@ -2772,7 +2772,7 @@ msgid ""
 "manually."
 msgstr ""
 
-#: modules/AuditLog/AuditLog.php:791
+#: modules/AuditLog/AuditLog.php:794
 #: admin/app/src/components/AuditLog.tsx:191
 #. translators: %s: theme name.
 msgid "A theme was updated."
@@ -2782,7 +2782,7 @@ msgstr ""
 msgid "A threat list update is already in progress."
 msgstr ""
 
-#: modules/AuditLog/AuditLog.php:684
+#: modules/AuditLog/AuditLog.php:687
 #. translators: %s: user label.
 #, php-format
 msgid "A two-factor setup reminder was emailed to %s."
@@ -3229,12 +3229,12 @@ msgstr ""
 msgid "Active or in-use themes cannot be deleted."
 msgstr ""
 
-#: modules/AuditLog/AuditLog.php:842
+#: modules/AuditLog/AuditLog.php:845
 #: admin/app/src/components/AuditLog.tsx:238
 msgid "Active plugins list"
 msgstr ""
 
-#: admin/app/src/components/Tools.tsx:654
+#: admin/app/src/components/Tools.tsx:658
 msgid "Active session invalidation"
 msgstr ""
 
@@ -3250,7 +3250,7 @@ msgstr ""
 msgid "Active theme changed to \"%1$s\"."
 msgstr ""
 
-#: modules/AuditLog/AuditLog.php:787
+#: modules/AuditLog/AuditLog.php:790
 #. translators: %s: theme name.
 #, php-format
 msgid "Active theme changed to \"%s\"."
@@ -3370,7 +3370,7 @@ msgstr ""
 msgid "Admin Access Without Administrator Role"
 msgstr ""
 
-#: modules/AuditLog/AuditLog.php:839
+#: modules/AuditLog/AuditLog.php:842
 #: admin/app/src/components/AuditLog.tsx:235
 msgid "Admin email address"
 msgstr ""
@@ -3629,11 +3629,11 @@ msgstr ""
 msgid "All active lockouts removed"
 msgstr ""
 
-#: modules/Notifications/NotificationSettings.php:562
+#: modules/Notifications/NotificationSettings.php:588
 msgid "All administrators"
 msgstr ""
 
-#: admin/app/src/components/Tools.tsx:855
+#: admin/app/src/components/Tools.tsx:859
 #. translators: Keep these technical names/identifiers unchanged: SiteFort.
 msgid ""
 "All content and ownership records assigned to User ID 1 will be transferred "
@@ -3641,13 +3641,13 @@ msgid ""
 "immediately end this session and send you to the login screen."
 msgstr ""
 
-#: admin/app/src/components/Tools.tsx:742
+#: admin/app/src/components/Tools.tsx:746
 msgid ""
 "All database tables and associated metadata keys will be renamed. A full "
 "database backup is strongly recommended before proceeding."
 msgstr ""
 
-#: admin/app/src/components/Tools.tsx:655
+#: admin/app/src/components/Tools.tsx:659
 msgid ""
 "All eight authentication constants will be replaced. Every active session "
 "on the site will be invalidated immediately."
@@ -3657,7 +3657,7 @@ msgstr ""
 msgid "All encrypted data has been recovered. Reloading page..."
 msgstr ""
 
-#: admin/app/src/components/Tools.tsx:696
+#: admin/app/src/components/Tools.tsx:700
 msgid ""
 "All encrypted secrets will be re-encrypted with a new key. Users with "
 "two-factor authentication enabled should verify their authenticator app "
@@ -3673,7 +3673,7 @@ msgstr ""
 msgid "All log entries have been cleared."
 msgstr ""
 
-#: modules/Notifications/NotificationSettings.php:561
+#: modules/Notifications/NotificationSettings.php:587
 msgid "All network administrators"
 msgstr ""
 
@@ -3762,8 +3762,8 @@ msgstr ""
 msgid "Allow Public"
 msgstr ""
 
-#: modules/Cloudflare/Manager.php:1605
-#: modules/Cloudflare/Manager.php:2123
+#: modules/Cloudflare/Manager.php:1615
+#: modules/Cloudflare/Manager.php:2134
 #. translators: Keep these technical names/identifiers unchanged: Cloudflare, SiteFort.
 msgid ""
 "Allow SiteFort to fall back to zone IP Access Rules if Cloudflare Lists are "
@@ -3860,11 +3860,17 @@ msgstr ""
 msgid "Allowed verification methods"
 msgstr ""
 
-#: modules/Firewall/LockoutManager.php:319
+#: modules/Firewall/LockoutManager.php:432
 msgid "Allowlist already matches the requested entries."
 msgstr ""
 
-#: modules/Firewall/LockoutManager.php:391
+#: modules/Firewall/LockoutManager.php:149
+#. translators: 1: allowlist entry, 2: conflicting block rule.
+#, php-format
+msgid "Allowlist entry %1$s conflicts with block rule %2$s."
+msgstr ""
+
+#: modules/Firewall/LockoutManager.php:505
 msgid "Allowlist updated successfully."
 msgstr ""
 
@@ -3913,7 +3919,7 @@ msgstr ""
 msgid "An account with this login exists on this site."
 msgstr ""
 
-#: modules/AuditLog/AuditLog.php:681
+#: modules/AuditLog/AuditLog.php:684
 #. translators: 1: administrator username, 2: user label, 3: number of days.
 msgid "An administrator"
 msgstr ""
@@ -4194,7 +4200,7 @@ msgstr ""
 msgid "Authentication failed. Please check your credentials and try again."
 msgstr ""
 
-#: modules/AuditLog/AuditLog.php:1089
+#: modules/AuditLog/AuditLog.php:1092
 msgid "Authenticator App"
 msgstr ""
 
@@ -5003,11 +5009,11 @@ msgstr ""
 msgid "Botswana"
 msgstr ""
 
-#: modules/Cloud/Services/CommandExecutor.php:1125
+#: modules/Cloud/Services/CommandExecutor.php:1099
 msgid "Branding payload contains an unsupported field."
 msgstr ""
 
-#: modules/Cloud/Services/CommandExecutor.php:1103
+#: modules/Cloud/Services/CommandExecutor.php:1077
 msgid "Branding payload must be an object."
 msgstr ""
 
@@ -5020,7 +5026,7 @@ msgstr ""
 msgid "Breached Password Detection"
 msgstr ""
 
-#: modules/AuditLog/AuditLog.php:812
+#: modules/AuditLog/AuditLog.php:815
 #: admin/app/src/components/AuditLog.tsx:211
 msgid "Breached password checking"
 msgstr ""
@@ -5143,7 +5149,7 @@ msgstr ""
 msgid "CAPTCHA keys verified successfully."
 msgstr ""
 
-#: modules/AuditLog/AuditLog.php:813
+#: modules/AuditLog/AuditLog.php:816
 #: admin/app/src/components/AuditLog.tsx:212
 #. translators: Keep these technical names/identifiers unchanged: CAPTCHA.
 msgid "CAPTCHA protection"
@@ -5215,7 +5221,7 @@ msgstr ""
 
 #: admin/app/src/components/Headers.tsx:713
 #: admin/app/src/components/Tools.tsx:190
-#: admin/app/src/components/Tools.tsx:926
+#: admin/app/src/components/Tools.tsx:930
 #: admin/app/src/components/account/AccountDialogs.tsx:94
 #: admin/app/src/components/account/AccountDialogs.tsx:142
 #: admin/app/src/components/account/SetupDialog.tsx:200
@@ -5328,7 +5334,7 @@ msgstr ""
 msgid "Change 2FA method"
 msgstr ""
 
-#: admin/app/src/components/Tools.tsx:778
+#: admin/app/src/components/Tools.tsx:782
 msgid "Change Admin Username"
 msgstr ""
 
@@ -5338,7 +5344,7 @@ msgstr ""
 msgid "Change Config Path"
 msgstr ""
 
-#: admin/app/src/components/Tools.tsx:715
+#: admin/app/src/components/Tools.tsx:719
 msgid "Change Database Table Prefix"
 msgstr ""
 
@@ -5346,7 +5352,7 @@ msgstr ""
 msgid "Change Password"
 msgstr ""
 
-#: admin/app/src/components/Tools.tsx:734
+#: admin/app/src/components/Tools.tsx:738
 msgid "Change Prefix"
 msgstr ""
 
@@ -5355,7 +5361,7 @@ msgstr ""
 msgid "Change Type"
 msgstr ""
 
-#: admin/app/src/components/Tools.tsx:836
+#: admin/app/src/components/Tools.tsx:840
 msgid "Change User ID 1"
 msgstr ""
 
@@ -5375,7 +5381,7 @@ msgstr ""
 msgid "Change notification settings"
 msgstr ""
 
-#: admin/app/src/components/Tools.tsx:718
+#: admin/app/src/components/Tools.tsx:722
 #. translators: Keep these technical names/identifiers unchanged: WordPress.
 msgid ""
 "Change the WordPress database table prefix and rename existing tables to "
@@ -5413,7 +5419,7 @@ msgstr ""
 msgid "Check Now"
 msgstr ""
 
-#: admin/app/src/components/Tools.tsx:969
+#: admin/app/src/components/Tools.tsx:973
 #. translators: Keep these technical names/identifiers unchanged: WordPress.
 msgid ""
 "Check WordPress files and directories for permissions that are more "
@@ -5424,7 +5430,7 @@ msgstr ""
 msgid "Check for updates"
 msgstr ""
 
-#: admin/app/src/components/Tools.tsx:1001
+#: admin/app/src/components/Tools.tsx:1005
 #. translators: Keep these technical names/identifiers unchanged: SiteFort, WordPress.
 msgid ""
 "Check the WordPress environment, SiteFort configuration, and service "
@@ -6077,7 +6083,7 @@ msgstr ""
 msgid "Cloudflare account ID is required for list operations."
 msgstr ""
 
-#: modules/Cloudflare/Manager.php:2168
+#: modules/Cloudflare/Manager.php:2179
 #. translators: %1$s: API access verification error message.
 #. translators: Keep these technical names/identifiers unchanged: Cloudflare, SiteFort.
 #, php-format
@@ -6086,7 +6092,7 @@ msgid ""
 "access. %1$s"
 msgstr ""
 
-#: modules/Cloudflare/Manager.php:2175
+#: modules/Cloudflare/Manager.php:2186
 #. translators: %1$s: list of literal required Cloudflare permission names.
 #. translators: Keep these technical names/identifiers unchanged: Cloudflare.
 #, php-format
@@ -6117,7 +6123,7 @@ msgstr ""
 msgid "Cloudflare connected and verified.%1$s"
 msgstr ""
 
-#: modules/Cloudflare/Manager.php:2182
+#: modules/Cloudflare/Manager.php:2193
 #. translators: %1$s: list of literal optional Cloudflare permission names.
 #. translators: Keep these technical names/identifiers unchanged: Cloudflare.
 #, php-format
@@ -6161,8 +6167,8 @@ msgid ""
 "accepts API Token value only."
 msgstr ""
 
-#: modules/Cloudflare/Manager.php:726
-#: modules/Cloudflare/Manager.php:729
+#: modules/Cloudflare/Manager.php:736
+#: modules/Cloudflare/Manager.php:739
 #. translators: Keep these technical names/identifiers unchanged: Cloudflare.
 msgid "Cloudflare credentials are incomplete."
 msgstr ""
@@ -6206,7 +6212,7 @@ msgid ""
 "edge rules were cleared where possible."
 msgstr ""
 
-#: modules/Cloudflare/Manager.php:1038
+#: modules/Cloudflare/Manager.php:1048
 #. translators: Keep these technical names/identifiers unchanged: Cloudflare, SiteFort.
 msgid ""
 "Cloudflare has no room for the SiteFort IP lists. Free up custom-list "
@@ -6250,7 +6256,7 @@ msgid ""
 "Integrations."
 msgstr ""
 
-#: modules/Cloudflare/Manager.php:762
+#: modules/Cloudflare/Manager.php:772
 #. translators: Keep these technical names/identifiers unchanged: Cloudflare.
 msgid "Cloudflare is still processing the previous update."
 msgstr ""
@@ -6260,26 +6266,26 @@ msgstr ""
 msgid "Cloudflare list name is invalid."
 msgstr ""
 
-#: modules/Cloudflare/Manager.php:1327
+#: modules/Cloudflare/Manager.php:1337
 #. translators: 1: Cloudflare operation ID, 2: error message.
 #. translators: Keep these technical names/identifiers unchanged: Cloudflare.
 #, php-format
 msgid "Cloudflare list operation %1$s failed: %2$s"
 msgstr ""
 
-#: modules/Cloudflare/Manager.php:1353
+#: modules/Cloudflare/Manager.php:1363
 #. translators: Keep these technical names/identifiers unchanged: Cloudflare.
 msgid ""
 "Cloudflare list operation did not complete in time; the next sync will "
 "rebuild the lists."
 msgstr ""
 
-#: modules/Cloudflare/Manager.php:1317
+#: modules/Cloudflare/Manager.php:1327
 #. translators: Keep these technical names/identifiers unchanged: Cloudflare.
 msgid "Cloudflare list operation failed."
 msgstr ""
 
-#: modules/Cloudflare/Manager.php:1065
+#: modules/Cloudflare/Manager.php:1075
 #. translators: Keep these technical names/identifiers unchanged: Cloudflare.
 msgid "Cloudflare list provisioning returned an empty list ID."
 msgstr ""
@@ -6361,19 +6367,19 @@ msgstr ""
 msgid "Cloudflare sync active"
 msgstr ""
 
-#: modules/Cloudflare/Manager.php:697
+#: modules/Cloudflare/Manager.php:707
 #. translators: Keep these technical names/identifiers unchanged: Cloudflare.
 msgid "Cloudflare sync already running."
 msgstr ""
 
-#: modules/Cloudflare/Manager.php:1569
+#: modules/Cloudflare/Manager.php:1579
 #. translators: %1$s: literal Cloudflare permission name.
 #. translators: Keep these technical names/identifiers unchanged: Cloudflare.
 #, php-format
 msgid "Cloudflare sync failed because the token is missing a permission: %1$s."
 msgstr ""
 
-#: modules/Cloudflare/Manager.php:912
+#: modules/Cloudflare/Manager.php:922
 #. translators: Keep these technical names/identifiers unchanged: Cloudflare.
 msgid "Cloudflare sync is in progress. Remaining changes apply automatically."
 msgstr ""
@@ -6416,7 +6422,7 @@ msgstr ""
 msgid "Cloudflare update is still processing."
 msgstr ""
 
-#: modules/Cloudflare/Manager.php:798
+#: modules/Cloudflare/Manager.php:808
 #. translators: Keep these technical names/identifiers unchanged: Cloudflare.
 msgid "Cloudflare update queued."
 msgstr ""
@@ -6641,8 +6647,14 @@ msgstr ""
 msgid "Configuration Saved Successfully"
 msgstr ""
 
-#: admin/app/src/components/Tools.tsx:886
+#: admin/app/src/components/Tools.tsx:890
 msgid "Configuration Transfer"
+msgstr ""
+
+#: modules/AuditLog/AuditLog.php:576
+#. translators: 1: import outcome, 2: comma-separated settings sections.
+#, php-format
+msgid "Configuration import: %1$s. Sections: %2$s."
 msgstr ""
 
 #: admin/app/src/components/settings/AdvancedTab.tsx:358
@@ -6704,11 +6716,11 @@ msgstr ""
 msgid "Confirm"
 msgstr ""
 
-#: admin/app/src/components/Tools.tsx:751
+#: admin/app/src/components/Tools.tsx:755
 msgid "Confirm Change"
 msgstr ""
 
-#: admin/app/src/components/Tools.tsx:923
+#: admin/app/src/components/Tools.tsx:927
 msgid "Confirm Import"
 msgstr ""
 
@@ -6716,7 +6728,7 @@ msgstr ""
 msgid "Confirm New Password"
 msgstr ""
 
-#: admin/app/src/components/Tools.tsx:705
+#: admin/app/src/components/Tools.tsx:709
 msgid "Confirm Rotation"
 msgstr ""
 
@@ -6915,7 +6927,7 @@ msgstr ""
 msgid "Console connection approved."
 msgstr ""
 
-#: modules/AuditLog/AuditLog.php:861
+#: modules/AuditLog/AuditLog.php:864
 msgid "Console connection disabled locally."
 msgstr ""
 
@@ -6947,7 +6959,7 @@ msgstr ""
 msgid "Console rejected the outbound event."
 msgstr ""
 
-#: modules/AuditLog/AuditLog.php:863
+#: modules/AuditLog/AuditLog.php:866
 msgid "Console requested a connection while local approval was required."
 msgstr ""
 
@@ -6985,11 +6997,11 @@ msgstr ""
 msgid "Console site credentials are unavailable."
 msgstr ""
 
-#: modules/AuditLog/AuditLog.php:859
+#: modules/AuditLog/AuditLog.php:862
 msgid "Console was allowed to manage this site's connection."
 msgstr ""
 
-#: modules/AuditLog/AuditLog.php:869
+#: modules/AuditLog/AuditLog.php:872
 msgid "Console withdrew its pending connection request."
 msgstr ""
 
@@ -7082,7 +7094,7 @@ msgstr ""
 
 #: admin/app/src/components/Hardening.tsx:1838
 #: admin/app/src/components/Hardening.tsx:1866
-#: admin/app/src/components/Tools.tsx:1032
+#: admin/app/src/components/Tools.tsx:1036
 #: admin/app/src/components/TwoFactor.tsx:275
 #: admin/app/src/components/twoFactor/RecoveryCodesPanel.tsx:74
 msgid "Copy"
@@ -7096,7 +7108,7 @@ msgstr ""
 msgid "Copy failed. Please copy it manually."
 msgstr ""
 
-#: admin/app/src/components/Tools.tsx:586
+#: admin/app/src/components/Tools.tsx:590
 msgid "Copy failed. Please copy manually."
 msgstr ""
 
@@ -7503,13 +7515,13 @@ msgstr ""
 msgid "Country database updated."
 msgstr ""
 
-#: modules/Cloudflare/Manager.php:1413
+#: modules/Cloudflare/Manager.php:1423
 #. translators: %d: maximum country entry count.
 #, php-format
 msgid "Country list trimmed to %d entries (edge rule size limit)."
 msgstr ""
 
-#: modules/Cloudflare/Manager.php:1402
+#: modules/Cloudflare/Manager.php:1412
 #. translators: %d: maximum country entry count.
 #, php-format
 msgid "Country list trimmed to %d entries (plan cap)."
@@ -7561,14 +7573,14 @@ msgstr ""
 msgid "Create an incoming webhook in Slack, then enter its URL."
 msgstr ""
 
-#: modules/Cloudflare/Manager.php:1589
-#: modules/Cloudflare/Manager.php:2098
+#: modules/Cloudflare/Manager.php:1599
+#: modules/Cloudflare/Manager.php:2109
 #. translators: Keep these technical names/identifiers unchanged: SiteFort.
 msgid "Create and update SiteFort-managed edge allow and block lists."
 msgstr ""
 
-#: modules/Cloudflare/Manager.php:1597
-#: modules/Cloudflare/Manager.php:2105
+#: modules/Cloudflare/Manager.php:1607
+#: modules/Cloudflare/Manager.php:2116
 #. translators: Keep these technical names/identifiers unchanged: SiteFort.
 msgid "Create and update the SiteFort managed custom firewall rule."
 msgstr ""
@@ -7702,7 +7714,7 @@ msgstr ""
 msgid "Current password"
 msgstr ""
 
-#: admin/app/src/components/Tools.tsx:719
+#: admin/app/src/components/Tools.tsx:723
 #. translators: %1$s: database table prefix.
 #, javascript-format
 msgid "Current prefix: %1$s"
@@ -7737,7 +7749,12 @@ msgstr ""
 msgid "Custom login URL changed"
 msgstr ""
 
-#: modules/Hardening/Hardening.php:1270
+#: modules/Settings/ImportExport.php:302
+#. translators: Keep these technical names/identifiers unchanged: WordPress.
+msgid "Custom login URL is off. The default WordPress login page is active."
+msgstr ""
+
+#: modules/Hardening/Hardening.php:1291
 #. translators: Keep these technical names/identifiers unchanged: WordPress.
 msgid ""
 "Custom login URL protection requires the WordPress Address and Site Address "
@@ -7756,14 +7773,14 @@ msgstr ""
 msgid "Custom login and registration forms"
 msgstr ""
 
-#: modules/Hardening/Hardening.php:1266
+#: modules/Hardening/Hardening.php:1287
 #. translators: Keep these technical names/identifiers unchanged: WordPress.
 msgid ""
 "Custom login slug conflicts with a protected WordPress endpoint. Choose a "
 "different slug."
 msgstr ""
 
-#: modules/Hardening/Hardening.php:1260
+#: modules/Hardening/Hardening.php:1281
 msgid "Custom login slug is required when login URL renaming is enabled."
 msgstr ""
 
@@ -7872,7 +7889,7 @@ msgstr ""
 msgid "Database log retention in days"
 msgstr ""
 
-#: admin/app/src/components/Tools.tsx:741
+#: admin/app/src/components/Tools.tsx:745
 msgid "Database modification"
 msgstr ""
 
@@ -8052,7 +8069,7 @@ msgstr ""
 msgid "Default prefix is easier to target in automated attacks."
 msgstr ""
 
-#: modules/AuditLog/AuditLog.php:841
+#: modules/AuditLog/AuditLog.php:844
 #: admin/app/src/components/AuditLog.tsx:237
 msgid "Default user role"
 msgstr ""
@@ -8324,11 +8341,11 @@ msgstr ""
 msgid "Diagnostic Details"
 msgstr ""
 
-#: admin/app/src/components/Tools.tsx:1000
+#: admin/app/src/components/Tools.tsx:1004
 msgid "Diagnostics"
 msgstr ""
 
-#: admin/app/src/components/Tools.tsx:584
+#: admin/app/src/components/Tools.tsx:588
 msgid "Diagnostics report copied to clipboard."
 msgstr ""
 
@@ -8392,7 +8409,7 @@ msgstr ""
 msgid "Directories %1$s• files %2$s %3$s"
 msgstr ""
 
-#: modules/AuditLog/AuditLog.php:802
+#: modules/AuditLog/AuditLog.php:805
 #: admin/app/src/components/AuditLog.tsx:201
 msgid "Directory browsing protection"
 msgstr ""
@@ -8677,7 +8694,7 @@ msgstr ""
 msgid "Email Address Only (Recommended)"
 msgstr ""
 
-#: modules/AuditLog/AuditLog.php:1091
+#: modules/AuditLog/AuditLog.php:1094
 msgid "Email Verification"
 msgstr ""
 
@@ -8749,7 +8766,7 @@ msgstr ""
 msgid "Email verification code"
 msgstr ""
 
-#: modules/TwoFactor/TwoFactorApi.php:866
+#: modules/TwoFactor/TwoFactorApi.php:830
 msgid "Email verification is not currently allowed by your administrator."
 msgstr ""
 
@@ -8998,7 +9015,7 @@ msgstr ""
 msgid "Encryption key restored successfully."
 msgstr ""
 
-#: admin/app/src/components/Tools.tsx:483
+#: admin/app/src/components/Tools.tsx:487
 msgid "Encryption key rotated successfully."
 msgstr ""
 
@@ -9559,7 +9576,7 @@ msgstr ""
 msgid "Expiring"
 msgstr ""
 
-#: admin/app/src/components/Tools.tsx:896
+#: admin/app/src/components/Tools.tsx:900
 msgid "Export"
 msgstr ""
 
@@ -9568,11 +9585,12 @@ msgstr ""
 msgid "Export CSV"
 msgstr ""
 
-#: admin/app/src/components/Tools.tsx:887
-#. translators: Keep these technical names/identifiers unchanged: JSON, SiteFort.
+#: admin/app/src/components/Tools.tsx:891
+#. translators: Keep these technical names/identifiers unchanged: CAPTCHA.
 msgid ""
-"Export SiteFort settings as JSON or import a saved configuration. Secrets "
-"and credentials are excluded."
+"Export portable security settings or import a saved configuration. "
+"Credentials, CAPTCHA, administrator contacts, webhooks, proxy and server "
+"setup, scanner exclusions, branding, and temporary bans remain local."
 msgstr ""
 
 #: admin/app/src/components/firewall/FirewallLogTab.tsx:427
@@ -9793,7 +9811,7 @@ msgstr ""
 msgid "Failed"
 msgstr ""
 
-#: modules/AuditLog/AuditLog.php:923
+#: modules/AuditLog/AuditLog.php:926
 msgid "Failed 2FA verification · All browsers"
 msgstr ""
 
@@ -9804,14 +9822,14 @@ msgstr ""
 msgid "Failed XML-RPC authentication attempt for \"%1$s\"."
 msgstr ""
 
-#: modules/AuditLog/AuditLog.php:584
+#: modules/AuditLog/AuditLog.php:587
 #. translators: %s: attempted username.
 #. translators: Keep these technical names/identifiers unchanged: XML-RPC.
 #, php-format
 msgid "Failed XML-RPC authentication attempt for \"%s\"."
 msgstr ""
 
-#: modules/AuditLog/AuditLog.php:585
+#: modules/AuditLog/AuditLog.php:588
 #: admin/app/src/components/AuditLog.tsx:108
 #. translators: %s: attempted username.
 #. translators: Keep these technical names/identifiers unchanged: XML-RPC.
@@ -9839,13 +9857,13 @@ msgstr[1] ""
 msgid "Failed login attempt for \"%1$s\"."
 msgstr ""
 
-#: modules/AuditLog/AuditLog.php:588
+#: modules/AuditLog/AuditLog.php:591
 #. translators: %s: attempted username.
 #, php-format
 msgid "Failed login attempt for \"%s\"."
 msgstr ""
 
-#: modules/AuditLog/AuditLog.php:589
+#: modules/AuditLog/AuditLog.php:592
 #: admin/app/src/components/AuditLog.tsx:112
 #. translators: %s: attempted username.
 msgid "Failed login attempt with unknown username."
@@ -10000,9 +10018,8 @@ msgstr ""
 msgid "Failed to generate preview."
 msgstr ""
 
-#: admin/app/src/components/Tools.tsx:461
-#. translators: Keep these technical names/identifiers unchanged: JSON.
-msgid "Failed to import settings. Ensure the file is valid JSON."
+#: admin/app/src/components/Tools.tsx:465
+msgid "Failed to import settings."
 msgstr ""
 
 #: modules/Firewall/API/FirewallApi.php:1407
@@ -10036,7 +10053,7 @@ msgstr ""
 msgid "Failed to load diagnostic details."
 msgstr ""
 
-#: admin/app/src/components/Tools.tsx:507
+#: admin/app/src/components/Tools.tsx:511
 msgid "Failed to load diagnostics."
 msgstr ""
 
@@ -10257,7 +10274,7 @@ msgid ""
 "on the new prefix. Manual recovery is required."
 msgstr ""
 
-#: admin/app/src/components/Tools.tsx:495
+#: admin/app/src/components/Tools.tsx:499
 msgid "Failed to rotate encryption key."
 msgstr ""
 
@@ -10279,23 +10296,13 @@ msgstr ""
 msgid "Failed to save extended protection settings."
 msgstr ""
 
-#: modules/Firewall/LockoutManager.php:635
-#: modules/Firewall/LockoutManager.php:666
+#: modules/Firewall/LockoutManager.php:749
+#: modules/Firewall/LockoutManager.php:780
 msgid "Failed to save firewall rules."
 msgstr ""
 
 #: modules/Firewall/API/FirewallApi.php:819
 msgid "Failed to save firewall settings."
-msgstr ""
-
-#: modules/Settings/ImportExport.php:231
-msgid ""
-"Failed to save imported settings and rollback did not fully restore the "
-"previous state."
-msgstr ""
-
-#: modules/Settings/ImportExport.php:229
-msgid "Failed to save imported settings. Changes were rolled back."
 msgstr ""
 
 #: modules/Firewall/API/FirewallApi.php:1275
@@ -10476,7 +10483,7 @@ msgstr ""
 msgid "File Path"
 msgstr ""
 
-#: admin/app/src/components/Tools.tsx:968
+#: admin/app/src/components/Tools.tsx:972
 msgid "File Permissions Audit"
 msgstr ""
 
@@ -10908,6 +10915,10 @@ msgstr ""
 msgid "Firewall is on"
 msgstr ""
 
+#: modules/Settings/ImportExport.php:167
+msgid "Firewall lockouts changed while the import was being prepared. Please retry."
+msgstr ""
+
 #: admin/app/src/components/firewall/FirewallLogTab.tsx:343
 msgid "Firewall log cleared."
 msgstr ""
@@ -10988,8 +10999,8 @@ msgstr ""
 msgid "For security, the new URL is not included in this email."
 msgstr ""
 
-#: admin/app/src/components/Tools.tsx:796
-#: admin/app/src/components/Tools.tsx:854
+#: admin/app/src/components/Tools.tsx:800
+#: admin/app/src/components/Tools.tsx:858
 msgid "Forced logout"
 msgstr ""
 
@@ -11077,13 +11088,13 @@ msgstr ""
 msgid "Generate New Key and Reconnect Site"
 msgstr ""
 
-#: admin/app/src/components/Tools.tsx:675
+#: admin/app/src/components/Tools.tsx:679
 msgid ""
 "Generate a new encryption key and re-encrypt stored API tokens, cloud "
 "credentials, and 2FA data."
 msgstr ""
 
-#: admin/app/src/components/Tools.tsx:637
+#: admin/app/src/components/Tools.tsx:641
 #. translators: Keep these technical names/identifiers unchanged: WordPress, wp-config.php.
 msgid ""
 "Generate new WordPress security salts in wp-config.php. All active sessions "
@@ -11114,14 +11125,14 @@ msgstr ""
 msgid "Generate sign-in codes with an authenticator app."
 msgstr ""
 
-#: admin/app/src/components/Tools.tsx:877
+#: admin/app/src/components/Tools.tsx:881
 #. translators: Keep these technical names/identifiers unchanged: wp-config.php.
 msgid ""
 "Generate wp-config.php constants and server rules to apply manually when "
 "automatic changes are not possible."
 msgstr ""
 
-#: admin/app/src/components/Tools.tsx:1021
+#: admin/app/src/components/Tools.tsx:1025
 #. translators: %1$s: report generation date and time.
 #, javascript-format
 msgid "Generated %1$s"
@@ -11323,6 +11334,13 @@ msgstr ""
 msgid "Hardening server rule state"
 msgstr ""
 
+#: modules/Settings/ImportExport.php:508
+#. translators: Keep these technical names/identifiers unchanged: CAPTCHA.
+msgid ""
+"Hardening settings are incompatible with this site or require local CAPTCHA "
+"verification."
+msgstr ""
+
 #: modules/Hardening/HardeningApi.php:685
 msgid "Hardening settings saved successfully."
 msgstr ""
@@ -11331,14 +11349,14 @@ msgstr ""
 msgid "Hardening settings updated successfully"
 msgstr ""
 
-#: modules/AuditLog/AuditLog.php:829
+#: modules/AuditLog/AuditLog.php:832
 #: admin/app/src/components/AuditLog.tsx:224
 #. translators: %1$s: comma-separated setting changes.
 #, php-format, javascript-format
 msgid "Hardening settings updated: %1$s."
 msgstr ""
 
-#: modules/AuditLog/AuditLog.php:799
+#: modules/AuditLog/AuditLog.php:802
 #: admin/app/src/components/AuditLog.tsx:198
 msgid "Hardening settings were updated."
 msgstr ""
@@ -11414,8 +11432,8 @@ msgstr ""
 msgid "Hide Log"
 msgstr ""
 
-#: admin/app/src/components/Tools.tsx:980
-#: admin/app/src/components/Tools.tsx:1010
+#: admin/app/src/components/Tools.tsx:984
+#: admin/app/src/components/Tools.tsx:1014
 msgid "Hide Results"
 msgstr ""
 
@@ -11489,7 +11507,7 @@ msgstr ""
 msgid "Highest Severity"
 msgstr ""
 
-#: modules/AuditLog/AuditLog.php:838
+#: modules/AuditLog/AuditLog.php:841
 #: admin/app/src/components/AuditLog.tsx:234
 msgid "Home URL"
 msgstr ""
@@ -11523,7 +11541,7 @@ msgstr ""
 msgid "I agree to the %1$s and %2$s"
 msgstr ""
 
-#: admin/app/src/components/Tools.tsx:657
+#: admin/app/src/components/Tools.tsx:661
 msgid "I confirm invalidating all active user sessions"
 msgstr ""
 
@@ -11531,7 +11549,7 @@ msgstr ""
 msgid "I have a backup of the key file"
 msgstr ""
 
-#: admin/app/src/components/Tools.tsx:744
+#: admin/app/src/components/Tools.tsx:748
 msgid "I have created a database backup"
 msgstr ""
 
@@ -11539,11 +11557,11 @@ msgstr ""
 msgid "I have tested in report-only mode and confirm the policy works"
 msgstr ""
 
-#: admin/app/src/components/Tools.tsx:857
+#: admin/app/src/components/Tools.tsx:861
 msgid "I understand I will be logged out"
 msgstr ""
 
-#: admin/app/src/components/Tools.tsx:698
+#: admin/app/src/components/Tools.tsx:702
 msgid "I understand the impact on encrypted secrets"
 msgstr ""
 
@@ -11555,7 +11573,7 @@ msgid ""
 "again."
 msgstr ""
 
-#: admin/app/src/components/Tools.tsx:799
+#: admin/app/src/components/Tools.tsx:803
 msgid "I understand this may log out the renamed account"
 msgstr ""
 
@@ -11568,7 +11586,7 @@ msgstr ""
 msgid "ID %d"
 msgstr ""
 
-#: modules/AuditLog/AuditLog.php:905
+#: modules/AuditLog/AuditLog.php:908
 #. translators: 1: IP address, 2: failed login attempt count, 3: observation window duration.
 #, php-format
 msgid "IP %1$s was locked after %2$d failed login attempt within %3$s."
@@ -11614,7 +11632,7 @@ msgid ""
 "configured limit."
 msgstr ""
 
-#: modules/AuditLog/AuditLog.php:898
+#: modules/AuditLog/AuditLog.php:901
 #. translators: 1: IP address, 2: failed login attempt count, 3: observation window duration.
 #. translators: Keep these technical names/identifiers unchanged: XML-RPC.
 #, php-format
@@ -11632,13 +11650,13 @@ msgid ""
 "%2$s-attempt limit within %3$s."
 msgstr ""
 
-#: modules/AuditLog/AuditLog.php:892
+#: modules/AuditLog/AuditLog.php:895
 #. translators: %s: IP address.
 #, php-format
 msgid "IP %s was locked immediately after a blocked \"admin\" username attempt."
 msgstr ""
 
-#: modules/AuditLog/AuditLog.php:891
+#: modules/AuditLog/AuditLog.php:894
 #. translators: %s: IP address.
 #. translators: Keep these technical names/identifiers unchanged: XML-RPC.
 #, php-format
@@ -11647,13 +11665,13 @@ msgid ""
 "attempt."
 msgstr ""
 
-#: modules/AuditLog/AuditLog.php:914
+#: modules/AuditLog/AuditLog.php:917
 #. translators: %s: IP address.
 #, php-format
 msgid "IP %s was locked out after repeated failed login attempts."
 msgstr ""
 
-#: modules/AuditLog/AuditLog.php:913
+#: modules/AuditLog/AuditLog.php:916
 #. translators: %s: IP address.
 #. translators: Keep these technical names/identifiers unchanged: XML-RPC.
 #, php-format
@@ -11704,7 +11722,7 @@ msgstr ""
 msgid "IP Value"
 msgstr ""
 
-#: modules/Firewall/LockoutManager.php:256
+#: modules/Firewall/LockoutManager.php:368
 msgid "IP added successfully."
 msgstr ""
 
@@ -11796,16 +11814,16 @@ msgstr[1] ""
 msgid "IP lockout could not be removed."
 msgstr ""
 
-#: modules/AuditLog/AuditLog.php:810
+#: modules/AuditLog/AuditLog.php:813
 #: admin/app/src/components/AuditLog.tsx:209
 msgid "IP lockout threshold"
 msgstr ""
 
-#: modules/Firewall/LockoutManager.php:280
+#: modules/Firewall/LockoutManager.php:392
 msgid "IP not found in the list."
 msgstr ""
 
-#: modules/Firewall/LockoutManager.php:301
+#: modules/Firewall/LockoutManager.php:414
 msgid "IP removed successfully."
 msgstr ""
 
@@ -12049,7 +12067,7 @@ msgid ""
 "when an account uses that username."
 msgstr ""
 
-#: admin/app/src/components/Tools.tsx:899
+#: admin/app/src/components/Tools.tsx:903
 msgid "Import"
 msgstr ""
 
@@ -12061,20 +12079,22 @@ msgid_plural "Import %s Accounts"
 msgstr[0] ""
 msgstr[1] ""
 
-#: admin/app/src/components/Tools.tsx:938
+#: admin/app/src/components/Tools.tsx:942
 msgid "Import 2FA from Wordfence"
-msgstr ""
-
-#: modules/Settings/ImportExport.php:101
-msgid "Import data must contain \"version\" and \"settings\" keys."
 msgstr ""
 
 #: admin/app/src/components/TwoFactor.tsx:165
 msgid "Import existing setups"
 msgstr ""
 
-#: modules/Settings/ImportExport.php:183
-msgid "Import payload did not contain any supported settings sections."
+#: modules/Settings/ImportExport.php:198
+msgid "Import failed and some settings could not be restored."
+msgstr ""
+
+#: modules/Settings/ImportExport.php:199
+msgid ""
+"Import failed. Previous settings were restored; runtime changes were not "
+"started."
 msgstr ""
 
 #: admin/app/src/components/tools/WordfenceTwoFactorImportPanel.tsx:399
@@ -12105,6 +12125,10 @@ msgid "Import stopped after %s account"
 msgid_plural "Import stopped after %s accounts"
 msgstr[0] ""
 msgstr[1] ""
+
+#: modules/Settings/ImportExport.php:250
+msgid "Import version must be a valid version string."
+msgstr ""
 
 #: admin/app/src/components/tools/WordfenceTwoFactorImportPanel.tsx:321
 msgid "Imported accounts signed in elsewhere on the network must sign in again."
@@ -12149,8 +12173,8 @@ msgstr ""
 msgid "Incoming traffic is being filtered."
 msgstr ""
 
-#: modules/TwoFactor/TwoFactorApi.php:803
-#: modules/TwoFactor/TwoFactorApi.php:835
+#: modules/TwoFactor/TwoFactorApi.php:767
+#: modules/TwoFactor/TwoFactorApi.php:799
 msgid "Incorrect password."
 msgstr ""
 
@@ -12282,7 +12306,7 @@ msgstr ""
 msgid "Intel Cloud credentials missing. Reconnect this site in SiteFort Console."
 msgstr ""
 
-#: modules/Notifications/NotificationSettings.php:432
+#: modules/Notifications/NotificationSettings.php:492
 #. translators: %s: webhook provider name.
 #, php-format
 msgid "Invalid %s webhook URL format."
@@ -12294,8 +12318,8 @@ msgstr ""
 msgid "Invalid %s webhook URL."
 msgstr ""
 
-#: modules/Firewall/LockoutManager.php:134
-#: modules/Firewall/LockoutManager.php:269
+#: modules/Firewall/LockoutManager.php:245
+#: modules/Firewall/LockoutManager.php:381
 msgid "Invalid IP address, CIDR, or wildcard."
 msgstr ""
 
@@ -12338,10 +12362,10 @@ msgstr ""
 msgid "Invalid asset type: %s"
 msgstr ""
 
-#: modules/Cloud/Services/CommandExecutor.php:1132
-#: modules/Cloud/Services/CommandExecutor.php:1139
-#: modules/Cloud/Services/CommandExecutor.php:1153
-#: modules/Cloud/Services/CommandExecutor.php:1160
+#: modules/Cloud/Services/CommandExecutor.php:1106
+#: modules/Cloud/Services/CommandExecutor.php:1113
+#: modules/Cloud/Services/CommandExecutor.php:1127
+#: modules/Cloud/Services/CommandExecutor.php:1134
 #. translators: %s: branding field name.
 #, php-format
 msgid "Invalid branding field: %s."
@@ -12371,7 +12395,7 @@ msgstr ""
 msgid "Invalid jobs endpoint path."
 msgstr ""
 
-#: modules/Hardening/Hardening.php:1278
+#: modules/Hardening/Hardening.php:1299
 msgid "Invalid login URL configuration."
 msgstr ""
 
@@ -12383,10 +12407,16 @@ msgstr ""
 msgid "Invalid notification email address."
 msgstr ""
 
-#: modules/Notifications/NotificationSettings.php:172
+#: modules/Notifications/NotificationSettings.php:187
 #. translators: %s: comma separated invalid email addresses.
 #, php-format
 msgid "Invalid notification recipient email(s): %s"
+msgstr ""
+
+#: modules/Settings/ImportExport.php:467
+#. translators: %s: settings field path from the import file.
+#, php-format
+msgid "Invalid or lossy setting value: %s. No settings were changed."
 msgstr ""
 
 #: modules/Cloud/Repository/OutboundEventRepository.php:70
@@ -12483,7 +12513,7 @@ msgstr ""
 msgid "Invalid verification request."
 msgstr ""
 
-#: admin/app/src/components/Tools.tsx:664
+#: admin/app/src/components/Tools.tsx:668
 msgid "Invalidate Sessions"
 msgstr ""
 
@@ -12652,7 +12682,7 @@ msgstr ""
 msgid "Key must be exactly %d bytes."
 msgstr ""
 
-#: admin/app/src/components/Tools.tsx:695
+#: admin/app/src/components/Tools.tsx:699
 msgid "Key rotation"
 msgstr ""
 
@@ -13167,13 +13197,15 @@ msgstr ""
 msgid "Login URL has not been renamed"
 msgstr ""
 
-#: modules/AuditLog/AuditLog.php:807
-#: admin/app/src/components/AuditLog.tsx:206
-msgid "Login URL renaming"
+#: modules/Settings/ImportExport.php:305
+#. translators: %s: login page URL.
+#, php-format
+msgid "Login URL is now %s"
 msgstr ""
 
-#: modules/Settings/ImportExport.php:167
-msgid "Login URL renaming requires pretty permalinks."
+#: modules/AuditLog/AuditLog.php:810
+#: admin/app/src/components/AuditLog.tsx:206
+msgid "Login URL renaming"
 msgstr ""
 
 #: modules/Hardening/HardeningApi.php:510
@@ -13292,12 +13324,6 @@ msgstr ""
 msgid "Madagascar"
 msgstr ""
 
-#: modules/Settings/ImportExport.php:122
-#. translators: 1: import file version, 2: installed plugin version.
-#, php-format
-msgid "Major version mismatch: import file is v%1$s but this site runs v%2$s."
-msgstr ""
-
 #: modules/Firewall/API/FirewallApi.php:2138
 #: modules/Firewall/API/FirewallApi.php:2167
 #. translators: Keep these technical names/identifiers unchanged: .user.ini, Nginx, WAF.
@@ -13316,6 +13342,12 @@ msgstr ""
 
 #: modules/Scanner/PrivilegedAccountInspector.php:707
 msgid "Malformed capability metadata contains privileged markers."
+msgstr ""
+
+#: modules/Settings/ImportExport.php:114
+#. translators: %s: settings section key from the import file.
+#, php-format
+msgid "Malformed section: %s."
 msgstr ""
 
 #: admin/app/src/components/firewall/FirewallBuilderTab.tsx:169
@@ -13471,7 +13503,7 @@ msgid "Manual (choose header)"
 msgstr ""
 
 #: admin/app/src/components/Hardening.tsx:1762
-#: admin/app/src/components/Tools.tsx:876
+#: admin/app/src/components/Tools.tsx:880
 msgid "Manual Configuration Rules"
 msgstr ""
 
@@ -13636,11 +13668,11 @@ msgstr ""
 msgid "Microphone"
 msgstr ""
 
-#: admin/app/src/components/Tools.tsx:847
+#: admin/app/src/components/Tools.tsx:851
 msgid "Migrate"
 msgstr ""
 
-#: admin/app/src/components/Tools.tsx:864
+#: admin/app/src/components/Tools.tsx:868
 msgid "Migrate ID"
 msgstr ""
 
@@ -13695,10 +13727,6 @@ msgstr ""
 
 #: modules/Scanner/Scanner.php:496
 msgid "Missing file target."
-msgstr ""
-
-#: modules/Settings/ImportExportApi.php:94
-msgid "Missing or invalid import payload in request body."
 msgstr ""
 
 #: modules/Scanner/Scanner.php:565
@@ -13793,20 +13821,20 @@ msgstr ""
 msgid "Morocco"
 msgstr ""
 
-#: admin/app/src/components/Tools.tsx:944
+#: admin/app/src/components/Tools.tsx:948
 #. translators: Keep these technical names/identifiers unchanged: SiteFort.
 msgid ""
 "Move existing authenticator setups and unused recovery codes to SiteFort. "
 "Users can keep their authenticator apps."
 msgstr ""
 
-#: admin/app/src/components/Tools.tsx:837
+#: admin/app/src/components/Tools.tsx:841
 msgid ""
 "Move the administrator account from the default User ID 1 to a different ID "
 "and update its associated ownership records."
 msgstr ""
 
-#: modules/Firewall/LockoutManager.php:247
+#: modules/Firewall/LockoutManager.php:359
 #. translators: 1: IP address, 2: previous list name, 3: destination list name.
 #, php-format
 msgid "Moved %1$s from the %2$s to the %3$s."
@@ -13846,7 +13874,7 @@ msgstr ""
 msgid "Must start with a letter or underscore"
 msgstr ""
 
-#: modules/Hardening/Hardening.php:3973
+#: modules/Hardening/Hardening.php:3994
 msgid "Must-Use Plugins Directory"
 msgstr ""
 
@@ -13934,11 +13962,11 @@ msgstr ""
 msgid "Never"
 msgstr ""
 
-#: admin/app/src/components/Tools.tsx:816
+#: admin/app/src/components/Tools.tsx:820
 msgid "New Admin Username"
 msgstr ""
 
-#: admin/app/src/components/Tools.tsx:759
+#: admin/app/src/components/Tools.tsx:763
 msgid "New Database Prefix"
 msgstr ""
 
@@ -13985,21 +14013,21 @@ msgstr ""
 msgid "New scan recommended"
 msgstr ""
 
-#: modules/AuditLog/AuditLog.php:726
+#: modules/AuditLog/AuditLog.php:729
 #: admin/app/src/components/AuditLog.tsx:146
 #. translators: 1: new user's identity, including email when available, 2: role name.
 #, php-format, javascript-format
 msgid "New user account %1$s registered through the sign-up form with role %2$s."
 msgstr ""
 
-#: modules/AuditLog/AuditLog.php:727
+#: modules/AuditLog/AuditLog.php:730
 #: admin/app/src/components/AuditLog.tsx:147
 #. translators: %s: new user's identity, including email when available.
 #, php-format, javascript-format
 msgid "New user account %s registered through the sign-up form."
 msgstr ""
 
-#: modules/AuditLog/AuditLog.php:736
+#: modules/AuditLog/AuditLog.php:739
 #: admin/app/src/components/AuditLog.tsx:151
 #. translators: 1: new user's identity, including email when available, 2: creator username.
 #. translators: 1: new user's identity, 2: creator username.
@@ -14007,7 +14035,7 @@ msgstr ""
 msgid "New user account created for %1$s by \"%2$s\"."
 msgstr ""
 
-#: modules/AuditLog/AuditLog.php:730
+#: modules/AuditLog/AuditLog.php:733
 #: admin/app/src/components/AuditLog.tsx:149
 #. translators: 1: new user's identity, including email when available, 2: role name, 3: creator username.
 #. translators: 1: new user's identity, 2: role name, 3: creator username.
@@ -14015,7 +14043,7 @@ msgstr ""
 msgid "New user account created for %1$s with role %2$s by \"%3$s\"."
 msgstr ""
 
-#: modules/AuditLog/AuditLog.php:733
+#: modules/AuditLog/AuditLog.php:736
 #: admin/app/src/components/AuditLog.tsx:150
 #. translators: 1: new user's identity, including email when available, 2: role name.
 #. translators: 1: new user's identity, 2: role name.
@@ -14023,7 +14051,7 @@ msgstr ""
 msgid "New user account created for %1$s with role %2$s."
 msgstr ""
 
-#: modules/AuditLog/AuditLog.php:738
+#: modules/AuditLog/AuditLog.php:741
 #: admin/app/src/components/AuditLog.tsx:152
 #. translators: %s: new user's identity, including email when available.
 #. translators: %s: new user's identity.
@@ -14077,7 +14105,7 @@ msgstr ""
 msgid "Next, verify sign-in with SiteFort 2FA before disabling Wordfence 2FA."
 msgstr ""
 
-#: modules/Hardening/Hardening.php:4007
+#: modules/Hardening/Hardening.php:4028
 #. translators: Keep these technical names/identifiers unchanged: Nginx.
 msgid "Nginx Rules File"
 msgstr ""
@@ -14432,7 +14460,7 @@ msgstr ""
 msgid "No pending actions"
 msgstr ""
 
-#: modules/TwoFactor/TwoFactorApi.php:878
+#: modules/TwoFactor/TwoFactorApi.php:842
 msgid "No pending email-based two-factor setup was found for this account."
 msgstr ""
 
@@ -14575,8 +14603,8 @@ msgstr ""
 msgid "No supported encryption provider is available for quarantine storage."
 msgstr ""
 
-#: modules/Cloud/Services/CommandExecutor.php:1532
-msgid "No supported settings modules were provided for import."
+#: modules/Settings/ImportExport.php:157
+msgid "No supported settings sections were provided."
 msgstr ""
 
 #: modules/Tools/DatabasePrefixChanger.php:595
@@ -14789,7 +14817,7 @@ msgstr ""
 msgid "Nothing was blocked in this range."
 msgstr ""
 
-#: modules/Hardening/Hardening.php:4091
+#: modules/Hardening/Hardening.php:4112
 msgid "Notice"
 msgstr ""
 
@@ -15144,7 +15172,7 @@ msgstr ""
 msgid "Open the scanner to review the error and try again."
 msgstr ""
 
-#: modules/Firewall/FirewallConfigService.php:348
+#: modules/Firewall/FirewallConfigService.php:344
 #. translators: Keep these technical names/identifiers unchanged: SiteFort.
 msgid ""
 "Open the site or firewall settings page so SiteFort can verify the real "
@@ -15313,7 +15341,7 @@ msgid ""
 "credentials. The encrypted data has been preserved."
 msgstr ""
 
-#: modules/AuditLog/AuditLog.php:803
+#: modules/AuditLog/AuditLog.php:806
 #: admin/app/src/components/AuditLog.tsx:202
 #. translators: Keep these technical names/identifiers unchanged: PHP.
 msgid "PHP upload blocking"
@@ -15415,7 +15443,7 @@ msgstr ""
 msgid "Password Reset Requested"
 msgstr ""
 
-#: modules/TwoFactor/TwoFactorApi.php:796
+#: modules/TwoFactor/TwoFactorApi.php:760
 msgid "Password confirmation is required for this action."
 msgstr ""
 
@@ -15425,7 +15453,7 @@ msgid ""
 "not complete."
 msgstr ""
 
-#: modules/AuditLog/AuditLog.php:809
+#: modules/AuditLog/AuditLog.php:812
 #: admin/app/src/components/AuditLog.tsx:208
 msgid "Password expiration"
 msgstr ""
@@ -15442,13 +15470,13 @@ msgstr ""
 msgid "Password for %1$s was changed."
 msgstr ""
 
-#: modules/AuditLog/AuditLog.php:708
+#: modules/AuditLog/AuditLog.php:711
 #. translators: %s: user label.
 #, php-format
 msgid "Password for %s was changed by the system."
 msgstr ""
 
-#: modules/AuditLog/AuditLog.php:709
+#: modules/AuditLog/AuditLog.php:712
 #. translators: %s: user label.
 #, php-format
 msgid "Password for %s was changed."
@@ -15462,7 +15490,7 @@ msgid ""
 "you can continue."
 msgstr ""
 
-#: modules/AuditLog/AuditLog.php:817
+#: modules/AuditLog/AuditLog.php:820
 #: admin/app/src/components/AuditLog.tsx:216
 msgid "Password policy roles"
 msgstr ""
@@ -15618,7 +15646,7 @@ msgid ""
 "encrypted backup and cannot be undone."
 msgstr ""
 
-#: modules/Hardening/Hardening.php:4058
+#: modules/Hardening/Hardening.php:4079
 msgid ""
 "Permission metadata could not be read for this path. Review ownership and "
 "local filesystem access."
@@ -15632,21 +15660,21 @@ msgstr ""
 msgid "Permissions"
 msgstr ""
 
-#: modules/Hardening/Hardening.php:4178
+#: modules/Hardening/Hardening.php:4199
 msgid "Permissions are more permissive than the compatible baseline for this path."
 msgstr ""
 
-#: modules/Hardening/Hardening.php:4194
+#: modules/Hardening/Hardening.php:4215
 msgid ""
 "Permissions are stricter than the compatible baseline and appear "
 "intentionally hardened."
 msgstr ""
 
-#: modules/Hardening/Hardening.php:4201
+#: modules/Hardening/Hardening.php:4222
 msgid "Permissions could not be classified cleanly. Review this path manually."
 msgstr ""
 
-#: modules/Hardening/Hardening.php:4186
+#: modules/Hardening/Hardening.php:4207
 msgid "Permissions match the compatible baseline for this path."
 msgstr ""
 
@@ -15698,7 +15726,7 @@ msgstr ""
 msgid "Plan: %1$s"
 msgstr ""
 
-#: modules/Hardening/Hardening.php:2515
+#: modules/Hardening/Hardening.php:2536
 msgid "Please choose a stronger password."
 msgstr ""
 
@@ -15753,19 +15781,19 @@ msgstr ""
 msgid "Plugin \"%1$s\" was updated."
 msgstr ""
 
-#: modules/AuditLog/AuditLog.php:775
+#: modules/AuditLog/AuditLog.php:778
 #. translators: %s: plugin name.
 #, php-format
 msgid "Plugin \"%s\" was activated."
 msgstr ""
 
-#: modules/AuditLog/AuditLog.php:779
+#: modules/AuditLog/AuditLog.php:782
 #. translators: %s: plugin name.
 #, php-format
 msgid "Plugin \"%s\" was deactivated."
 msgstr ""
 
-#: modules/AuditLog/AuditLog.php:783
+#: modules/AuditLog/AuditLog.php:786
 #. translators: %s: plugin name.
 #, php-format
 msgid "Plugin \"%s\" was updated."
@@ -15779,7 +15807,7 @@ msgstr ""
 msgid "Plugin Deactivated"
 msgstr ""
 
-#: modules/AuditLog/AuditLog.php:804
+#: modules/AuditLog/AuditLog.php:807
 #: admin/app/src/components/AuditLog.tsx:203
 #. translators: Keep these technical names/identifiers unchanged: PHP.
 msgid "Plugin PHP blocking"
@@ -15829,7 +15857,7 @@ msgstr ""
 msgid "Plugin updated successfully."
 msgstr ""
 
-#: modules/Hardening/Hardening.php:3931
+#: modules/Hardening/Hardening.php:3952
 msgid "Plugins Directory"
 msgstr ""
 
@@ -15937,7 +15965,7 @@ msgstr ""
 msgid "Preload requires max-age of at least 31536000 (1 year)."
 msgstr ""
 
-#: admin/app/src/components/Tools.tsx:1049
+#: admin/app/src/components/Tools.tsx:1053
 msgid "Preparing diagnostics report..."
 msgstr ""
 
@@ -16393,7 +16421,7 @@ msgstr ""
 msgid "REST API call"
 msgstr ""
 
-#: modules/AuditLog/AuditLog.php:815
+#: modules/AuditLog/AuditLog.php:818
 #: admin/app/src/components/AuditLog.tsx:214
 msgid "REST API restriction"
 msgstr ""
@@ -16452,7 +16480,7 @@ msgstr ""
 msgid "Read-only warning"
 msgstr ""
 
-#: modules/Hardening/Hardening.php:4162
+#: modules/Hardening/Hardening.php:4183
 msgid ""
 "Readable by all local accounts. Fine on hosts with account isolation, but "
 "640 or 600 is recommended when the site still operates normally."
@@ -16559,7 +16587,7 @@ msgstr ""
 msgid "Recovered credentials could not be persisted after key restore."
 msgstr ""
 
-#: modules/AuditLog/AuditLog.php:1093
+#: modules/AuditLog/AuditLog.php:1096
 msgid "Recovery Code"
 msgstr ""
 
@@ -16637,20 +16665,20 @@ msgstr ""
 msgid "Redirect URL"
 msgstr ""
 
-#: modules/Hardening/Hardening.php:1276
+#: modules/Hardening/Hardening.php:1297
 #. translators: Keep these technical names/identifiers unchanged: WordPress.
 msgid ""
 "Redirect URL conflicts with a protected WordPress endpoint. Choose a "
 "different destination."
 msgstr ""
 
-#: modules/Hardening/Hardening.php:1274
+#: modules/Hardening/Hardening.php:1295
 msgid ""
 "Redirect URL conflicts with your protected login/register routes. Choose a "
 "different destination."
 msgstr ""
 
-#: modules/Hardening/Hardening.php:1272
+#: modules/Hardening/Hardening.php:1293
 msgid ""
 "Redirect URL must be a valid site-relative path (for example, / for "
 "homepage) or a URL on this site."
@@ -16672,7 +16700,7 @@ msgstr ""
 
 #: admin/app/src/components/AuditLog.tsx:702
 #: admin/app/src/components/Dashboard.tsx:1146
-#: admin/app/src/components/Tools.tsx:1041
+#: admin/app/src/components/Tools.tsx:1045
 #: admin/app/src/components/firewall/FirewallBuilderTab.tsx:1758
 #: admin/app/src/components/firewall/FirewallBuilderTab.tsx:1759
 #: admin/app/src/components/firewall/FirewallLogTab.tsx:769
@@ -16724,11 +16752,11 @@ msgid "Refusing to remove %s because it is not owned by SiteFort."
 msgstr ""
 
 #: admin/app/src/components/Hardening.tsx:1802
-#: admin/app/src/components/Tools.tsx:647
+#: admin/app/src/components/Tools.tsx:651
 msgid "Regenerate"
 msgstr ""
 
-#: admin/app/src/components/Tools.tsx:636
+#: admin/app/src/components/Tools.tsx:640
 msgid "Regenerate Security Salts"
 msgstr ""
 
@@ -16740,18 +16768,18 @@ msgstr ""
 msgid "Regional Access Restricted"
 msgstr ""
 
-#: modules/Hardening/Hardening.php:1268
+#: modules/Hardening/Hardening.php:1289
 #. translators: Keep these technical names/identifiers unchanged: WordPress.
 msgid ""
 "Register slug conflicts with a protected WordPress endpoint. Choose a "
 "different slug."
 msgstr ""
 
-#: modules/Hardening/Hardening.php:1262
+#: modules/Hardening/Hardening.php:1283
 msgid "Register slug must be \"wp-signup.php\" or a valid custom slug."
 msgstr ""
 
-#: modules/Hardening/Hardening.php:1264
+#: modules/Hardening/Hardening.php:1285
 msgid "Register slug must be different from the custom login slug."
 msgstr ""
 
@@ -16957,15 +16985,15 @@ msgstr ""
 msgid "Removing..."
 msgstr ""
 
-#: admin/app/src/components/Tools.tsx:789
+#: admin/app/src/components/Tools.tsx:793
 msgid "Rename"
 msgstr ""
 
-#: admin/app/src/components/Tools.tsx:806
+#: admin/app/src/components/Tools.tsx:810
 msgid "Rename Username"
 msgstr ""
 
-#: admin/app/src/components/Tools.tsx:779
+#: admin/app/src/components/Tools.tsx:783
 msgid ""
 "Rename the default \"admin\" username to a unique value. The default "
 "username is a common target for automated login attempts."
@@ -17033,7 +17061,7 @@ msgstr ""
 msgid "Repairing..."
 msgstr ""
 
-#: modules/AuditLog/AuditLog.php:1024
+#: modules/AuditLog/AuditLog.php:1027
 msgid "Repeated failed attempts"
 msgstr ""
 
@@ -17643,7 +17671,7 @@ msgstr ""
 msgid "Revalidation failed"
 msgstr ""
 
-#: admin/app/src/components/Tools.tsx:948
+#: admin/app/src/components/Tools.tsx:952
 msgid "Review"
 msgstr ""
 
@@ -17741,7 +17769,7 @@ msgstr ""
 msgid "Review malware findings"
 msgstr ""
 
-#: modules/Hardening/Hardening.php:3881
+#: modules/Hardening/Hardening.php:3902
 msgid ""
 "Review paths marked warning or critical. They are more permissive than the "
 "compatible baseline for this host."
@@ -17874,6 +17902,12 @@ msgstr ""
 msgid "Role"
 msgstr ""
 
+#: modules/Settings/ImportExport.php:600
+#. translators: %s: WordPress role key.
+#, php-format
+msgid "Role \"%s\" is unavailable on this site. No settings were changed."
+msgstr ""
+
 #: admin/app/src/components/scanner/layouts/UserIssueLayout.tsx:122
 msgid "Role added"
 msgstr ""
@@ -17893,11 +17927,11 @@ msgstr ""
 msgid "Romania"
 msgstr ""
 
-#: admin/app/src/components/Tools.tsx:674
+#: admin/app/src/components/Tools.tsx:678
 msgid "Rotate Encryption Key"
 msgstr ""
 
-#: admin/app/src/components/Tools.tsx:688
+#: admin/app/src/components/Tools.tsx:692
 msgid "Rotate Key"
 msgstr ""
 
@@ -17921,17 +17955,17 @@ msgstr ""
 msgid "Rules could not be synced to Cloudflare."
 msgstr ""
 
-#: modules/Cloudflare/Manager.php:913
+#: modules/Cloudflare/Manager.php:923
 #: admin/app/src/components/firewall/CloudflareTab.tsx:492
 #. translators: Keep these technical names/identifiers unchanged: Cloudflare.
 msgid "Rules synced to Cloudflare."
 msgstr ""
 
-#: admin/app/src/components/Tools.tsx:983
+#: admin/app/src/components/Tools.tsx:987
 msgid "Run Audit"
 msgstr ""
 
-#: admin/app/src/components/Tools.tsx:1013
+#: admin/app/src/components/Tools.tsx:1017
 msgid "Run Diagnostics"
 msgstr ""
 
@@ -17950,7 +17984,7 @@ msgid ""
 "vulnerabilities in your plugins and themes."
 msgstr ""
 
-#: admin/app/src/components/Tools.tsx:565
+#: admin/app/src/components/Tools.tsx:569
 msgid "Run diagnostics before copying the report."
 msgstr ""
 
@@ -18150,7 +18184,7 @@ msgstr ""
 msgid "Save a webhook URL before enabling webhook notifications."
 msgstr ""
 
-#: modules/Notifications/NotificationSettings.php:489
+#: modules/Notifications/NotificationSettings.php:515
 msgid ""
 "Save a webhook URL for the active provider before enabling webhook "
 "notifications."
@@ -18535,7 +18569,7 @@ msgstr ""
 msgid "Scanner detection"
 msgstr ""
 
-#: modules/AuditLog/AuditLog.php:968
+#: modules/AuditLog/AuditLog.php:971
 #. translators: %s: file path.
 #, php-format
 msgid "Scanner dismissed the finding for %s because the file was already missing."
@@ -18557,61 +18591,61 @@ msgstr ""
 msgid "Scanner page observed a stalled scan; awaiting background recovery."
 msgstr ""
 
-#: modules/AuditLog/AuditLog.php:970
+#: modules/AuditLog/AuditLog.php:973
 #. translators: %s: file path.
 #, php-format
 msgid "Scanner permanently deleted %s."
 msgstr ""
 
-#: modules/AuditLog/AuditLog.php:1006
+#: modules/AuditLog/AuditLog.php:1009
 #. translators: %s: file path.
 #, php-format
 msgid "Scanner permanently purged the quarantine record for %s."
 msgstr ""
 
-#: modules/AuditLog/AuditLog.php:997
+#: modules/AuditLog/AuditLog.php:1000
 #. translators: 1: purged record count, 2: failed record count, 3: remaining record count.
 #, php-format
 msgid "Scanner purged %1$d quarantine records; %2$d failed and %3$d remain."
 msgstr ""
 
-#: modules/AuditLog/AuditLog.php:999
+#: modules/AuditLog/AuditLog.php:1002
 #. translators: %d: purged record count.
 #, php-format
 msgid "Scanner purged %d quarantine records from the vault."
 msgstr ""
 
-#: modules/AuditLog/AuditLog.php:1004
+#: modules/AuditLog/AuditLog.php:1007
 #. translators: %s: file path.
 #, php-format
 msgid "Scanner purged the expired quarantine record for %s."
 msgstr ""
 
-#: modules/AuditLog/AuditLog.php:974
+#: modules/AuditLog/AuditLog.php:977
 #. translators: %s: file path.
 #, php-format
 msgid "Scanner quarantined and deleted %s."
 msgstr ""
 
-#: modules/AuditLog/AuditLog.php:979
+#: modules/AuditLog/AuditLog.php:982
 #. translators: %s: file path.
 #, php-format
 msgid "Scanner repaired %s after saving a quarantine snapshot."
 msgstr ""
 
-#: modules/AuditLog/AuditLog.php:981
+#: modules/AuditLog/AuditLog.php:984
 #. translators: %s: file path.
 #, php-format
 msgid "Scanner repaired %s using the clean repository version."
 msgstr ""
 
-#: modules/AuditLog/AuditLog.php:985
+#: modules/AuditLog/AuditLog.php:988
 #. translators: %s: file path.
 #, php-format
 msgid "Scanner restored %s from quarantine."
 msgstr ""
 
-#: modules/AuditLog/AuditLog.php:989
+#: modules/AuditLog/AuditLog.php:992
 #. translators: %s: file path.
 #, php-format
 msgid "Scanner restored %s from the pre-repair backup."
@@ -18909,7 +18943,7 @@ msgstr ""
 msgid "Security verification timed out. Please try again."
 msgstr ""
 
-#: admin/app/src/components/Tools.tsx:620
+#: admin/app/src/components/Tools.tsx:624
 msgid "Security, maintenance, and configuration utilities."
 msgstr ""
 
@@ -19101,12 +19135,12 @@ msgstr ""
 msgid "Send notifications to a Slack channel."
 msgstr ""
 
-#: modules/Notifications/NotificationSettings.php:565
+#: modules/Notifications/NotificationSettings.php:591
 #. translators: Keep these technical names/identifiers unchanged: WordPress.
 msgid "Send notifications to every current WordPress administrator account."
 msgstr ""
 
-#: modules/Notifications/NotificationSettings.php:564
+#: modules/Notifications/NotificationSettings.php:590
 #. translators: Keep these technical names/identifiers unchanged: SiteFort.
 msgid ""
 "Send notifications to every current network administrator with SiteFort "
@@ -19242,7 +19276,7 @@ msgstr[1] ""
 msgid "Sensitive file probing"
 msgstr ""
 
-#: modules/AuditLog/AuditLog.php:806
+#: modules/AuditLog/AuditLog.php:809
 #: admin/app/src/components/AuditLog.tsx:205
 msgid "Sensitive file protection"
 msgstr ""
@@ -19944,13 +19978,21 @@ msgstr ""
 msgid "Settings are already up to date."
 msgstr ""
 
+#: modules/Settings/ImportExport.php:174
+msgid "Settings changed while the import was being prepared. Please retry."
+msgstr ""
+
 #: admin/app/src/components/Tools.tsx:443
 msgid "Settings exported successfully."
 msgstr ""
 
-#: modules/Settings/ImportExportApi.php:122
+#: modules/Settings/ImportExportApi.php:118
 #: admin/app/src/components/Tools.tsx:457
 msgid "Settings imported successfully."
+msgstr ""
+
+#: modules/Settings/ImportExport.php:259
+msgid "Settings must be an object."
 msgstr ""
 
 #: admin/app/src/components/Hardening.tsx:823
@@ -19968,6 +20010,12 @@ msgstr ""
 msgid "Settings saved successfully."
 msgstr ""
 
+#: modules/Settings/ImportExport.php:214
+#. translators: 1: settings section key, 2: activation error message.
+#, php-format
+msgid "Settings saved, but activation needs attention for %1$s: %2$s"
+msgstr ""
+
 #: admin/app/src/components/Headers.tsx:428
 #: admin/app/src/components/TwoFactor.tsx:89
 msgid "Settings saved."
@@ -19983,6 +20031,10 @@ msgstr ""
 msgid ""
 "Settings were saved, but scheduled scans could not be enabled. Please try "
 "again."
+msgstr ""
+
+#: modules/Settings/ImportExportApi.php:117
+msgid "Settings were saved, but some activation steps need attention."
 msgstr ""
 
 #: admin/app/src/components/Hardening.tsx:1916
@@ -20084,8 +20136,8 @@ msgid_plural "Show %s more"
 msgstr[0] ""
 msgstr[1] ""
 
-#: admin/app/src/components/Tools.tsx:982
-#: admin/app/src/components/Tools.tsx:1012
+#: admin/app/src/components/Tools.tsx:986
+#: admin/app/src/components/Tools.tsx:1016
 msgid "Show Results"
 msgstr ""
 
@@ -20236,7 +20288,7 @@ msgstr ""
 msgid "Sign-in request details"
 msgstr ""
 
-#: modules/Hardening/Hardening.php:3705
+#: modules/Hardening/Hardening.php:3726
 #. translators: %s: human-readable time remaining until login access is restored.
 #, php-format
 msgid "Sign-ins are temporarily blocked. Try again in %s."
@@ -20322,7 +20374,7 @@ msgstr ""
 msgid "Site Time"
 msgstr ""
 
-#: modules/AuditLog/AuditLog.php:837
+#: modules/AuditLog/AuditLog.php:840
 #: admin/app/src/components/AuditLog.tsx:233
 msgid "Site URL"
 msgstr ""
@@ -20442,6 +20494,12 @@ msgstr ""
 
 #: admin/app/src/components/settings/LicenseTab.tsx:153
 msgid "Site verification replay detected."
+msgstr ""
+
+#: modules/Settings/ImportExport.php:422
+#. translators: %s: settings field path from the import file.
+#, php-format
+msgid "Site-specific or unsupported field excluded: %s."
 msgstr ""
 
 #: admin/app/src/components/tools/WordfenceTwoFactorImportPanel.tsx:139
@@ -20927,63 +20985,63 @@ msgstr ""
 msgid "SiteFort could not read the file for encryption."
 msgstr ""
 
-#: modules/Hardening/Hardening.php:2014
+#: modules/Hardening/Hardening.php:2035
 #. translators: Keep these technical names/identifiers unchanged: SiteFort, wp-config.php.
 msgid ""
 "SiteFort could not remove the managed wp-config.php rule because creating a "
 "backup failed."
 msgstr ""
 
-#: modules/Hardening/Hardening.php:2034
+#: modules/Hardening/Hardening.php:2055
 #. translators: Keep these technical names/identifiers unchanged: SiteFort, wp-config.php.
 msgid ""
 "SiteFort could not remove the managed wp-config.php rule because post-write "
 "verification failed. The original file was restored."
 msgstr ""
 
-#: modules/Hardening/Hardening.php:2026
+#: modules/Hardening/Hardening.php:2047
 #. translators: Keep these technical names/identifiers unchanged: SiteFort, wp-config.php.
 msgid ""
 "SiteFort could not remove the managed wp-config.php rule because replacing "
 "the live file failed."
 msgstr ""
 
-#: modules/Hardening/Hardening.php:2046
+#: modules/Hardening/Hardening.php:2067
 #. translators: Keep these technical names/identifiers unchanged: SiteFort, wp-config.php.
 msgid ""
 "SiteFort could not remove the managed wp-config.php rule because the "
 "current wp-config.php file could not be read."
 msgstr ""
 
-#: modules/Hardening/Hardening.php:2018
+#: modules/Hardening/Hardening.php:2039
 #. translators: Keep these technical names/identifiers unchanged: SiteFort, wp-config.php.
 msgid ""
 "SiteFort could not remove the managed wp-config.php rule because the "
 "temporary file could not be created."
 msgstr ""
 
-#: modules/Hardening/Hardening.php:2042
+#: modules/Hardening/Hardening.php:2063
 #. translators: Keep these technical names/identifiers unchanged: SiteFort, wp-config.php.
 msgid ""
 "SiteFort could not remove the managed wp-config.php rule because the "
 "updated configuration could not be composed safely."
 msgstr ""
 
-#: modules/Hardening/Hardening.php:2022
+#: modules/Hardening/Hardening.php:2043
 #. translators: Keep these technical names/identifiers unchanged: SiteFort, wp-config.php.
 msgid ""
 "SiteFort could not remove the managed wp-config.php rule because writing "
 "the updated file failed."
 msgstr ""
 
-#: modules/Hardening/Hardening.php:2030
+#: modules/Hardening/Hardening.php:2051
 #. translators: Keep these technical names/identifiers unchanged: SiteFort, wp-config.php.
 msgid ""
 "SiteFort could not remove the managed wp-config.php rule, and restoring "
 "wp-config.php from backup also failed. Review the file immediately."
 msgstr ""
 
-#: modules/Hardening/Hardening.php:2038
+#: modules/Hardening/Hardening.php:2059
 #. translators: Keep these technical names/identifiers unchanged: SiteFort, wp-config.php.
 msgid ""
 "SiteFort could not remove the managed wp-config.php rule, verification "
@@ -20991,7 +21049,7 @@ msgid ""
 "file immediately."
 msgstr ""
 
-#: modules/Hardening/Hardening.php:2050
+#: modules/Hardening/Hardening.php:2071
 #. translators: Keep these technical names/identifiers unchanged: SiteFort, wp-config.php.
 msgid ""
 "SiteFort could not remove the managed wp-config.php rule. Review "
@@ -21119,63 +21177,63 @@ msgstr ""
 msgid "SiteFort could not write the encrypted quarantine payload."
 msgstr ""
 
-#: modules/Hardening/Hardening.php:2015
+#: modules/Hardening/Hardening.php:2036
 #. translators: Keep these technical names/identifiers unchanged: SiteFort, wp-config.php.
 msgid ""
 "SiteFort could not write the managed wp-config.php rule because creating a "
 "backup failed."
 msgstr ""
 
-#: modules/Hardening/Hardening.php:2035
+#: modules/Hardening/Hardening.php:2056
 #. translators: Keep these technical names/identifiers unchanged: SiteFort, wp-config.php.
 msgid ""
 "SiteFort could not write the managed wp-config.php rule because post-write "
 "verification failed. The original file was restored."
 msgstr ""
 
-#: modules/Hardening/Hardening.php:2027
+#: modules/Hardening/Hardening.php:2048
 #. translators: Keep these technical names/identifiers unchanged: SiteFort, wp-config.php.
 msgid ""
 "SiteFort could not write the managed wp-config.php rule because replacing "
 "the live file failed."
 msgstr ""
 
-#: modules/Hardening/Hardening.php:2047
+#: modules/Hardening/Hardening.php:2068
 #. translators: Keep these technical names/identifiers unchanged: SiteFort, wp-config.php.
 msgid ""
 "SiteFort could not write the managed wp-config.php rule because the current "
 "wp-config.php file could not be read."
 msgstr ""
 
-#: modules/Hardening/Hardening.php:2019
+#: modules/Hardening/Hardening.php:2040
 #. translators: Keep these technical names/identifiers unchanged: SiteFort, wp-config.php.
 msgid ""
 "SiteFort could not write the managed wp-config.php rule because the "
 "temporary file could not be created."
 msgstr ""
 
-#: modules/Hardening/Hardening.php:2043
+#: modules/Hardening/Hardening.php:2064
 #. translators: Keep these technical names/identifiers unchanged: SiteFort, wp-config.php.
 msgid ""
 "SiteFort could not write the managed wp-config.php rule because the updated "
 "configuration could not be composed safely."
 msgstr ""
 
-#: modules/Hardening/Hardening.php:2023
+#: modules/Hardening/Hardening.php:2044
 #. translators: Keep these technical names/identifiers unchanged: SiteFort, wp-config.php.
 msgid ""
 "SiteFort could not write the managed wp-config.php rule because writing the "
 "updated file failed."
 msgstr ""
 
-#: modules/Hardening/Hardening.php:2031
+#: modules/Hardening/Hardening.php:2052
 #. translators: Keep these technical names/identifiers unchanged: SiteFort, wp-config.php.
 msgid ""
 "SiteFort could not write the managed wp-config.php rule, and restoring "
 "wp-config.php from backup also failed. Review the file immediately."
 msgstr ""
 
-#: modules/Hardening/Hardening.php:2039
+#: modules/Hardening/Hardening.php:2060
 #. translators: Keep these technical names/identifiers unchanged: SiteFort, wp-config.php.
 msgid ""
 "SiteFort could not write the managed wp-config.php rule, verification "
@@ -21183,7 +21241,7 @@ msgid ""
 "file immediately."
 msgstr ""
 
-#: modules/Hardening/Hardening.php:2051
+#: modules/Hardening/Hardening.php:2072
 #. translators: Keep these technical names/identifiers unchanged: SiteFort, wp-config.php.
 msgid ""
 "SiteFort could not write the managed wp-config.php rule. Review "
@@ -21524,7 +21582,7 @@ msgstr ""
 msgid "SiteFort will not restore outside the WordPress root."
 msgstr ""
 
-#: modules/Hardening/Hardening.php:1920
+#: modules/Hardening/Hardening.php:1941
 #. translators: Keep these technical names/identifiers unchanged: SiteFort, wp-config.php.
 msgid "SiteFort will remove its managed wp-config.php rule on the next sync."
 msgstr ""
@@ -21536,7 +21594,7 @@ msgid ""
 "file."
 msgstr ""
 
-#: modules/Hardening/Hardening.php:1898
+#: modules/Hardening/Hardening.php:1919
 #. translators: Keep these technical names/identifiers unchanged: SiteFort, wp-config.php.
 msgid "SiteFort will write this rule to wp-config.php on the next sync."
 msgstr ""
@@ -21830,7 +21888,7 @@ msgstr ""
 msgid "Strong"
 msgstr ""
 
-#: modules/AuditLog/AuditLog.php:808
+#: modules/AuditLog/AuditLog.php:811
 #: admin/app/src/components/AuditLog.tsx:207
 msgid "Strong password enforcement"
 msgstr ""
@@ -22198,6 +22256,12 @@ msgid ""
 "attempts."
 msgstr ""
 
+#: modules/Settings/ImportExport.php:137
+#. translators: %s: IP address or network range.
+#, php-format
+msgid "Temporary ban on %s was lifted by an imported allowlist entry."
+msgstr ""
+
 #: modules/Scanner/Repository/IssueDisplayContractBuilder.php:1234
 #: admin/app/src/components/scanner/layouts/ContentGroupLayout.tsx:38
 #: admin/app/src/services/IssueClassifier.ts:617
@@ -22265,10 +22329,6 @@ msgstr ""
 
 #: modules/Cloud/Cloud.php:1604
 msgid "The \"allowed\" parameter is required."
-msgstr ""
-
-#: modules/Settings/ImportExport.php:109
-msgid "The \"settings\" key must be an array."
 msgstr ""
 
 #: modules/Tools/ToolDatabase.php:63
@@ -22408,7 +22468,7 @@ msgstr ""
 msgid "The active sign-in lockouts have been removed. You can try signing in again."
 msgstr ""
 
-#: modules/AuditLog/AuditLog.php:787
+#: modules/AuditLog/AuditLog.php:790
 #: admin/app/src/components/AuditLog.tsx:189
 #. translators: %s: theme name.
 msgid "The active theme was changed."
@@ -22424,7 +22484,7 @@ msgstr ""
 msgid "The admin user row could not be resolved safely."
 msgstr ""
 
-#: modules/AuditLog/AuditLog.php:961
+#: modules/AuditLog/AuditLog.php:964
 #: admin/app/src/components/AuditLog.tsx:299
 msgid "The audit log was cleared."
 msgstr ""
@@ -22541,7 +22601,7 @@ msgid ""
 "database connectivity."
 msgstr ""
 
-#: admin/app/src/components/Tools.tsx:797
+#: admin/app/src/components/Tools.tsx:801
 #. translators: Keep these technical names/identifiers unchanged: SiteFort.
 msgid ""
 "The default admin login username will be changed. If you are signed in as "
@@ -22749,6 +22809,11 @@ msgid ""
 "reload the server to apply the protections."
 msgstr ""
 
+#: modules/Settings/ImportExport.php:253
+#. translators: Keep these technical names/identifiers unchanged: SiteFort.
+msgid "The import was created for a different major SiteFort version."
+msgstr ""
+
 #: modules/Scanner/Service/DatabaseDomainDiscovery.php:224
 msgid ""
 "The installation content inspection budget was reached; remaining sites "
@@ -22824,7 +22889,7 @@ msgstr ""
 msgid "The login lockout for %1$s was lifted by an administrator."
 msgstr ""
 
-#: modules/AuditLog/AuditLog.php:955
+#: modules/AuditLog/AuditLog.php:958
 #. translators: %s: user label.
 #, php-format
 msgid ""
@@ -22832,7 +22897,7 @@ msgid ""
 "failed-attempt counter was reset."
 msgstr ""
 
-#: modules/AuditLog/AuditLog.php:957
+#: modules/AuditLog/AuditLog.php:960
 #. translators: %s: user label.
 #, php-format
 msgid "The login lockout for %s was lifted by an administrator."
@@ -22852,7 +22917,7 @@ msgstr ""
 msgid "The login lockout for IP %1$s was lifted by an administrator."
 msgstr ""
 
-#: modules/AuditLog/AuditLog.php:950
+#: modules/AuditLog/AuditLog.php:953
 #. translators: %s: IP address.
 #, php-format
 msgid ""
@@ -22860,7 +22925,7 @@ msgid ""
 "failed-attempt counter was reset."
 msgstr ""
 
-#: modules/AuditLog/AuditLog.php:951
+#: modules/AuditLog/AuditLog.php:954
 #. translators: %s: IP address.
 #, php-format
 msgid "The login lockout for IP %s was lifted by an administrator."
@@ -23142,6 +23207,11 @@ msgstr ""
 #: modules/Scanner/Service/QuarantineCipher.php:35
 #: modules/Scanner/Service/QuarantineService.php:733
 msgid "The selected file could not be read for quarantine."
+msgstr ""
+
+#: admin/app/src/components/Tools.tsx:464
+#. translators: Keep these technical names/identifiers unchanged: JSON.
+msgid "The selected file is not valid JSON."
 msgstr ""
 
 #: admin/app/src/components/settings/IntegrationsTab.tsx:505
@@ -23574,13 +23644,13 @@ msgstr ""
 msgid "Theme \"%1$s\" was updated."
 msgstr ""
 
-#: modules/AuditLog/AuditLog.php:791
+#: modules/AuditLog/AuditLog.php:794
 #. translators: %s: theme name.
 #, php-format
 msgid "Theme \"%s\" was updated."
 msgstr ""
 
-#: modules/AuditLog/AuditLog.php:805
+#: modules/AuditLog/AuditLog.php:808
 #: admin/app/src/components/AuditLog.tsx:204
 #. translators: Keep these technical names/identifiers unchanged: PHP.
 msgid "Theme PHP blocking"
@@ -23621,7 +23691,7 @@ msgstr ""
 msgid "Theme update failed for: %s"
 msgstr ""
 
-#: modules/Hardening/Hardening.php:3941
+#: modules/Hardening/Hardening.php:3962
 msgid "Themes Directory"
 msgstr ""
 
@@ -23648,13 +23718,13 @@ msgid ""
 "before marking it safe."
 msgstr ""
 
-#: modules/Firewall/LockoutManager.php:171
+#: modules/Firewall/LockoutManager.php:282
 #. translators: %s: blocklist or allowlist.
 #, php-format
 msgid "This IP is already in the %s. Remove it first."
 msgstr ""
 
-#: modules/Firewall/LockoutManager.php:156
+#: modules/Firewall/LockoutManager.php:267
 msgid "This IP is already in the list."
 msgstr ""
 
@@ -23735,34 +23805,34 @@ msgstr ""
 msgid "This account has security-relevant profile or permission anomalies."
 msgstr ""
 
-#: modules/Hardening/Hardening.php:2703
+#: modules/Hardening/Hardening.php:2724
 msgid ""
 "This account must update its password before API authentication can "
 "continue. Sign in through the website and update the password."
 msgstr ""
 
-#: modules/Hardening/Hardening.php:2699
+#: modules/Hardening/Hardening.php:2720
 msgid ""
 "This account must use a new password before API authentication can continue "
 "because the current password has expired. Sign in through the website and "
 "update the password."
 msgstr ""
 
-#: modules/Hardening/Hardening.php:2695
+#: modules/Hardening/Hardening.php:2716
 msgid ""
 "This account must use a new password before API authentication can continue "
 "because the current password was found in a data breach. Sign in through "
 "the website and update the password."
 msgstr ""
 
-#: modules/Hardening/Hardening.php:2697
+#: modules/Hardening/Hardening.php:2718
 msgid ""
 "This account must use a new password before API authentication can "
 "continue. Sign in through the website and update the password."
 msgstr ""
 
-#: modules/Hardening/Hardening.php:2638
-#: modules/Hardening/Hardening.php:2701
+#: modules/Hardening/Hardening.php:2659
+#: modules/Hardening/Hardening.php:2722
 msgid ""
 "This account must use a stronger password before API authentication can "
 "continue. Sign in through the website and update the password."
@@ -23805,7 +23875,7 @@ msgstr ""
 msgid "This advisory cannot be acknowledged for the current configuration."
 msgstr ""
 
-#: modules/Firewall/LockoutManager.php:332
+#: modules/Firewall/LockoutManager.php:445
 #. translators: %s: conflicting IP address or network range.
 #, php-format
 msgid ""
@@ -23901,7 +23971,7 @@ msgstr ""
 msgid "This email verification request is not supported."
 msgstr ""
 
-#: modules/Firewall/LockoutManager.php:185
+#: modules/Firewall/LockoutManager.php:296
 #. translators: 1: conflicting list name, 2: IP address or network range.
 #, php-format
 msgid "This entry conflicts with %1$s rule %2$s. Remove or narrow that rule first."
@@ -23956,7 +24026,7 @@ msgid ""
 "FTP/SSH client."
 msgstr ""
 
-#: modules/Hardening/Hardening.php:4155
+#: modules/Hardening/Hardening.php:4176
 #. translators: Keep these technical names/identifiers unchanged: SITEFORT_MASTER_KEY.
 msgid ""
 "This file defines SITEFORT_MASTER_KEY and is readable by every local "
@@ -24022,7 +24092,7 @@ msgid ""
 "file manager, SFTP, or SSH if it is not expected."
 msgstr ""
 
-#: modules/Hardening/Hardening.php:4146
+#: modules/Hardening/Hardening.php:4167
 msgid ""
 "This file has executable permission bits set. Review whether that is "
 "required on this host."
@@ -24246,7 +24316,7 @@ msgid ""
 "password."
 msgstr ""
 
-#: modules/Hardening/Hardening.php:2523
+#: modules/Hardening/Hardening.php:2544
 msgid "This password has appeared in a data breach. Please choose another password."
 msgstr ""
 
@@ -24256,17 +24326,17 @@ msgid ""
 "password."
 msgstr ""
 
-#: modules/Hardening/Hardening.php:4039
+#: modules/Hardening/Hardening.php:4060
 msgid "This path is not available on the current filesystem."
 msgstr ""
 
-#: modules/Hardening/Hardening.php:4122
+#: modules/Hardening/Hardening.php:4143
 msgid ""
 "This path is writable by any local account. Restrict write access "
 "immediately."
 msgstr ""
 
-#: modules/Hardening/Hardening.php:4138
+#: modules/Hardening/Hardening.php:4159
 msgid ""
 "This path is writable outside the owner account. Review whether group write "
 "access is intentional on this host."
@@ -24339,7 +24409,7 @@ msgid ""
 "results."
 msgstr ""
 
-#: modules/Hardening/Hardening.php:4130
+#: modules/Hardening/Hardening.php:4151
 msgid ""
 "This sensitive configuration path is writable outside the owner account. "
 "Tighten it if the site can still operate normally."
@@ -24398,7 +24468,7 @@ msgstr ""
 msgid "This site's domain (%s) is blacklisted."
 msgstr ""
 
-#: modules/AuditLog/AuditLog.php:871
+#: modules/AuditLog/AuditLog.php:874
 msgid ""
 "This site's existing Console connection was preserved when the local "
 "approval control was introduced."
@@ -24647,7 +24717,7 @@ msgstr ""
 msgid "Too many failed login attempts from this IP triggered a lockout."
 msgstr ""
 
-#: modules/TwoFactor/TwoFactorApi.php:843
+#: modules/TwoFactor/TwoFactorApi.php:807
 #. translators: %s: human-readable time until password confirmation is available again, e.g. "25 mins".
 #, php-format
 msgid "Too many incorrect passwords. Try again in %s."
@@ -24705,7 +24775,7 @@ msgid "Tool"
 msgstr ""
 
 #: admin/Admin.php:500
-#: admin/app/src/components/Tools.tsx:618
+#: admin/app/src/components/Tools.tsx:622
 msgid "Tools"
 msgstr ""
 
@@ -24775,11 +24845,11 @@ msgstr[1] ""
 msgid "Tried %s"
 msgstr ""
 
-#: modules/AuditLog/AuditLog.php:884
+#: modules/AuditLog/AuditLog.php:887
 msgid "Tried the \"admin\" username"
 msgstr ""
 
-#: modules/AuditLog/AuditLog.php:883
+#: modules/AuditLog/AuditLog.php:886
 #. translators: Keep these technical names/identifiers unchanged: XML-RPC.
 msgid "Tried the \"admin\" username over XML-RPC"
 msgstr ""
@@ -24882,7 +24952,7 @@ msgid ""
 "allowed at every level."
 msgstr ""
 
-#: modules/Cloudflare/Manager.php:1434
+#: modules/Cloudflare/Manager.php:1444
 #. translators: %d: maximum user-agent entry count.
 #, php-format
 msgid "Trusted user-agent list trimmed to %d entries (plan cap)."
@@ -25098,7 +25168,7 @@ msgstr[1] ""
 msgid "Two-factor authentication is already enabled."
 msgstr ""
 
-#: modules/TwoFactor/TwoFactorApi.php:857
+#: modules/TwoFactor/TwoFactorApi.php:821
 msgid "Two-factor authentication is currently disabled by the site administrator."
 msgstr ""
 
@@ -25170,7 +25240,7 @@ msgstr ""
 msgid "Two-factor authentication management is already shown on this page."
 msgstr ""
 
-#: modules/AuditLog/AuditLog.php:814
+#: modules/AuditLog/AuditLog.php:817
 #: admin/app/src/components/AuditLog.tsx:213
 msgid "Two-factor authentication requirement"
 msgstr ""
@@ -25198,7 +25268,7 @@ msgid ""
 "until it is set up again."
 msgstr ""
 
-#: modules/TwoFactor/TwoFactorApi.php:782
+#: modules/TwoFactor/TwoFactorApi.php:746
 msgid "Two-factor authentication settings saved."
 msgstr ""
 
@@ -25226,7 +25296,7 @@ msgstr ""
 msgid "Two-factor authentication was reset"
 msgstr ""
 
-#: modules/AuditLog/AuditLog.php:676
+#: modules/AuditLog/AuditLog.php:679
 #. translators: %s: user label.
 #, php-format
 msgid "Two-factor authentication was reset for %s."
@@ -25410,7 +25480,7 @@ msgstr ""
 msgid "Unable to initialize cURL for streamed upload."
 msgstr ""
 
-#: admin/app/src/components/Tools.tsx:522
+#: admin/app/src/components/Tools.tsx:526
 msgid ""
 "Unable to inspect filesystem permissions right now. Review local ownership "
 "and filesystem access, then retry."
@@ -25439,7 +25509,7 @@ msgstr ""
 msgid "Unable to load advanced settings. Please refresh the page."
 msgstr ""
 
-#: admin/app/src/components/Tools.tsx:1054
+#: admin/app/src/components/Tools.tsx:1058
 msgid "Unable to load diagnostics. Try running the report again."
 msgstr ""
 
@@ -25461,7 +25531,7 @@ msgstr ""
 msgid "Unable to load the Hardening module. Refresh the page to retry."
 msgstr ""
 
-#: admin/app/src/components/Tools.tsx:603
+#: admin/app/src/components/Tools.tsx:607
 msgid "Unable to load the Tools module. Refresh the page to retry."
 msgstr ""
 
@@ -25558,11 +25628,19 @@ msgstr ""
 msgid "Unable to save advanced settings. Please try again."
 msgstr ""
 
+#: modules/Settings/ImportExport.php:185
+msgid "Unable to save firewall rule metadata."
+msgstr ""
+
 #: admin/app/src/components/settings/NotificationsTab.tsx:400
 #: admin/app/src/components/settings/NotificationsTab.tsx:406
 #: admin/app/src/components/settings/NotificationsTab.tsx:581
 #: admin/app/src/components/settings/NotificationsTab.tsx:590
 msgid "Unable to save notification settings. Please try again."
+msgstr ""
+
+#: modules/Settings/ImportExport.php:179
+msgid "Unable to save or verify an imported settings section."
 msgstr ""
 
 #: modules/Scanner/Scanner.php:1805
@@ -25577,7 +25655,7 @@ msgstr ""
 msgid "Unable to save the Cloudflare connection. Please try again."
 msgstr ""
 
-#: modules/TwoFactor/TwoFactorApi.php:774
+#: modules/TwoFactor/TwoFactorApi.php:738
 msgid "Unable to save two-factor authentication settings right now."
 msgstr ""
 
@@ -25724,7 +25802,7 @@ msgstr ""
 msgid "Unauthorized worker request"
 msgstr ""
 
-#: modules/Hardening/Hardening.php:4098
+#: modules/Hardening/Hardening.php:4119
 #: modules/Notifications/templates/login-lockout.php:31
 #: modules/Tools/ToolsApi.php:724
 #: modules/Tools/ToolsApi.php:731
@@ -26038,6 +26116,16 @@ msgstr ""
 msgid "Unsupported command."
 msgstr ""
 
+#: modules/Settings/ImportExport.php:256
+msgid "Unsupported configuration format version."
+msgstr ""
+
+#: modules/Settings/ImportExport.php:110
+#. translators: %s: settings section key from the import file.
+#, php-format
+msgid "Unsupported section excluded: %s."
+msgstr ""
+
 #: modules/Firewall/ExtendedProtection/Manager.php:598
 #. translators: %s: web server type.
 #, php-format
@@ -26267,7 +26355,7 @@ msgstr ""
 msgid "Uploads"
 msgstr ""
 
-#: modules/Hardening/Hardening.php:3952
+#: modules/Hardening/Hardening.php:3973
 msgid "Uploads Directory"
 msgstr ""
 
@@ -26507,7 +26595,7 @@ msgstr ""
 msgid "User account %1$s was permanently deleted."
 msgstr ""
 
-#: modules/AuditLog/AuditLog.php:755
+#: modules/AuditLog/AuditLog.php:758
 #. translators: %s: user label.
 #, php-format
 msgid "User account %s was permanently deleted."
@@ -26575,7 +26663,7 @@ msgstr[1] ""
 msgid "User lockout could not be removed."
 msgstr ""
 
-#: modules/AuditLog/AuditLog.php:811
+#: modules/AuditLog/AuditLog.php:814
 #: admin/app/src/components/AuditLog.tsx:210
 msgid "User lockout threshold"
 msgstr ""
@@ -26595,12 +26683,12 @@ msgstr ""
 msgid "User not found."
 msgstr ""
 
-#: modules/AuditLog/AuditLog.php:840
+#: modules/AuditLog/AuditLog.php:843
 #: admin/app/src/components/AuditLog.tsx:236
 msgid "User registration"
 msgstr ""
 
-#: modules/Cloudflare/Manager.php:1430
+#: modules/Cloudflare/Manager.php:1440
 #. translators: %d: maximum user-agent entry count.
 #, php-format
 msgid "User-agent list trimmed to %d entries (plan cap)."
@@ -26676,8 +26764,8 @@ msgstr ""
 msgid "Uzbekistan"
 msgstr ""
 
-#: modules/Cloudflare/Manager.php:1613
-#: modules/Cloudflare/Manager.php:2091
+#: modules/Cloudflare/Manager.php:1623
+#: modules/Cloudflare/Manager.php:2102
 msgid "Validate the selected zone and discover the owning account."
 msgstr ""
 
@@ -27065,7 +27153,7 @@ msgid "View File"
 msgstr ""
 
 #: admin/app/src/components/Hardening.tsx:1773
-#: admin/app/src/components/Tools.tsx:880
+#: admin/app/src/components/Tools.tsx:884
 msgid "View Rules"
 msgstr ""
 
@@ -27132,7 +27220,7 @@ msgstr ""
 msgid "Visitor IP cannot be identified"
 msgstr ""
 
-#: modules/Firewall/FirewallConfigService.php:347
+#: modules/Firewall/FirewallConfigService.php:343
 msgid ""
 "Visitor IP detection has not been revalidated from a real site request "
 "since the latest remote firewall configuration change."
@@ -27311,7 +27399,7 @@ msgstr ""
 msgid "Waiting for external verification result..."
 msgstr ""
 
-#: modules/Hardening/Hardening.php:4087
+#: modules/Hardening/Hardening.php:4108
 #: admin/app/src/components/AuditLog.tsx:315
 #: admin/app/src/components/AuditLog.tsx:647
 #: admin/app/src/components/Dashboard.tsx:289
@@ -27408,7 +27496,7 @@ msgstr ""
 msgid "Webhook settings saved."
 msgstr ""
 
-#: modules/AuditLog/AuditLog.php:843
+#: modules/AuditLog/AuditLog.php:846
 #: admin/app/src/components/AuditLog.tsx:239
 msgid "Week start day"
 msgstr ""
@@ -27535,7 +27623,7 @@ msgstr ""
 msgid "WordPress Exposure"
 msgstr ""
 
-#: modules/Hardening/Hardening.php:3899
+#: modules/Hardening/Hardening.php:3920
 #. translators: Keep these technical names/identifiers unchanged: WordPress.
 msgid "WordPress Root"
 msgstr ""
@@ -27642,7 +27730,7 @@ msgstr ""
 msgid "WordPress core is not up to date"
 msgstr ""
 
-#: modules/AuditLog/AuditLog.php:794
+#: modules/AuditLog/AuditLog.php:797
 #: admin/app/src/components/AuditLog.tsx:193
 #. translators: Keep these technical names/identifiers unchanged: WordPress.
 msgid "WordPress core was updated."
@@ -27679,7 +27767,7 @@ msgstr ""
 msgid "WordPress security keys updated"
 msgstr ""
 
-#: modules/AuditLog/AuditLog.php:816
+#: modules/AuditLog/AuditLog.php:819
 #: admin/app/src/components/AuditLog.tsx:215
 #. translators: Keep these technical names/identifiers unchanged: WordPress.
 msgid "WordPress version concealment"
@@ -27720,7 +27808,7 @@ msgid ""
 "copied."
 msgstr ""
 
-#: modules/Hardening/Hardening.php:1068
+#: modules/Hardening/Hardening.php:1089
 #. translators: Keep these technical names/identifiers unchanged: CAPTCHA.
 msgid ""
 "Wordfence CAPTCHA is also enabled. Disable one CAPTCHA integration to "
@@ -27753,7 +27841,7 @@ msgid ""
 "Authenticator codes may otherwise stop working in SiteFort."
 msgstr ""
 
-#: modules/AuditLog/AuditLog.php:689
+#: modules/AuditLog/AuditLog.php:692
 #. translators: %s: user label.
 #, php-format
 msgid "Wordfence two-factor authentication was imported for %s."
@@ -27769,7 +27857,7 @@ msgstr ""
 msgid "Writable for managed updates."
 msgstr ""
 
-#: modules/Hardening/Hardening.php:1887
+#: modules/Hardening/Hardening.php:1908
 #. translators: Keep these technical names/identifiers unchanged: SiteFort, wp-config.php.
 msgid ""
 "Write to Files is disabled and wp-config.php contains a stale managed "
@@ -27777,7 +27865,7 @@ msgid ""
 "persisted block must be repaired manually or after writes are re-enabled."
 msgstr ""
 
-#: admin/app/src/components/Tools.tsx:626
+#: admin/app/src/components/Tools.tsx:630
 #. translators: %1$s: literal wp-config.php filename.
 #, javascript-format
 msgid ""
@@ -27806,7 +27894,7 @@ msgid ""
 "SITEFORT_MASTER_KEY automatically, or update wp-config.php manually."
 msgstr ""
 
-#: modules/Hardening/Hardening.php:1927
+#: modules/Hardening/Hardening.php:1948
 #. translators: Keep these technical names/identifiers unchanged: SiteFort, wp-config.php.
 msgid ""
 "Write to Files is disabled, but wp-config.php still contains the managed "
@@ -27814,7 +27902,7 @@ msgid ""
 "editor."
 msgstr ""
 
-#: modules/Hardening/Hardening.php:1908
+#: modules/Hardening/Hardening.php:1929
 #. translators: Keep these technical names/identifiers unchanged: SiteFort.
 msgid "Write to Files is disabled, so SiteFort is enforcing this rule at runtime."
 msgstr ""
@@ -28242,11 +28330,11 @@ msgstr[1] ""
 msgid "admin@example.com, ops@example.com"
 msgstr ""
 
-#: modules/Firewall/LockoutManager.php:164
+#: modules/Firewall/LockoutManager.php:275
 msgid "allowlist"
 msgstr ""
 
-#: modules/AuditLog/AuditLog.php:700
+#: modules/AuditLog/AuditLog.php:703
 #: admin/app/src/components/AuditLog.tsx:122
 msgid "an administrator required it"
 msgstr ""
@@ -28268,11 +28356,11 @@ msgstr[1] ""
 msgid "authenticator app"
 msgstr ""
 
-#: modules/AuditLog/AuditLog.php:1107
+#: modules/AuditLog/AuditLog.php:1110
 msgid "authenticator app data was unavailable"
 msgstr ""
 
-#: modules/AuditLog/AuditLog.php:1111
+#: modules/AuditLog/AuditLog.php:1114
 msgid "authenticator app verification is not allowed for this site"
 msgstr ""
 
@@ -28290,7 +28378,7 @@ msgstr ""
 msgid "blocked"
 msgstr ""
 
-#: modules/Firewall/LockoutManager.php:164
+#: modules/Firewall/LockoutManager.php:275
 msgid "blocklist"
 msgstr ""
 
@@ -28298,7 +28386,7 @@ msgstr ""
 msgid "cURL is not available for streamed upload."
 msgstr ""
 
-#: modules/AuditLog/AuditLog.php:1120
+#: modules/AuditLog/AuditLog.php:1123
 msgid "challenge storage was unavailable"
 msgstr ""
 
@@ -28342,11 +28430,11 @@ msgstr ""
 msgid "e.g. AhrefsBot, SemrushBot, MJ12bot"
 msgstr ""
 
-#: admin/app/src/components/Tools.tsx:818
+#: admin/app/src/components/Tools.tsx:822
 msgid "e.g. siteuser_7k2q"
 msgstr ""
 
-#: admin/app/src/components/Tools.tsx:761
+#: admin/app/src/components/Tools.tsx:765
 msgid "e.g. sp7k_"
 msgstr ""
 
@@ -28354,15 +28442,15 @@ msgstr ""
 msgid "email code"
 msgstr ""
 
-#: modules/AuditLog/AuditLog.php:1118
+#: modules/AuditLog/AuditLog.php:1121
 msgid "email delivery failed and no recovery method was available"
 msgstr ""
 
-#: modules/AuditLog/AuditLog.php:1113
+#: modules/AuditLog/AuditLog.php:1116
 msgid "email verification is not allowed for this site"
 msgstr ""
 
-#: modules/AuditLog/AuditLog.php:1116
+#: modules/AuditLog/AuditLog.php:1119
 msgid "email verification was unavailable"
 msgstr ""
 
@@ -28570,12 +28658,12 @@ msgstr ""
 msgid "the protected resource"
 msgstr ""
 
-#: modules/AuditLog/AuditLog.php:965
-#: modules/AuditLog/AuditLog.php:973
-#: modules/AuditLog/AuditLog.php:977
-#: modules/AuditLog/AuditLog.php:984
-#: modules/AuditLog/AuditLog.php:988
-#: modules/AuditLog/AuditLog.php:1002
+#: modules/AuditLog/AuditLog.php:968
+#: modules/AuditLog/AuditLog.php:976
+#: modules/AuditLog/AuditLog.php:980
+#: modules/AuditLog/AuditLog.php:987
+#: modules/AuditLog/AuditLog.php:991
+#: modules/AuditLog/AuditLog.php:1005
 msgid "the selected file"
 msgstr ""
 
@@ -28601,12 +28689,12 @@ msgstr ""
 msgid "the verified theme files"
 msgstr ""
 
-#: modules/AuditLog/AuditLog.php:701
+#: modules/AuditLog/AuditLog.php:704
 #: admin/app/src/components/AuditLog.tsx:123
 msgid "their password appeared in a data breach"
 msgstr ""
 
-#: modules/AuditLog/AuditLog.php:699
+#: modules/AuditLog/AuditLog.php:702
 #: admin/app/src/components/AuditLog.tsx:121
 msgid "their password had expired"
 msgstr ""
@@ -28632,7 +28720,7 @@ msgstr ""
 msgid "wp-config.php Rules"
 msgstr ""
 
-#: modules/Hardening/Hardening.php:1884
+#: modules/Hardening/Hardening.php:1905
 #. translators: Keep these technical names/identifiers unchanged: SiteFort, wp-config.php.
 msgid ""
 "wp-config.php contains a stale managed SiteFort rule and is not writable. "
@@ -28640,14 +28728,14 @@ msgid ""
 "be repaired until write access returns."
 msgstr ""
 
-#: modules/Hardening/Hardening.php:1880
+#: modules/Hardening/Hardening.php:1901
 #. translators: Keep these technical names/identifiers unchanged: SiteFort, wp-config.php.
 msgid ""
 "wp-config.php contains an out-of-date managed SiteFort rule. SiteFort will "
 "reconcile it on the next sync."
 msgstr ""
 
-#: modules/Hardening/Hardening.php:1902
+#: modules/Hardening/Hardening.php:1923
 #. translators: Keep these technical names/identifiers unchanged: SiteFort, wp-config.php.
 msgid ""
 "wp-config.php could not be located, so SiteFort is enforcing this rule at "
@@ -28661,7 +28749,7 @@ msgid ""
 "atomic replacement."
 msgstr ""
 
-#: modules/Hardening/Hardening.php:1905
+#: modules/Hardening/Hardening.php:1926
 #. translators: Keep these technical names/identifiers unchanged: SiteFort, wp-config.php.
 msgid ""
 "wp-config.php is not writable, so SiteFort is enforcing this rule at "
@@ -28688,7 +28776,7 @@ msgid ""
 "write)."
 msgstr ""
 
-#: modules/Hardening/Hardening.php:1924
+#: modules/Hardening/Hardening.php:1945
 #. translators: Keep these technical names/identifiers unchanged: SiteFort, wp-config.php.
 msgid ""
 "wp-config.php still contains the managed SiteFort rule. Restore write "

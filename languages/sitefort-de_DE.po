@@ -10593,16 +10593,6 @@ msgstr "Exportieren"
 msgid "Export CSV"
 msgstr "CSV exportieren"
 
-#: admin/app/src/components/Tools.tsx:887
-#. translators: Keep these technical names/identifiers unchanged: JSON, SiteFort.
-msgid ""
-"Export SiteFort settings as JSON or import a saved configuration. Secrets "
-"and credentials are excluded."
-msgstr ""
-"Exportiere SiteFort-Einstellungen als JSON oder importiere eine "
-"gespeicherte Konfiguration. Vertrauliche Daten und Zugangsdaten werden "
-"dabei nicht exportiert."
-
 #: admin/app/src/components/firewall/FirewallLogTab.tsx:427
 #. translators: %s: exported event count.
 #, javascript-format
@@ -11059,13 +11049,6 @@ msgstr "Neuer Schlüssel konnte nicht generiert werden"
 msgid "Failed to generate preview."
 msgstr "Vorschau konnte nicht generiert werden."
 
-#: admin/app/src/components/Tools.tsx:461
-#. translators: Keep these technical names/identifiers unchanged: JSON.
-msgid "Failed to import settings. Ensure the file is valid JSON."
-msgstr ""
-"Einstellungen konnten nicht importiert werden. Stelle sicher, dass die "
-"Datei gültiges JSON enthält."
-
 #: modules/Firewall/API/FirewallApi.php:1407
 msgid "Failed to install extended protection."
 msgstr "Erweiterter Schutz konnte nicht installiert werden."
@@ -11375,20 +11358,6 @@ msgstr "Firewall-Regeln konnten nicht gespeichert werden."
 #: modules/Firewall/API/FirewallApi.php:819
 msgid "Failed to save firewall settings."
 msgstr "Firewall-Einstellungen konnten nicht gespeichert werden."
-
-#: modules/Settings/ImportExport.php:231
-msgid ""
-"Failed to save imported settings and rollback did not fully restore the "
-"previous state."
-msgstr ""
-"Importierte Einstellungen konnten nicht gespeichert werden und der Rollback "
-"hat den vorherigen Zustand nicht vollständig wiederhergestellt."
-
-#: modules/Settings/ImportExport.php:229
-msgid "Failed to save imported settings. Changes were rolled back."
-msgstr ""
-"Importierte Einstellungen konnten nicht gespeichert werden. Änderungen "
-"wurden zurückgesetzt."
 
 #: modules/Firewall/API/FirewallApi.php:1275
 msgid "Failed to save network threat protection settings."
@@ -13361,17 +13330,9 @@ msgstr[1] "%s Konten importieren"
 msgid "Import 2FA from Wordfence"
 msgstr "2FA von Wordfence importieren"
 
-#: modules/Settings/ImportExport.php:101
-msgid "Import data must contain \"version\" and \"settings\" keys."
-msgstr "Importdaten müssen die Schlüssel „version“ und „settings“ enthalten."
-
 #: admin/app/src/components/TwoFactor.tsx:165
 msgid "Import existing setups"
 msgstr "Vorhandene 2FA-Einstellungen importieren"
-
-#: modules/Settings/ImportExport.php:183
-msgid "Import payload did not contain any supported settings sections."
-msgstr "Die Importdaten enthalten keine unterstützten Einstellungsbereiche."
 
 #: admin/app/src/components/tools/WordfenceTwoFactorImportPanel.tsx:399
 msgid "Import progress"
@@ -14534,10 +14495,6 @@ msgstr "Anmelde-URL wurde nicht umbenannt"
 msgid "Login URL renaming"
 msgstr "Umbenennung der Anmelde-URL"
 
-#: modules/Settings/ImportExport.php:167
-msgid "Login URL renaming requires pretty permalinks."
-msgstr "Für die Umbenennung der Anmelde-URL sind sprechende Permalinks erforderlich."
-
 #: modules/Hardening/HardeningApi.php:510
 #: modules/Hardening/HardeningApi.php:591
 msgid ""
@@ -14658,14 +14615,6 @@ msgstr "j. M Y \\u\\m H:i \\U\\T\\C"
 #: admin/app/src/components/firewall/FirewallBuilderTab.tsx:167
 msgid "Madagascar"
 msgstr "Madagaskar"
-
-#: modules/Settings/ImportExport.php:122
-#. translators: 1: import file version, 2: installed plugin version.
-#, php-format
-msgid "Major version mismatch: import file is v%1$s but this site runs v%2$s."
-msgstr ""
-"Nicht übereinstimmende Hauptversion: Die Importdatei ist v%1$s, auf dieser "
-"Website läuft jedoch v%2$s."
 
 #: modules/Firewall/API/FirewallApi.php:2138
 #: modules/Firewall/API/FirewallApi.php:2167
@@ -15096,10 +15045,6 @@ msgstr "Dateiziel fehlt"
 #: modules/Scanner/Scanner.php:496
 msgid "Missing file target."
 msgstr "Dateiziel fehlt."
-
-#: modules/Settings/ImportExportApi.php:94
-msgid "Missing or invalid import payload in request body."
-msgstr "Importdaten im Anfrage-Body fehlen oder sind ungültig."
 
 #: modules/Scanner/Scanner.php:565
 #: modules/Scanner/Scanner.php:781
@@ -16057,10 +16002,6 @@ msgid "No supported encryption provider is available for quarantine storage."
 msgstr ""
 "Für den Quarantänespeicher ist kein unterstützter Verschlüsselungsanbieter "
 "verfügbar."
-
-#: modules/Cloud/Services/CommandExecutor.php:1485
-msgid "No supported settings modules were provided for import."
-msgstr "Für den Import wurden keine unterstützten Einstellungsmodule angegeben."
 
 #: modules/Tools/DatabasePrefixChanger.php:595
 #. translators: %s: current database prefix.
@@ -24771,10 +24712,6 @@ msgstr ""
 msgid "The \"allowed\" parameter is required."
 msgstr "Der Parameter „allowed“ ist erforderlich."
 
-#: modules/Settings/ImportExport.php:109
-msgid "The \"settings\" key must be an array."
-msgstr "Der Schlüssel „settings“ muss ein Array sein."
-
 #: modules/Tools/ToolDatabase.php:63
 #. translators: 1: operation name, 2: comma-separated table names.
 #, php-format
@@ -32361,3 +32298,143 @@ msgstr "du@company.com"
 #: modules/Notifications/templates/base.php:20
 msgid "your site"
 msgstr "deine Website"
+
+#: modules/Firewall/LockoutManager.php:149
+#. translators: 1: allowlist entry, 2: conflicting block rule.
+#, php-format
+msgid "Allowlist entry %1$s conflicts with block rule %2$s."
+msgstr "Der Freigabelisten-Eintrag %1$s steht im Konflikt mit der Sperrregel %2$s."
+
+#: modules/AuditLog/AuditLog.php:576
+#. translators: 1: import outcome, 2: comma-separated settings sections.
+#, php-format
+msgid "Configuration import: %1$s. Sections: %2$s."
+msgstr "Konfigurationsimport: %1$s. Bereiche: %2$s."
+
+#: modules/Settings/ImportExport.php:240
+#. translators: Keep these technical names/identifiers unchanged: WordPress.
+msgid "Custom login URL is off. The default WordPress login page is active."
+msgstr "Die benutzerdefinierte Anmelde-URL ist deaktiviert. Die Standard-Anmeldeseite von WordPress ist aktiv."
+
+#: admin/app/src/components/Tools.tsx:891
+#. translators: Keep these technical names/identifiers unchanged: CAPTCHA.
+msgid ""
+"Export portable security settings or import a saved configuration. "
+"Credentials, CAPTCHA, administrator contacts, webhooks, proxy and server "
+"setup, scanner exclusions, branding, and temporary bans remain local."
+msgstr "Übertragbare Sicherheitseinstellungen exportieren oder eine gespeicherte Konfiguration importieren. Zugangsdaten, CAPTCHA, Administrator-Kontakte, Webhooks, Proxy- und Servereinrichtung, Scanner-Ausschlüsse, Branding und temporäre Sperren bleiben lokal."
+
+#: admin/app/src/components/Tools.tsx:465
+msgid "Failed to import settings."
+msgstr "Einstellungen konnten nicht importiert werden."
+
+#: modules/Settings/ImportExport.php:155
+msgid "Firewall lockouts changed while the import was being prepared. Please retry."
+msgstr "Firewall-Sperren haben sich während der Vorbereitung des Imports geändert. Bitte erneut versuchen."
+
+#: modules/Settings/ImportExport.php:401
+#. translators: Keep these technical names/identifiers unchanged: CAPTCHA.
+msgid ""
+"Hardening settings are incompatible with this site or require local CAPTCHA "
+"verification."
+msgstr "Die Absicherungseinstellungen sind mit dieser Website nicht kompatibel oder erfordern eine lokale CAPTCHA-Prüfung."
+
+#: modules/Settings/ImportExport.php:193
+msgid "Import failed and some settings could not be restored."
+msgstr "Der Import ist fehlgeschlagen und einige Einstellungen konnten nicht wiederhergestellt werden."
+
+#: modules/Settings/ImportExport.php:194
+msgid ""
+"Import failed. Previous settings were restored; runtime changes were not "
+"started."
+msgstr "Der Import ist fehlgeschlagen. Die vorherigen Einstellungen wurden wiederhergestellt; Laufzeitänderungen wurden nicht gestartet."
+
+#: modules/Settings/ImportExport.php:100
+msgid "Import version must be a valid version string."
+msgstr "Die Importversion muss eine gültige Versionsangabe sein."
+
+#: modules/Settings/ImportExport.php:368
+#. translators: %s: settings field path from the import file.
+#, php-format
+msgid "Invalid or lossy setting value: %s. No settings were changed."
+msgstr "Ungültiger oder verlustbehafteter Einstellungswert: %s. Es wurden keine Einstellungen geändert."
+
+#: modules/Settings/ImportExport.php:242
+#. translators: %s: login page URL.
+#, php-format
+msgid "Login URL is now %s"
+msgstr "Die Anmelde-URL lautet jetzt %s"
+
+#: modules/Settings/ImportExport.php:118
+#. translators: %s: settings section key from the import file.
+#, php-format
+msgid "Malformed section: %s."
+msgstr "Fehlerhafter Bereich: %s."
+
+#: modules/Settings/ImportExport.php:145
+msgid "No supported settings sections were provided."
+msgstr "Es wurden keine unterstützten Einstellungsbereiche übermittelt."
+
+#: modules/Settings/ImportExport.php:462
+#. translators: %s: WordPress role key.
+#, php-format
+msgid "Role \"%s\" is unavailable on this site. No settings were changed."
+msgstr "Die Rolle „%s“ ist auf dieser Website nicht verfügbar. Es wurden keine Einstellungen geändert."
+
+#: modules/Settings/ImportExport.php:161
+msgid "Settings changed while the import was being prepared. Please retry."
+msgstr "Die Einstellungen haben sich während der Vorbereitung des Imports geändert. Bitte erneut versuchen."
+
+#: modules/Settings/ImportExport.php:110
+msgid "Settings must be an object."
+msgstr "Die Einstellungen müssen ein Objekt sein."
+
+#: modules/Settings/ImportExport.php:204
+#. translators: 1: settings section key, 2: activation error message.
+#, php-format
+msgid "Settings saved, but activation needs attention for %1$s: %2$s"
+msgstr "Einstellungen gespeichert, aber die Aktivierung von %1$s erfordert Aufmerksamkeit: %2$s"
+
+#: modules/Settings/ImportExportApi.php:117
+msgid "Settings were saved, but some activation steps need attention."
+msgstr "Die Einstellungen wurden gespeichert, aber einige Aktivierungsschritte erfordern Aufmerksamkeit."
+
+#: modules/Settings/ImportExport.php:335
+#. translators: %s: settings field path from the import file.
+#, php-format
+msgid "Site-specific or unsupported field excluded: %s."
+msgstr "Websitespezifisches oder nicht unterstütztes Feld ausgeschlossen: %s."
+
+#: modules/Settings/ImportExport.php:135
+#. translators: %s: IP address or network range.
+#, php-format
+msgid "Temporary ban on %s was lifted by an imported allowlist entry."
+msgstr "Die temporäre Sperre für %s wurde durch einen importierten Freigabelisten-Eintrag aufgehoben."
+
+#: modules/Settings/ImportExport.php:104
+#. translators: Keep these technical names/identifiers unchanged: SiteFort.
+msgid "The import was created for a different major SiteFort version."
+msgstr "Der Import wurde für eine andere SiteFort-Hauptversion erstellt."
+
+#: admin/app/src/components/Tools.tsx:464
+#. translators: Keep these technical names/identifiers unchanged: JSON.
+msgid "The selected file is not valid JSON."
+msgstr "Die ausgewählte Datei ist kein gültiges JSON."
+
+#: modules/Settings/ImportExport.php:171
+msgid "Unable to save firewall rule metadata."
+msgstr "Metadaten der Firewall-Regeln konnten nicht gespeichert werden."
+
+#: modules/Settings/ImportExport.php:165
+msgid "Unable to save or verify an imported settings section."
+msgstr "Ein importierter Einstellungsbereich konnte nicht gespeichert oder überprüft werden."
+
+#: modules/Settings/ImportExport.php:107
+msgid "Unsupported configuration format version."
+msgstr "Nicht unterstützte Version des Konfigurationsformats."
+
+#: modules/Settings/ImportExport.php:114
+#. translators: %s: settings section key from the import file.
+#, php-format
+msgid "Unsupported section excluded: %s."
+msgstr "Nicht unterstützter Bereich ausgeschlossen: %s."

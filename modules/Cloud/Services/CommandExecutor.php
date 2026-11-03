@@ -804,14 +804,16 @@ class CommandExecutor {
 
 		$current = FirewallSettings::get();
 		$previous_settings = $current;
-		$requested_allowlist = array_key_exists( 'allowlist', $new_settings ) ? $new_settings['allowlist'] : null;
-		$lockout_managed_keys = [ 'banned_ips', 'allowlist' ];
 		$previous_blocklist_enabled = ! empty( $current['blocklist_enabled'] );
+		$lockout_manager = new LockoutManager();
+		$previous_meta = $lockout_manager->configuration_metadata();
 		try {
+			// Console lists are manual rules: temporary and automatic bans stay local.
+			$prepared = $lockout_manager->prepare_configuration( $current, $new_settings );
 			$result = FirewallConfigService::apply_patch(
 				$current,
-				$new_settings,
-				$lockout_managed_keys,
+				$prepared['patch'],
+				[],
 				FirewallConfigService::CONTEXT_NON_INTERACTIVE
 			);
 			$merged = $result['settings'];
@@ -826,27 +828,12 @@ class CommandExecutor {
 		if ( ! FirewallConfigService::persist_non_interactive_settings( $merged ) ) {
 			return [ 'ok' => false, 'error' => 'firewall_settings_save_failed', 'error_code' => 'CMD_EXECUTION_FAILED' ];
 		}
-
-		$allowlist_result = null;
-		if ( $requested_allowlist !== null ) {
-			$lockout_manager = new LockoutManager();
-			$allowlist_result = $lockout_manager->replace_allowlist( $requested_allowlist );
-
-			if ( empty( $allowlist_result['success'] ) ) {
-				$rollback_ok = FirewallConfigService::persist_non_interactive_settings( $previous_settings );
-				$code = sanitize_key( (string) ( $allowlist_result['code'] ?? 'allowlist_update_failed' ) );
-
-				return [
-					'ok'           => false,
-					'error'        => sanitize_text_field( (string) ( $allowlist_result['message'] ?? 'allowlist_update_failed' ) ),
-					'error_code'   => in_array( $code, [ 'overlap_conflict', 'settings_conflict' ], true )
-						? 'CMD_PARAM_INVALID'
-						: 'CMD_EXECUTION_FAILED',
-					'lockout_code' => $code,
-					'rollback_ok'  => $rollback_ok,
-				];
-			}
+		if ( ! $lockout_manager->persist_configuration_metadata( $prepared['metadata'] ) ) {
+			$rollback_ok = FirewallConfigService::persist_non_interactive_settings( $previous_settings )
+				&& $lockout_manager->persist_configuration_metadata( $previous_meta );
+			return [ 'ok' => false, 'error' => 'firewall_rule_metadata_save_failed', 'error_code' => 'CMD_EXECUTION_FAILED', 'rollback_ok' => $rollback_ok ];
 		}
+		$lockout_manager->dispatch_configuration_events( $prepared['events'] );
 
 		$blocklist_sync = [
 			'triggered' => false,
@@ -862,26 +849,13 @@ class CommandExecutor {
 			];
 		}
 
-		$applied = [];
-		foreach ( array_keys( FirewallSettings::defaults() ) as $key ) {
-			if ( in_array( $key, $lockout_managed_keys, true ) ) {
-				continue;
-			}
-			if ( array_key_exists( $key, $new_settings ) ) {
-				$applied[] = $key;
-			}
-		}
-		if ( $allowlist_result !== null ) {
-			$applied[] = 'allowlist';
-		}
+		$applied = array_values( array_intersect( array_keys( FirewallSettings::defaults() ), array_keys( $new_settings ) ) );
 
 		return [
 			'ok'            => true,
 			'applied'       => $applied,
 			'blocklist_sync'=> $blocklist_sync,
-			'lockouts'      => [
-				'allowlist' => $allowlist_result,
-			],
+			'lifted_bans'   => $prepared['lifted'],
 		];
 	}
 
@@ -1236,60 +1210,14 @@ class CommandExecutor {
 			return [ 'ok' => false, 'error' => 'no_settings_provided', 'error_code' => 'CMD_PARAM_INVALID' ];
 		}
 
-		$defaults = class_exists( '\\SiteFort\\Modules\\TwoFactor\\TwoFactor' )
-			? \SiteFort\Modules\TwoFactor\TwoFactor::get_default_settings()
-			: [
-				'enabled'              => false,
-				'enforce_for_roles'    => [ 'administrator' ],
-				'remember_device_days' => 30,
-				'grace_period_days'    => 3,
-				'allowed_methods'      => [ 'totp', 'email' ],
-			];
-
-		$current = \SiteFort\Includes\SettingsStore::get( \SiteFort\Includes\SettingsStore::COL_TWOFA, $defaults );
-		if ( ! is_array( $current ) ) {
-			$current = $defaults;
-		}
-
-		$sanitized = $current;
-		if ( array_key_exists( 'enabled', $settings ) ) {
-			$sanitized['enabled'] = (bool) $settings['enabled'];
-		}
-		if ( array_key_exists( 'enforce_for_roles', $settings ) && is_array( $settings['enforce_for_roles'] ) ) {
-			$raw_roles = array_map( 'sanitize_key', $settings['enforce_for_roles'] );
-			$wp_roles  = function_exists( 'wp_roles' ) ? wp_roles() : null;
-			$valid_map = ( $wp_roles && is_array( $wp_roles->roles ) ) ? $wp_roles->roles : [];
-			$sanitized['enforce_for_roles'] = array_values(
-				array_unique(
-					array_filter(
-						$raw_roles,
-						static function ( $role ) use ( $valid_map ) {
-							return is_string( $role ) && $role !== '' && isset( $valid_map[ $role ] );
-						}
-					)
-				)
-			);
-		}
-		if ( array_key_exists( 'remember_device_days', $settings ) ) {
-			$sanitized['remember_device_days'] = max( 1, min( 365, absint( $settings['remember_device_days'] ) ) );
-		}
-		if ( array_key_exists( 'grace_period_days', $settings ) ) {
-			$sanitized['grace_period_days'] = max( 0, min( 30, absint( $settings['grace_period_days'] ) ) );
-		}
-		if ( array_key_exists( 'allowed_methods', $settings ) && is_array( $settings['allowed_methods'] ) ) {
-			$allowed_methods = class_exists( '\\SiteFort\\Modules\\TwoFactor\\TwoFactor' )
-				? \SiteFort\Modules\TwoFactor\TwoFactor::sanitize_allowed_methods( $settings['allowed_methods'] )
-				: [];
-			$sanitized['allowed_methods'] = ! empty( $allowed_methods ) ? $allowed_methods : ( $defaults['allowed_methods'] ?? [ 'totp', 'email' ] );
-		}
+		$current   = \SiteFort\Includes\SettingsStore::get( \SiteFort\Includes\SettingsStore::COL_TWOFA );
+		$sanitized = \SiteFort\Modules\TwoFactor\TwoFactor::sanitize_settings_patch( $current, $settings );
 
 		if ( ! \SiteFort\Includes\SettingsStore::save( \SiteFort\Includes\SettingsStore::COL_TWOFA, $sanitized ) ) {
 			return [ 'ok' => false, 'error' => 'two_factor_settings_save_failed', 'error_code' => 'CMD_EXECUTION_FAILED' ];
 		}
 
-		if ( class_exists( '\\SiteFort\\Modules\\TwoFactor\\TwoFactor' ) ) {
-			\SiteFort\Modules\TwoFactor\TwoFactor::apply_settings_side_effects( $current, $sanitized );
-		}
+		\SiteFort\Modules\TwoFactor\TwoFactor::apply_settings_side_effects( $current, $sanitized );
 
 		return [ 'ok' => true, 'applied' => array_keys( $settings ) ];
 	}
@@ -1455,108 +1383,41 @@ class CommandExecutor {
 
 
 	/**
-	 * Export all plugin settings as JSON.
+	 * Export portable settings in the Tools file format.
 	 */
 	private function settings_export(): array {
-		$notification = [];
-		if ( class_exists( '\\SiteFort\\Modules\\Notifications\\NotificationSettings' ) ) {
-			$notification = ( new \SiteFort\Modules\Notifications\NotificationSettings() )->get_redacted();
-		}
-
-		$export = [
-			'hardening'    => \SiteFort\Includes\SettingsStore::get( \SiteFort\Includes\SettingsStore::COL_HARDENING ),
-			'firewall'     => \SiteFort\Modules\Firewall\FirewallSettings::redact_sensitive_keys(
-				\SiteFort\Modules\Firewall\FirewallSettings::get(),
-				false
-			),
-			'two_factor'   => \SiteFort\Includes\SettingsStore::get( \SiteFort\Includes\SettingsStore::COL_TWOFA ),
-			'notification' => $notification,
-		];
-
-		$export = ( new \SiteFort\Modules\Settings\ImportExport() )->strip_secrets( $export );
-		return [ 'ok' => true, 'data' => $export, 'exported_at' => time() ];
+		$payload = ( new \SiteFort\Modules\Settings\ImportExport() )->export();
+		return [ 'ok' => true, 'data' => $payload, 'exported_at' => $payload['exported_at'] ];
 	}
 
 	/**
-	 * Import settings from a Console template.
+	 * Import a Tools settings file.
+	 * params: { "data": { "version": "2.0.3", "settings": { ... } } }
 	 *
-	 * Return per-module results and an aggregate success, partial, or failed status.
-	 *
-	 * params: { "data": { "hardening": {...}, "firewall": {...}, ... } }
+	 * @param array<string,mixed> $params
+	 * @return array<string,mixed>
 	 */
 	private function settings_import( array $params ): array {
 		$data = $params['data'] ?? [];
-		if ( ! is_array( $data ) || empty( $data ) ) {
-			return [ 'ok' => false, 'error' => 'no_data_provided', 'error_code' => 'CMD_PARAM_INVALID' ];
+		if ( ! is_array( $data ) ) {
+			return [ 'ok' => false, 'error' => 'invalid_import', 'error_code' => 'CMD_PARAM_INVALID' ];
 		}
 
-		$module_results = [];
-
-		if ( ! empty( $data['hardening'] ) && is_array( $data['hardening'] ) ) {
-			$result = $this->hardening_apply( [ 'settings' => $data['hardening'] ] );
-			$module_results['hardening'] = [
-				'status' => ! empty( $result['ok'] ) ? 'success' : 'failed',
-				'result' => $result,
-			];
+		$result = ( new \SiteFort\Modules\Settings\ImportExport() )->import( $data );
+		if ( is_wp_error( $result ) ) {
+			return array_merge(
+				(array) $result->get_error_data(),
+				[
+					'ok'         => false,
+					'status'     => 'failed',
+					'error'      => $result->get_error_code(),
+					'error_code' => 'CMD_EXECUTION_FAILED',
+					'message'    => $result->get_error_message(),
+				]
+			);
 		}
 
-		if ( ! empty( $data['firewall'] ) && is_array( $data['firewall'] ) ) {
-			$result = $this->firewall_update_rules( [ 'settings' => $data['firewall'] ] );
-			$module_results['firewall'] = [
-				'status' => ! empty( $result['ok'] ) ? 'success' : 'failed',
-				'result' => $result,
-			];
-		}
-
-		if ( ! empty( $data['two_factor'] ) && is_array( $data['two_factor'] ) ) {
-			$result = $this->two_factor_configure( [ 'settings' => $data['two_factor'] ] );
-			$module_results['two_factor'] = [
-				'status' => ! empty( $result['ok'] ) ? 'success' : 'failed',
-				'result' => $result,
-			];
-		}
-
-		if ( ! empty( $data['notification'] ) && is_array( $data['notification'] ) ) {
-			$result = $this->notification_update( [ 'settings' => $data['notification'] ] );
-			$module_results['notification'] = [
-				'status' => ! empty( $result['ok'] ) ? 'success' : 'failed',
-				'result' => $result,
-			];
-		}
-
-		if ( empty( $module_results ) ) {
-			return [
-				'ok' => false,
-				'error' => 'no_supported_modules',
-				'error_code' => 'CMD_PARAM_INVALID',
-				'message' => __( 'No supported settings modules were provided for import.', 'sitefort' ),
-			];
-		}
-
-		$imported = [];
-		$failed_modules = [];
-		foreach ( $module_results as $module_key => $module_result ) {
-			$module_status = (string) ( $module_result['status'] ?? 'failed' );
-			$imported[ $module_key ] = $module_status === 'success';
-			if ( $module_status !== 'success' ) {
-				$failed_modules[] = $module_key;
-			}
-		}
-
-		$status = 'success';
-		if ( ! empty( $failed_modules ) && count( $failed_modules ) === count( $module_results ) ) {
-			$status = 'failed';
-		} elseif ( ! empty( $failed_modules ) ) {
-			$status = 'partial';
-		}
-
-		return [
-			'ok' => $status === 'success',
-			'status' => $status,
-			'imported' => $imported,
-			'failed_modules' => $failed_modules,
-			'results' => $module_results,
-		];
+		return $result;
 	}
 
 

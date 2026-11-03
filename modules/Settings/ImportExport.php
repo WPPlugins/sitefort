@@ -9,521 +9,653 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 use SiteFort\Includes\SettingsStore;
-use SiteFort\Includes\RequestInput;
+use SiteFort\Modules\Cloudflare\Manager as CloudflareManager;
 use SiteFort\Modules\Firewall\FirewallConfigService;
 use SiteFort\Modules\Firewall\FirewallSettings;
+use SiteFort\Modules\Firewall\LockoutManager;
+use SiteFort\Modules\Firewall\RuleEngine;
 use SiteFort\Modules\Hardening\Hardening;
 use SiteFort\Modules\Headers\Headers;
+use SiteFort\Modules\Notifications\NotificationSettings;
+use SiteFort\Modules\Scanner\Service\ScannerSettings;
 use SiteFort\Modules\TwoFactor\TwoFactor;
 
 /**
- * Export settings without secrets; validate imports and roll back failed writes.
+ * Settings export and import for Tools and Console.
+ *
+ * Imports validate every section first, write without save hooks, verify each
+ * write and roll back on failure. Side effects run only after all sections are
+ * saved; a failed side effect is reported as a partial import.
  */
 class ImportExport {
 
-	/**
-	 * Map of export keys to SettingsStore columns.
-	 *
-	 * Uses SiteFort option key names for new export files.
-	 */
-	private const COLUMN_MAP = [
+	private const FORMAT_VERSION = 1;
+
+	private const COLUMNS = [
 		'sitefort_firewall_settings'     => SettingsStore::COL_FIREWALL,
 		'sitefort_hardening_settings'    => SettingsStore::COL_HARDENING,
-		'sitefort_notification_settings' => SettingsStore::COL_NOTIFICATIONS,
 		'sitefort_2fa_settings'          => SettingsStore::COL_TWOFA,
 		'sitefort_headers_settings'      => SettingsStore::COL_HEADERS,
-		'sitefort_cloudflare_settings'   => SettingsStore::COL_CLOUDFLARE,
-	];
-
-	private const LEGACY_COLUMN_MAP = [
-		'sitefort_firewall_settings'     => SettingsStore::COL_FIREWALL,
-		'sitefort_hardening_settings'    => SettingsStore::COL_HARDENING,
 		'sitefort_notification_settings' => SettingsStore::COL_NOTIFICATIONS,
-		'sitefort_2fa_settings'          => SettingsStore::COL_TWOFA,
-		'sitefort_headers_settings'      => SettingsStore::COL_HEADERS,
 		'sitefort_cloudflare_settings'   => SettingsStore::COL_CLOUDFLARE,
+		'sitefort_global_settings'       => SettingsStore::COL_GLOBAL,
+		'sitefort_scanner_settings'      => 'scanner',
 	];
 
 	/**
-	 * Exclude these keys from exports and preserve local values during imports.
+	 * Fields that stay with the site: credentials, infrastructure, users and webhooks.
+	 * The CAPTCHA threshold is part of the locally verified CAPTCHA configuration.
 	 */
-	private const SECRET_KEYS = [
-		'captcha_secret_key',
-		'captcha_verified_fingerprint',
-		'geoip_license_key',
-		'api_token',
-		'global_api_key',
-		'license_key',
-		'site_token',
-		'site_secret',
-		'site_token_enc',
-		'site_secret_enc',
-		'webhook_url',
-		'webhook_provider_urls',
+	private const LOCAL_FIELDS = [
+		'firewall'        => [ 'origin_enforcement_mode', 'proxy_detection', 'proxy_header', 'trusted_proxy_preset', 'trusted_proxies', 'geoip_account_id', 'geoip_license_key' ],
+		'hardening'       => [ 'captcha_enabled', 'captcha_provider', 'captcha_site_key', 'captcha_secret_key', 'captcha_provider_profiles', 'captcha_verified_fingerprint', 'captcha_accepted_fingerprint', 'captcha_test_mode', 'captcha_threshold' ],
+		'notifications'   => [ 'recipient_admin_contacts', 'webhook_enabled', 'webhook_active_provider' ],
+		'global_settings' => [ 'server_type', 'nginx_file', 'write_to_files', 'audit_log_storage' ],
+		'scanner'         => [ 'scanExclusions' ],
 	];
 
-	/**
-	 * Build an export payload from the current site settings.
-	 *
-	 * @return array{version: string, exported_at: int, settings: array<string, mixed>}
-	 */
+	/** These default to the site admin email, so they are exported only when set explicitly. */
+	private const ADMIN_EMAIL_DEFAULTS = [
+		'global_settings' => [ 'notification_email' ],
+		'scanner'         => [ 'notificationEmail' ],
+	];
+
+	private const SECRET_KEYS = [ 'captcha_secret_key', 'captcha_verified_fingerprint', 'captcha_accepted_fingerprint', 'geoip_license_key', 'api_token', 'global_api_key', 'license_key', 'site_token', 'site_secret', 'site_token_enc', 'site_secret_enc', 'webhook_url', 'webhook_provider_urls' ];
+
+	private const RULE_LIST_KEYS = [ 'banned_ips', 'allowlist', 'banned_user_agents', 'trusted_user_agents', 'geoip_countries' ];
+
 	public function export(): array {
-		$version = defined( 'SITEFORT_VERSION' ) ? SITEFORT_VERSION : '2.7.0';
-
 		$settings = [];
-		foreach ( self::COLUMN_MAP as $export_key => $column ) {
-			$value = SettingsStore::get( $column );
-			if ( ! empty( $value ) ) {
-				if ( $column === SettingsStore::COL_FIREWALL && is_array( $value ) ) {
-					unset( $value['origin_enforcement_mode'] );
+		foreach ( self::COLUMNS as $key => $column ) {
+			$raw      = $this->read( $column );
+			$portable = array_intersect_key( $this->effective( $column, $raw ), $this->portable_defaults( $column ) );
+			foreach ( self::ADMIN_EMAIL_DEFAULTS[ $column ] ?? [] as $field ) {
+				if ( ! array_key_exists( $field, $raw ) ) {
+					unset( $portable[ $field ] );
 				}
-				$settings[ $export_key ] = $this->strip_secrets( $value );
 			}
+			if ( $column === SettingsStore::COL_FIREWALL ) {
+				$portable['banned_ips'] = ( new LockoutManager() )->portable_bans( (string) $portable['banned_ips'] );
+			}
+			if ( $column === SettingsStore::COL_CLOUDFLARE ) {
+				$policy             = ( new CloudflareManager() )->sanitize_configuration_policy( (array) $portable['policy'], [] );
+				$portable['policy'] = array_intersect_key( $policy, CloudflareManager::configuration_defaults()['policy'] );
+			}
+			$settings[ $key ] = $this->strip_secrets( $portable );
 		}
 
 		return [
-			'version'     => $version,
-			'exported_at' => time(),
-			'settings'    => $settings,
+			'format_version' => self::FORMAT_VERSION,
+			'version'        => SITEFORT_VERSION,
+			'exported_at'    => time(),
+			'settings'       => $settings,
+			'excluded'       => self::LOCAL_FIELDS,
 		];
 	}
 
 	/**
-	 * Import settings from a previously-exported payload.
-	 *
-	 * @param array $data The full export array (version, settings, ...).
-	 * @return \WP_Error|array<string,mixed> Structured success payload on success, WP_Error on failure.
+	 * @return \WP_Error|array<string,mixed>
 	 */
 	public function import( array $data ) {
-		if ( ! isset( $data['version'], $data['settings'] ) ) {
-			return new \WP_Error(
-				'invalid_format',
-				__( 'Import data must contain "version" and "settings" keys.', 'sitefort' ),
-				[ 'status' => 400 ]
-			);
-		}
-
-		if ( ! is_array( $data['settings'] ) ) {
-			return new \WP_Error(
-				'invalid_format',
-				__( 'The "settings" key must be an array.', 'sitefort' ),
-				[ 'status' => 400 ]
-			);
-		}
-
-		$current_version = defined( 'SITEFORT_VERSION' ) ? SITEFORT_VERSION : '2.7.0';
-		$import_major    = $this->get_major_version( (string) $data['version'] );
-		$current_major   = $this->get_major_version( $current_version );
-
-		if ( $import_major !== $current_major ) {
-			return new \WP_Error(
-				'version_mismatch',
-				sprintf(
-					/* translators: 1: import file version, 2: installed plugin version. */ __('Major version mismatch: import file is v%1$s but this site runs v%2$s.', 'sitefort'),
-					$data['version'],
-					$current_version
-				),
-				[ 'status' => 400 ]
-			);
-		}
-
+		$warnings   = [];
 		$operations = [];
-		$import_map = self::COLUMN_MAP + self::LEGACY_COLUMN_MAP;
-		foreach ( $data['settings'] as $key => $value ) {
-			if ( ! isset( $import_map[ $key ] ) || ! is_array( $value ) ) {
+		$lockouts   = new LockoutManager();
+		$old_meta   = $lockouts->configuration_metadata();
+		$next_meta  = $old_meta;
+
+		try {
+			$this->validate_envelope( $data );
+			foreach ( $data['settings'] as $key => $value ) {
+				if ( ! isset( self::COLUMNS[ $key ] ) ) {
+					$warnings[] = sprintf( /* translators: %s: settings section key from the import file. */ __( 'Unsupported section excluded: %s.', 'sitefort' ), sanitize_text_field( (string) $key ) );
+					continue;
+				}
+				if ( ! is_array( $value ) ) {
+					throw new \InvalidArgumentException( sprintf( /* translators: %s: settings section key from the import file. */ __( 'Malformed section: %s.', 'sitefort' ), $key ) );
+				}
+
+				$column  = self::COLUMNS[ $key ];
+				$patch   = $this->shape( $value, $this->portable_defaults( $column ), $key, $warnings );
+				$raw     = $this->read( $column );
+				$current = $this->effective( $column, $raw );
+				$events  = [];
+
+				if ( $column === SettingsStore::COL_NOTIFICATIONS && array_key_exists( 'recipient_email', $patch ) ) {
+					// Normalized before comparison: addresses are lowercased and sorted.
+					$patch['recipient_email'] = NotificationSettings::strict_recipient_email_string( $patch['recipient_email'] );
+					if ( $patch['recipient_email'] === null ) {
+						$this->invalid( $key . '.recipient_email' );
+					}
+				}
+				if ( $column === SettingsStore::COL_FIREWALL ) {
+					$this->validate_rules( $patch );
+					$prepared  = $lockouts->prepare_configuration( $current, $patch );
+					$patch     = $prepared['patch'];
+					$next_meta = $prepared['metadata'];
+					$events    = $prepared['events'];
+					foreach ( $prepared['lifted'] as $ip ) {
+						$warnings[] = sprintf( /* translators: %s: IP address or network range. */ __( 'Temporary ban on %s was lifted by an imported allowlist entry.', 'sitefort' ), $ip );
+					}
+				}
+
+				$next = $this->prepare( $column, $current, $patch );
+				$this->assert_preserved_values( $patch, $next, $key );
+				$stored = $this->overlay( $raw, $current, $next );
+
+				$operations[] = [
+					'column'            => $column,
+					'section'           => $key,
+					'raw'               => $raw,
+					'effective_current' => $current,
+					'next'              => $next,
+					'stored'            => $stored,
+					'changed'           => ! $this->same( $raw, $stored ),
+					'events'            => $events,
+				];
+			}
+			if ( $operations === [] ) {
+				throw new \InvalidArgumentException( __( 'No supported settings sections were provided.', 'sitefort' ) );
+			}
+		} catch ( \Throwable $exception ) {
+			return $this->error( 'import_invalid_settings', $exception->getMessage(), 400, [], [], $warnings );
+		}
+
+		$attempted    = [];
+		$meta_written = false;
+		try {
+			if ( $next_meta !== $old_meta && $lockouts->configuration_metadata( true ) !== $old_meta ) {
+				throw new \RuntimeException( __( 'Firewall lockouts changed while the import was being prepared. Please retry.', 'sitefort' ) );
+			}
+			foreach ( $operations as $operation ) {
+				if ( ! $operation['changed'] ) {
+					continue;
+				}
+				if ( ! $this->same( $this->fresh_read( $operation['column'] ), $operation['raw'] ) ) {
+					throw new \RuntimeException( __( 'Settings changed while the import was being prepared. Please retry.', 'sitefort' ) );
+				}
+				// Recorded before writing: a writer can fail after the row was saved.
+				$attempted[] = $operation;
+				if ( ! $this->write( $operation['column'], $operation['stored'] ) || ! $this->same( $this->fresh_read( $operation['column'] ), $operation['stored'] ) ) {
+					throw new \RuntimeException( __( 'Unable to save or verify an imported settings section.', 'sitefort' ) );
+				}
+			}
+			if ( $next_meta !== $old_meta ) {
+				$meta_written = true;
+				if ( ! $lockouts->persist_configuration_metadata( $next_meta ) || $lockouts->configuration_metadata( true ) !== $next_meta ) {
+					throw new \RuntimeException( __( 'Unable to save firewall rule metadata.', 'sitefort' ) );
+				}
+			}
+		} catch ( \Throwable $exception ) {
+			if ( $attempted === [] && ! $meta_written ) {
+				return $this->error( 'import_conflict', $exception->getMessage(), 409, [], [], $warnings );
+			}
+			$failed = $this->rollback( $attempted, $meta_written ? $old_meta : null, $lockouts );
+			$this->audit( $failed ? 'rollback_incomplete' : 'rolled_back', $attempted );
+
+			return $this->error(
+				'import_save_failed',
+				$failed
+					? __( 'Import failed and some settings could not be restored.', 'sitefort' )
+					: __( 'Import failed. Previous settings were restored; runtime changes were not started.', 'sitefort' ),
+				500,
+				$attempted,
+				$failed,
+				$warnings
+			);
+		}
+
+		$effect_failures = [];
+		$notices         = [];
+		foreach ( $attempted as $operation ) {
+			try {
+				$this->effects( $operation );
+			} catch ( \Throwable $exception ) {
+				$effect_failures[] = $operation['column'];
+				$warnings[]        = sprintf( /* translators: 1: settings section key, 2: activation error message. */ __( 'Settings saved, but activation needs attention for %1$s: %2$s', 'sitefort' ), $operation['section'], sanitize_text_field( $exception->getMessage() ) );
+			}
+			if ( $operation['column'] === SettingsStore::COL_HARDENING ) {
+				$notice = $this->login_url_notice( $operation['effective_current'], $operation['next'] );
+				if ( $notice !== null ) {
+					$notices[] = $notice;
+				}
+			}
+		}
+
+		$results = [];
+		foreach ( $operations as $operation ) {
+			if ( in_array( $operation['column'], $effect_failures, true ) ) {
+				$results[ $operation['section'] ] = 'activation_failed';
+			} else {
+				$results[ $operation['section'] ] = $operation['changed'] ? 'applied' : 'unchanged';
+			}
+		}
+
+		$status = $effect_failures ? 'partial' : 'success';
+		$this->audit( $status, $attempted );
+
+		return [
+			'ok'              => $status === 'success',
+			'status'          => $status,
+			'applied_columns' => array_column( $attempted, 'column' ),
+			'sections'        => array_column( $operations, 'section' ),
+			'results'         => $results,
+			'warnings'        => $warnings,
+			'notices'         => $notices,
+			'effect_failures' => $effect_failures,
+		];
+	}
+
+	private function validate_envelope( array $data ): void {
+		if ( ! isset( $data['version'] ) || ! is_string( $data['version'] ) || ! preg_match( '/^\d+\.\d+(?:\.\d+)?(?:[-+][A-Za-z0-9.-]+)?$/D', $data['version'] ) ) {
+			throw new \InvalidArgumentException( __( 'Import version must be a valid version string.', 'sitefort' ) );
+		}
+		if ( explode( '.', $data['version'] )[0] !== explode( '.', SITEFORT_VERSION )[0] ) {
+			throw new \InvalidArgumentException( __( 'The import was created for a different major SiteFort version.', 'sitefort' ) );
+		}
+		if ( isset( $data['format_version'] ) && $data['format_version'] !== self::FORMAT_VERSION ) {
+			throw new \InvalidArgumentException( __( 'Unsupported configuration format version.', 'sitefort' ) );
+		}
+		if ( ! isset( $data['settings'] ) || ! is_array( $data['settings'] ) ) {
+			throw new \InvalidArgumentException( __( 'Settings must be an object.', 'sitefort' ) );
+		}
+	}
+
+	/**
+	 * Restore rows in reverse order, then lockout metadata when it was written.
+	 *
+	 * @return string[] Columns that could not be restored.
+	 */
+	private function rollback( array $attempted, ?array $old_meta, LockoutManager $lockouts ): array {
+		$failed = [];
+		foreach ( array_reverse( $attempted ) as $operation ) {
+			try {
+				if ( ! $this->write( $operation['column'], $operation['raw'] ) || ! $this->same( $this->fresh_read( $operation['column'] ), $operation['raw'] ) ) {
+					$failed[] = $operation['column'];
+				}
+			} catch ( \Throwable $ignored ) {
+				$failed[] = $operation['column'];
+			}
+		}
+		if ( $old_meta !== null ) {
+			try {
+				if ( ! $lockouts->persist_configuration_metadata( $old_meta ) ) {
+					$failed[] = 'lockout_metadata';
+				}
+			} catch ( \Throwable $ignored ) {
+				$failed[] = 'lockout_metadata';
+			}
+		}
+
+		return $failed;
+	}
+
+	private function login_url_notice( array $previous, array $next ): ?string {
+		$was_on = ! empty( $previous['rename_login_url_enabled'] );
+		$is_on  = ! empty( $next['rename_login_url_enabled'] ) && (string) ( $next['rename_login_url_slug'] ?? '' ) !== '';
+		if ( ! $was_on && ! $is_on ) {
+			return null;
+		}
+		if ( $was_on && $is_on && ( $previous['rename_login_url_slug'] ?? '' ) === $next['rename_login_url_slug'] ) {
+			return null;
+		}
+		if ( ! $is_on ) {
+			return __( 'Custom login URL is off. The default WordPress login page is active.', 'sitefort' );
+		}
+
+		return sprintf( /* translators: %s: login page URL. */ __( 'Login URL is now %s', 'sitefort' ), home_url( '/' . $next['rename_login_url_slug'] ) );
+	}
+
+	private function defaults( string $column ): array {
+		switch ( $column ) {
+			case SettingsStore::COL_FIREWALL:
+				return FirewallSettings::defaults();
+			case SettingsStore::COL_HARDENING:
+				return Hardening::get_default_settings();
+			case SettingsStore::COL_TWOFA:
+				return TwoFactor::get_default_settings();
+			case SettingsStore::COL_HEADERS:
+				return Headers::get_default_settings();
+			case SettingsStore::COL_NOTIFICATIONS:
+				return ( new NotificationSettings() )->get_storage_defaults();
+			case SettingsStore::COL_CLOUDFLARE:
+				return CloudflareManager::configuration_defaults();
+			case SettingsStore::COL_GLOBAL:
+				return array_map(
+					static function ( array $entry ) {
+						return $entry['default'];
+					},
+					SettingsSchema::get_owned_schema()
+				);
+			case 'scanner':
+				return ScannerSettings::get_defaults();
+		}
+
+		return [];
+	}
+
+	/** Stored values over defaults, as each module reads them; notification maps merge per key. */
+	private function effective( string $column, array $raw ): array {
+		$defaults = $this->defaults( $column );
+		$current  = array_replace( $defaults, $raw );
+		if ( $column === SettingsStore::COL_NOTIFICATIONS ) {
+			foreach ( [ 'events', 'cooldowns', 'severity_thresholds', 'digest_schedules' ] as $key ) {
+				$current[ $key ] = array_replace( $defaults[ $key ], (array) ( $raw[ $key ] ?? [] ) );
+			}
+		}
+
+		return $current;
+	}
+
+	private function portable_defaults( string $column ): array {
+		$schema = array_diff_key( $this->defaults( $column ), array_flip( self::LOCAL_FIELDS[ $column ] ?? [] ) );
+		if ( $column === SettingsStore::COL_HEADERS ) {
+			// Any feature name is valid, not just the defaults.
+			$schema['permissions_directives'] = [];
+		}
+
+		return $schema;
+	}
+
+	private function read( string $column ): array {
+		return $column === 'scanner' ? SettingsStore::get_service_settings( 'settings' ) : SettingsStore::get( $column );
+	}
+
+	private function fresh_read( string $column ): array {
+		SettingsStore::invalidate_cache();
+
+		return $this->read( $column );
+	}
+
+	private function write( string $column, array $settings ): bool {
+		return $column === 'scanner'
+			? SettingsStore::save_service_settings( 'settings', $settings )
+			: SettingsStore::save( $column, $settings, false );
+	}
+
+	/** Compares stored forms: JSON storage turns integral floats into integers. */
+	private function same( $a, $b ): bool {
+		return wp_json_encode( $a ) === wp_json_encode( $b );
+	}
+
+	private static function is_map( $value ): bool {
+		return is_array( $value ) && $value !== [] && count( array_filter( array_keys( $value ), 'is_string' ) ) === count( $value );
+	}
+
+	/** Merges maps recursively and replaces lists, including empty lists, in full. */
+	private static function merge( array $current, array $patch ): array {
+		foreach ( $patch as $key => $value ) {
+			$current[ $key ] = self::is_map( $value ) && isset( $current[ $key ] ) && is_array( $current[ $key ] )
+				? self::merge( $current[ $key ], $value )
+				: $value;
+		}
+
+		return $current;
+	}
+
+	/**
+	 * Applies only the values that differ from what the module reads now, so
+	 * defaults keep applying at read time. Stored maps are updated per key and
+	 * lose keys the new value removed; other values are replaced.
+	 */
+	private function overlay( array $raw, array $current, array $next ): array {
+		foreach ( $next as $key => $value ) {
+			if ( array_key_exists( $key, $current ) && $this->same( $current[ $key ], $value ) ) {
+				continue;
+			}
+			if ( self::is_map( $value ) && isset( $raw[ $key ], $current[ $key ] ) && self::is_map( $raw[ $key ] ) && is_array( $current[ $key ] ) ) {
+				$map         = $this->overlay( $raw[ $key ], $current[ $key ], $value );
+				$raw[ $key ] = array_diff_key( $map, array_diff_key( $current[ $key ], $value ) );
+				continue;
+			}
+			$raw[ $key ] = $value;
+		}
+
+		return $raw;
+	}
+
+	/** Checks types against the defaults without converting text or adding missing fields. */
+	private function shape( array $input, array $schema, string $path, array &$warnings ): array {
+		$output = [];
+		foreach ( $input as $key => $value ) {
+			$field = $path . '.' . $key;
+			if ( ! array_key_exists( $key, $schema ) ) {
+				$warnings[] = sprintf( /* translators: %s: settings field path from the import file. */ __( 'Site-specific or unsupported field excluded: %s.', 'sitefort' ), sanitize_text_field( $field ) );
 				continue;
 			}
 
-			$column   = $import_map[ $key ];
-			$current  = SettingsStore::get( $column );
-			$stripped = $this->strip_secrets( $value );
-			try {
-				$sanitized = $this->sanitize_column_payload( $column, $stripped );
-			} catch ( \InvalidArgumentException $exception ) {
-				return new \WP_Error(
-					'import_invalid_firewall_rules',
-					sanitize_text_field( $exception->getMessage() ),
-					[ 'status' => 400 ]
-				);
-			}
-			$preserved = $this->extract_secrets( $current );
-
-			$merged = array_replace_recursive( $current, $sanitized );
-			$merged = array_replace_recursive( $merged, $preserved );
-
-			if ( $column === SettingsStore::COL_HARDENING ) {
-				$login_error_code = Hardening::validate_login_slug_configuration( $merged );
-				if ( $login_error_code !== null ) {
-					return new \WP_Error(
-						'import_invalid_login_configuration',
-						Hardening::get_login_slug_validation_message( $login_error_code ),
-						[ 'status' => 400 ]
-					);
+			$default = $schema[ $key ];
+			if ( is_bool( $default ) ) {
+				if ( ! in_array( $value, [ true, false, 0, 1, 'true', 'false', '0', '1' ], true ) ) {
+					$this->invalid( $field );
 				}
-
-				if ( ! empty( $merged['rename_login_url_enabled'] ) && '' === \get_option( 'permalink_structure' ) ) {
-					return new \WP_Error(
-						'import_login_requires_pretty_permalinks',
-						__( 'Login URL renaming requires pretty permalinks.', 'sitefort' ),
-						[ 'status' => 400 ]
-					);
+				$value = filter_var( $value, FILTER_VALIDATE_BOOLEAN );
+			} elseif ( is_int( $default ) || is_float( $default ) ) {
+				if ( ( ! is_int( $value ) && ! is_float( $value ) ) || ! is_finite( (float) $value ) || ( is_int( $default ) && (int) $value != $value ) ) {
+					$this->invalid( $field );
+				}
+				$value = is_int( $default ) ? (int) $value : (float) $value;
+			} elseif ( is_string( $default ) ) {
+				// Values the module sanitizer would alter are rejected rather than changed.
+				if ( ! is_string( $value ) || sanitize_textarea_field( $value ) !== trim( $value ) ) {
+					$this->invalid( $field );
+				}
+			} elseif ( is_array( $default ) ) {
+				if ( ! is_array( $value ) ) {
+					$this->invalid( $field );
+				}
+				if ( self::is_map( $default ) ) {
+					$value = $this->shape( $value, $default, $field, $warnings );
+				} else {
+					foreach ( $value as $item ) {
+						if ( ! is_string( $item ) || sanitize_textarea_field( $item ) !== trim( $item ) ) {
+							$this->invalid( $field );
+						}
+					}
+					// An empty default can also be a map, such as CSP directives.
+					if ( $default !== [] ) {
+						$value = array_values( $value );
+					}
 				}
 			}
-
-			$operations[] = [
-				'column'  => $column,
-				'current' => $current,
-				'next'    => $merged,
-			];
+			$output[ $key ] = $value;
 		}
 
-		if ( empty( $operations ) ) {
-			return new \WP_Error(
-				'no_supported_settings',
-				__( 'Import payload did not contain any supported settings sections.', 'sitefort' ),
-				[
-					'status' => 400,
-					'operation_status' => 'failed',
-					'applied_columns' => [],
-					'rollback_failed' => false,
-					'rollback_failures' => [],
-				]
-			);
-		}
-
-		$applied = [];
-		foreach ( $operations as $operation ) {
-			$next  = $operation['next'];
-			if ( $operation['column'] === SettingsStore::COL_FIREWALL ) {
-				try {
-					$result = FirewallConfigService::prepare_imported_settings(
-						$next,
-						FirewallConfigService::CONTEXT_NON_INTERACTIVE
-					);
-					$next = $result['settings'];
-				} catch ( \InvalidArgumentException $exception ) {
-					$rollback_result = $this->rollback_import( $applied );
-					return new \WP_Error(
-						'import_invalid_firewall_rules',
-						sanitize_text_field( $exception->getMessage() ),
-						[
-							'status' => 400,
-							'operation_status' => 'failed',
-							'applied_columns' => $this->extract_operation_columns( $applied ),
-							'rollback_failed' => ! empty( $rollback_result['failed_columns'] ),
-							'rollback_failures' => $rollback_result['failed_columns'],
-						]
-					);
-				}
-			}
-
-			if ( $operation['column'] === SettingsStore::COL_FIREWALL ) {
-				$saved = FirewallConfigService::persist_non_interactive_settings( $next );
-			} elseif ( $operation['column'] === SettingsStore::COL_HARDENING ) {
-				$saved = Hardening::persist_non_interactive_settings( $next );
-			} else {
-				$saved = SettingsStore::save( $operation['column'], $next );
-			}
-			if ( ! $saved ) {
-				$rollback_result = $this->rollback_import( $applied );
-				$message = __( 'Failed to save imported settings. Changes were rolled back.', 'sitefort' );
-				if ( ! empty( $rollback_result['failed_columns'] ) ) {
-					$message = __( 'Failed to save imported settings and rollback did not fully restore the previous state.', 'sitefort' );
-				}
-
-				return new \WP_Error(
-					'import_save_failed',
-					$message,
-					[
-						'status' => 500,
-						'operation_status' => 'failed',
-						'applied_columns' => $this->extract_operation_columns( $applied ),
-						'rollback_failed' => ! empty( $rollback_result['failed_columns'] ),
-						'rollback_failures' => $rollback_result['failed_columns'],
-					]
-				);
-			}
-			$operation['next'] = $next;
-			$applied[] = $operation;
-		}
-
-		return [
-			'ok' => true,
-			'status' => 'success',
-			'applied_columns' => $this->extract_operation_columns( $applied ),
-		];
+		return $output;
 	}
 
-	/**
-	 * Best-effort rollback for already-applied import operations.
-	 *
-	 * Rollback failures are returned to the caller so a partial restore is never
-	 * reported as a clean success.
-	 *
-	 * @param array<int, array{column:string,current:array,next:array}> $applied
-	 * @return array{failed_columns: array<int,string>}
-	 */
-	private function rollback_import( array $applied ): array {
-		$reversed = array_reverse( $applied );
-		$failed_columns = [];
+	private function invalid( string $field ): void {
+		throw new \InvalidArgumentException( sprintf( /* translators: %s: settings field path from the import file. */ __( 'Invalid or lossy setting value: %s. No settings were changed.', 'sitefort' ), $field ) );
+	}
 
-		foreach ( $reversed as $operation ) {
-			try {
-				if ( $operation['column'] === SettingsStore::COL_FIREWALL ) {
-					if ( ! FirewallConfigService::persist_non_interactive_settings( $operation['current'] ) ) {
-						$failed_columns[] = $operation['column'];
-					}
+	/** Rejects entries the rule normalizers would drop. */
+	private function validate_rules( array $patch ): void {
+		foreach ( self::RULE_LIST_KEYS as $key ) {
+			if ( ! isset( $patch[ $key ] ) ) {
+				continue;
+			}
+			foreach ( preg_split( '/[\r\n,]+/', $patch[ $key ], -1, PREG_SPLIT_NO_EMPTY ) ?: [] as $entry ) {
+				if ( trim( $entry ) === '' ) {
 					continue;
 				}
-				if ( $operation['column'] === SettingsStore::COL_HARDENING ) {
-					if ( ! Hardening::persist_non_interactive_settings( $operation['current'] ) ) {
-						$failed_columns[] = $operation['column'];
-					}
-					continue;
+				if ( $key === 'geoip_countries' ) {
+					$valid = RuleEngine::normalize_country_codes( $entry );
+				} elseif ( $key === 'banned_user_agents' || $key === 'trusted_user_agents' ) {
+					$valid = RuleEngine::normalize_user_agent_patterns( $entry );
+				} else {
+					$valid = RuleEngine::normalize_ip_entries( $entry, true );
 				}
-
-				if ( ! SettingsStore::save( $operation['column'], $operation['current'] ) ) {
-					$failed_columns[] = $operation['column'];
+				if ( ! $valid ) {
+					$this->invalid( $key );
 				}
-			} catch ( \Throwable $ignored ) {
-				$failed_columns[] = (string) ( $operation['column'] ?? '' );
 			}
 		}
-
-		return [
-			'failed_columns' => array_values( array_unique( array_filter( $failed_columns, 'is_string' ) ) ),
-		];
 	}
 
-	/**
-	 * @param array<int, array{column:string,current:array,next:array}> $operations
-	 * @return array<int,string>
-	 */
-	private function extract_operation_columns( array $operations ): array {
-		$columns = [];
-		foreach ( $operations as $operation ) {
-			$column = (string) ( $operation['column'] ?? '' );
-			if ( $column !== '' ) {
-				$columns[] = $column;
-			}
-		}
-
-		return array_values( array_unique( $columns ) );
-	}
-
-	/**
-	 * Sanitize imported settings per destination column.
-	 *
-	 * @param string $column SettingsStore column.
-	 * @param array  $payload Imported data for that column.
-	 * @return array
-	 */
-	private function sanitize_column_payload( string $column, array $payload ): array {
+	private function prepare( string $column, array $current, array $patch ): array {
 		switch ( $column ) {
 			case SettingsStore::COL_FIREWALL:
-				return $this->sanitize_firewall_settings( $payload );
+				$next = FirewallSettings::apply_patch( $current, $patch );
+				if ( empty( $current['enabled'] ) && ! empty( $next['enabled'] ) ) {
+					$next['origin_enforcement_mode'] = FirewallConfigService::MODE_PENDING_VALIDATION;
+				}
+				FirewallSettings::assert_supported_configuration( $next );
+
+				return FirewallSettings::prepare_for_storage( $next );
 
 			case SettingsStore::COL_HARDENING:
-				return Hardening::sanitize_settings_patch( $payload );
+				$clean = Hardening::sanitize_settings_patch( $patch );
+				if ( ! Hardening::validate_configuration_patch( $clean ) ) {
+					throw new \InvalidArgumentException( __( 'Hardening settings are incompatible with this site or require local CAPTCHA verification.', 'sitefort' ) );
+				}
+				$this->validate_roles( $clean['password_policy_roles'] ?? null );
+
+				return self::merge( $current, $clean );
 
 			case SettingsStore::COL_TWOFA:
-				return $this->sanitize_twofa_settings( $payload );
+				$this->validate_roles( $patch['enforce_for_roles'] ?? null );
+
+				return TwoFactor::sanitize_settings_patch( $current, $patch );
 
 			case SettingsStore::COL_HEADERS:
-				return $this->sanitize_headers_settings( $payload );
+				// Directive maps replace the stored map instead of extending it.
+				foreach ( [ 'csp_custom_directives', 'permissions_directives' ] as $key ) {
+					if ( array_key_exists( $key, $patch ) ) {
+						$current[ $key ] = [];
+					}
+				}
+
+				return Headers::sanitize_settings_patch( $current, $patch );
 
 			case SettingsStore::COL_NOTIFICATIONS:
-				return $this->sanitize_notifications_settings( $payload );
+				$next = ( new NotificationSettings() )->sanitize_policy_patch( $current, $patch );
+				if ( array_key_exists( 'recipient_email', $patch ) ) {
+					$next['recipient_email'] = $patch['recipient_email'];
+				}
+
+				return $next;
 
 			case SettingsStore::COL_CLOUDFLARE:
-				return $this->sanitize_cloudflare_settings( $payload );
+				$next           = self::merge( $current, $patch );
+				$next['policy'] = ( new CloudflareManager() )->sanitize_configuration_policy( (array) $current['policy'], (array) ( $patch['policy'] ?? [] ) );
+
+				return $next;
+
+			case SettingsStore::COL_GLOBAL:
+				$schema = SettingsSchema::get_owned_schema();
+				$next   = $current;
+				foreach ( $patch as $key => $value ) {
+					$next[ $key ] = SettingsSchema::sanitize( $value, $schema[ $key ] );
+				}
+				// The schema stores the level as free text.
+				if ( ! in_array( $next['audit_log_level'], [ 'all', 'standard', 'warning' ], true ) ) {
+					$this->invalid( 'audit_log_level' );
+				}
+
+				return $next;
+
+			case 'scanner':
+				return ScannerSettings::sanitize_settings_patch( $current, $patch );
 		}
 
-		return $this->sanitize_recursive_mixed( $payload );
+		return self::merge( $current, $patch );
 	}
 
-	/**
-	 * Firewall settings sanitize.
-	 *
-	 * @param array $payload Imported payload.
-	 * @return array
-	 */
-	private function sanitize_firewall_settings( array $payload ): array {
-		unset( $payload['origin_enforcement_mode'] );
-
-		return FirewallSettings::sanitize(
-			$this->sanitize_by_template( $payload, FirewallSettings::defaults() )
-		);
+	/** Rejects truncated, clamped or replaced values instead of saving a different policy. */
+	private function assert_preserved_values( array $patch, array $next, string $path ): void {
+		foreach ( $patch as $key => $value ) {
+			$field = $path . '.' . $key;
+			if ( ! array_key_exists( $key, $next ) ) {
+				$this->invalid( $field );
+			}
+			$actual = $next[ $key ];
+			if ( is_array( $value ) ) {
+				if ( ! is_array( $actual ) ) {
+					$this->invalid( $field );
+				}
+				if ( self::is_map( $value ) ) {
+					$this->assert_preserved_values( $value, $actual, $field );
+				} elseif ( $value !== $actual ) {
+					$this->invalid( $field );
+				}
+				continue;
+			}
+			if ( $value === $actual ) {
+				continue;
+			}
+			// Rule normalizers change case and separators; validate_rules() already checked every entry.
+			if ( in_array( $key, self::RULE_LIST_KEYS, true ) || ( is_string( $value ) && trim( $value ) === $actual ) ) {
+				continue;
+			}
+			$this->invalid( $field );
+		}
 	}
 
-	/**
-	 * Two-factor settings sanitize.
-	 *
-	 * @param array $payload Imported payload.
-	 * @return array
-	 */
-	private function sanitize_twofa_settings( array $payload ): array {
-		$defaults  = TwoFactor::get_default_settings();
-		$sanitized = $this->sanitize_by_template( $payload, $defaults );
-
-		$wp_roles = function_exists( 'wp_roles' ) ? wp_roles() : null;
-		$valid_map = ( $wp_roles && is_array( $wp_roles->roles ) ) ? $wp_roles->roles : [];
-		$roles = [];
-		foreach ( (array) ( $sanitized['enforce_for_roles'] ?? [] ) as $role ) {
-			$role = sanitize_key( (string) $role );
-			if ( $role !== '' && isset( $valid_map[ $role ] ) ) {
-				$roles[] = $role;
+	private function validate_roles( $roles ): void {
+		if ( $roles === null ) {
+			return;
+		}
+		$available = wp_roles()->roles;
+		foreach ( $roles as $role ) {
+			if ( ! isset( $available[ $role ] ) ) {
+				throw new \InvalidArgumentException( sprintf( /* translators: %s: WordPress role key. */ __( 'Role "%s" is unavailable on this site. No settings were changed.', 'sitefort' ), sanitize_text_field( $role ) ) );
 			}
 		}
-		$sanitized['enforce_for_roles'] = array_values( array_unique( $roles ) );
+	}
 
-		$allowed_methods = [];
-		foreach ( (array) ( $sanitized['allowed_methods'] ?? [] ) as $method ) {
-			$method = sanitize_key( (string) $method );
-			if ( in_array( $method, [ 'totp', 'email' ], true ) ) {
-				$allowed_methods[] = $method;
+	protected function effects( array $operation ): void {
+		$column   = $operation['column'];
+		$previous = $operation['effective_current'];
+		$next     = $operation['next'];
+
+		// Module cleanup runs before the save hook so a failing listener cannot skip it.
+		if ( $column === SettingsStore::COL_FIREWALL ) {
+			FirewallConfigService::apply_configuration_effects( $previous, $next );
+			( new LockoutManager() )->dispatch_configuration_events( $operation['events'] ?? [] );
+			if ( empty( $previous['blocklist_enabled'] ) && ! empty( $next['blocklist_enabled'] ) ) {
+				( new \SiteFort\Modules\Firewall\Blocklist\BlocklistService( $next ) )->on_enabled();
+			}
+		} elseif ( $column === SettingsStore::COL_TWOFA ) {
+			TwoFactor::apply_settings_side_effects( $previous, $next );
+		} elseif ( $column === SettingsStore::COL_HARDENING ) {
+			Hardening::apply_configuration_effects( $previous, $next );
+		} elseif ( $column === SettingsStore::COL_CLOUDFLARE ) {
+			( new CloudflareManager() )->schedule_reconcile( 5 );
+		} elseif ( $column === 'scanner' && ( $previous['schedule'] ?? null ) !== ( $next['schedule'] ?? null ) ) {
+			$result = \SiteFort\Modules\Scanner\Queue\ScanCron::reconcile_scheduled_scan( $next, null, true );
+			if ( is_wp_error( $result ) ) {
+				throw new \RuntimeException( $result->get_error_message() );
 			}
 		}
-		$sanitized['allowed_methods'] = array_values( array_unique( $allowed_methods ) );
-		if ( empty( $sanitized['allowed_methods'] ) ) {
-			$sanitized['allowed_methods'] = [ 'totp' ];
+
+		do_action( 'sitefort_settings_saved_' . ( $column === 'scanner' ? 'scanner_settings' : $column ), $next );
+	}
+
+	private function error( string $code, string $message, int $status, array $operations, array $failures, array $warnings ): \WP_Error {
+		return new \WP_Error(
+			$code,
+			sanitize_text_field( $message ),
+			[
+				'status'            => $status,
+				'operation_status'  => 'failed',
+				'applied_columns'   => array_column( $operations, 'column' ),
+				'rollback_failed'   => $failures !== [],
+				'rollback_failures' => $failures,
+				'warnings'          => $warnings,
+			]
+		);
+	}
+
+	protected function audit( string $status, array $operations ): void {
+		try {
+			\SiteFort\Modules\AuditLog\AuditLog::add_log( 'Configuration Import', [ 'status' => $status, 'sections' => array_column( $operations, 'section' ) ], 'warning', 'settings' );
+		} catch ( \Throwable $ignored ) {
+			// A logging failure must not fail a saved import.
 		}
-
-		$sanitized['remember_device_days'] = max( 1, min( 365, absint( $sanitized['remember_device_days'] ?? 30 ) ) );
-		$sanitized['grace_period_days']    = max( 0, min( 30, absint( $sanitized['grace_period_days'] ?? 3 ) ) );
-
-		return $sanitized;
 	}
 
-	/**
-	 * Headers settings sanitize.
-	 *
-	 * @param array $payload Imported payload.
-	 * @return array
-	 */
-	private function sanitize_headers_settings( array $payload ): array {
-		return Headers::sanitize_settings_patch( Headers::get_default_settings(), $payload );
-	}
-
-	/**
-	 * Notification settings sanitize.
-	 *
-	 * @param array $payload Imported payload.
-	 * @return array
-	 */
-	private function sanitize_notifications_settings( array $payload ): array {
-		$notification_settings = new \SiteFort\Modules\Notifications\NotificationSettings();
-		$defaults = $notification_settings->get_storage_defaults();
-		$sanitized = $this->sanitize_by_template( $payload, $defaults );
-
-		$sanitized['recipient_email'] = \SiteFort\Modules\Notifications\NotificationSettings::normalize_recipient_email_string(
-			$sanitized['recipient_email'] ?? ''
-		);
-		$sanitized['recipient_admin_contacts'] = \SiteFort\Modules\Notifications\NotificationSettings::sanitize_recipient_admin_contacts(
-			$sanitized['recipient_admin_contacts'] ?? []
-		);
-
-		unset( $sanitized['webhook_url'] );
-		unset( $sanitized['webhook_provider_urls'] );
-		unset( $sanitized['webhook_providers'] );
-		unset( $sanitized['webhook_configured'] );
-		unset( $sanitized['webhook_active_provider_configured'] );
-		unset( $sanitized['available_admin_contacts'] );
-
-		return $sanitized;
-	}
-
-	/**
-	 * Cloudflare settings sanitize (safe import subset).
-	 *
-	 * @param array $payload Imported payload.
-	 * @return array
-	 */
-	private function sanitize_cloudflare_settings( array $payload ): array {
-		$defaults = [
-			'settings_version' => 3,
-			'auth_mode'        => 'api_token',
-			'zone_id'          => '',
-			'account_id'       => '',
-			'enabled'          => false,
-			'policy'           => [
-				'action'                     => 'managed_challenge',
-				'fallback_to_access_rules'   => true,
-				'sync_local_banlist'         => true,
-				'sync_local_allowlist'       => true,
-				'event_threshold'            => 3,
-				'event_window_minutes'       => 10,
-				'event_ban_minutes'          => 360,
-				'country_mode'               => 'off',
-				'countries'                  => [],
-				'networks'                   => [],
-				'user_agents'                => [],
-				'bypass_verified_bots'       => true,
-				'block_verified_bots'        => false,
-				'block_heuristic_bots'       => false,
-				'manual_block_entries'       => [],
-				'manual_allow_entries'       => [],
-			],
-				'lists'            => [
-					'block_name'         => 'sitefort_block_ip',
-					'allow_name'         => 'sitefort_allow_ip',
-				'block_id'           => '',
-				'allow_id'           => '',
-				'pending_operations' => [],
-			],
-			'limits'           => [],
-			'sync_status'      => [],
-			'plan'             => [],
-		];
-
-		$sanitized = $this->sanitize_by_template( $payload, $defaults );
-
-		// API Token is the only supported auth mode; legacy 'global_key' imports coerce to api_token.
-		$sanitized['auth_mode'] = 'api_token';
-		$sanitized['zone_id'] = sanitize_text_field( (string) ( $sanitized['zone_id'] ?? '' ) );
-		$sanitized['account_id'] = sanitize_text_field( (string) ( $sanitized['account_id'] ?? '' ) );
-		$sanitized['settings_version'] = max( 1, (int) ( $sanitized['settings_version'] ?? 3 ) );
-
-		$policy = is_array( $sanitized['policy'] ?? null ) ? $sanitized['policy'] : [];
-		$action = sanitize_key( (string) ( $policy['action'] ?? 'managed_challenge' ) );
-		$policy['action'] = in_array( $action, [ 'block', 'managed_challenge', 'challenge', 'js_challenge', 'log' ], true ) ? $action : 'managed_challenge';
-		$policy['event_threshold'] = max( 2, min( 50, (int) ( $policy['event_threshold'] ?? 3 ) ) );
-		$policy['event_window_minutes'] = max( 1, min( 1440, (int) ( $policy['event_window_minutes'] ?? 10 ) ) );
-		$policy['event_ban_minutes'] = max( 5, min( 10080, (int) ( $policy['event_ban_minutes'] ?? 360 ) ) );
-		$policy['country_mode'] = in_array(
-			sanitize_key( (string) ( $policy['country_mode'] ?? 'off' ) ),
-			[ 'off', 'block', 'allow' ],
-			true
-		) ? sanitize_key( (string) $policy['country_mode'] ) : 'off';
-		$policy['countries'] = $this->sanitize_country_codes( $policy['countries'] ?? [] );
-		$policy['networks'] = $this->sanitize_ip_entries( $policy['networks'] ?? [] );
-		$policy['manual_block_entries'] = $this->sanitize_ip_entries( $policy['manual_block_entries'] ?? [] );
-		$policy['manual_allow_entries'] = $this->sanitize_ip_entries( $policy['manual_allow_entries'] ?? [] );
-		$policy['user_agents'] = $this->sanitize_user_agents( $policy['user_agents'] ?? [] );
-		$sanitized['policy'] = $policy;
-
-		$lists = is_array( $sanitized['lists'] ?? null ) ? $sanitized['lists'] : [];
-			$lists['block_name'] = $this->sanitize_list_name( (string) ( $lists['block_name'] ?? 'sitefort_block_ip' ), 'sitefort_block_ip' );
-			$lists['allow_name'] = $this->sanitize_list_name( (string) ( $lists['allow_name'] ?? 'sitefort_allow_ip' ), 'sitefort_allow_ip' );
-		$lists['block_id'] = sanitize_text_field( (string) ( $lists['block_id'] ?? '' ) );
-		$lists['allow_id'] = sanitize_text_field( (string) ( $lists['allow_id'] ?? '' ) );
-		$lists['pending_operations'] = $this->sanitize_text_list( $lists['pending_operations'] ?? [], 400, 120 );
-		$sanitized['lists'] = $lists;
-
-		return $sanitized;
-	}
-
-	/**
-	 * Recursively remove secret keys from a nested array.
-	 *
-	 * @param array $data Input array.
-	 * @return array Cleaned array.
-	 */
-	public function strip_secrets( array $data ): array {
-		$secrets = array_flip( self::SECRET_KEYS );
-
+	private function strip_secrets( array $data ): array {
 		foreach ( $data as $key => $value ) {
-			if ( isset( $secrets[ $key ] ) ) {
+			if ( in_array( $key, self::SECRET_KEYS, true ) ) {
 				unset( $data[ $key ] );
 			} elseif ( is_array( $value ) ) {
 				$data[ $key ] = $this->strip_secrets( $value );
@@ -531,238 +663,5 @@ class ImportExport {
 		}
 
 		return $data;
-	}
-
-	/**
-	 * Extract only secret key/value pairs from a nested array.
-	 *
-	 * @param array $data Input array.
-	 * @return array Array containing only the secret keys and their values.
-	 */
-	private function extract_secrets( array $data ): array {
-		$secrets = array_flip( self::SECRET_KEYS );
-		$result  = [];
-
-		foreach ( $data as $key => $value ) {
-			if ( isset( $secrets[ $key ] ) ) {
-				$result[ $key ] = $value;
-			} elseif ( is_array( $value ) ) {
-				$nested = $this->extract_secrets( $value );
-				if ( ! empty( $nested ) ) {
-					$result[ $key ] = $nested;
-				}
-			}
-		}
-
-		return $result;
-	}
-
-	/**
-	 * Sanitize incoming values against a template shape.
-	 *
-	 * @param mixed $incoming Incoming value.
-	 * @param mixed $template Template/default value.
-	 * @return mixed
-	 */
-	private function sanitize_by_template( $incoming, $template ) {
-		if ( is_bool( $template ) ) {
-			return (bool) $incoming;
-		}
-
-		if ( is_int( $template ) ) {
-			return absint( $incoming );
-		}
-
-		if ( is_float( $template ) ) {
-			return (float) $incoming;
-		}
-
-		if ( is_string( $template ) ) {
-			return sanitize_text_field( (string) $incoming );
-		}
-
-		if ( is_array( $template ) ) {
-			if ( ! is_array( $incoming ) ) {
-				return $template;
-			}
-
-			if ( $template === [] ) {
-				return $this->sanitize_recursive_mixed( $incoming );
-			}
-
-			$output = $template;
-			foreach ( $template as $key => $default_value ) {
-				if ( array_key_exists( $key, $incoming ) ) {
-					$output[ $key ] = $this->sanitize_by_template( $incoming[ $key ], $default_value );
-				}
-			}
-
-			return $output;
-		}
-
-		return $incoming;
-	}
-
-	/**
-	 * Generic recursive sanitizer for mixed arrays.
-	 *
-	 * @param mixed $value Raw value.
-	 * @return mixed
-	 */
-	private function sanitize_recursive_mixed( $value ) {
-		if ( is_array( $value ) ) {
-			$result = [];
-			foreach ( $value as $key => $item ) {
-				$clean_key = is_string( $key ) ? sanitize_text_field( $key ) : $key;
-				$result[ $clean_key ] = $this->sanitize_recursive_mixed( $item );
-			}
-			return $result;
-		}
-
-		if ( is_string( $value ) ) {
-			return sanitize_text_field( $value );
-		}
-
-		if ( is_bool( $value ) ) {
-			return (bool) $value;
-		}
-
-		if ( is_int( $value ) ) {
-			return (int) $value;
-		}
-
-		if ( is_float( $value ) ) {
-			return (float) $value;
-		}
-
-		return null;
-	}
-
-	/**
-	 * @param mixed $input
-	 * @return string[]
-	 */
-	private function sanitize_ip_entries( $input ): array {
-		$items = RequestInput::delimited_list( $input );
-		$clean = [];
-		foreach ( $items as $value ) {
-			$normalized = $this->sanitize_ip_or_cidr( $value );
-			if ( $normalized !== '' ) {
-				$clean[] = $normalized;
-			}
-		}
-		return array_values( array_slice( array_unique( $clean ), 0, 50000 ) );
-	}
-
-	/**
-	 * @param mixed $input
-	 * @return string[]
-	 */
-	private function sanitize_country_codes( $input ): array {
-		$items = RequestInput::delimited_list( $input );
-		$clean = [];
-		foreach ( $items as $value ) {
-			$code = strtoupper( sanitize_text_field( trim( $value ) ) );
-			if ( preg_match( '/^[A-Z]{2}$/', $code ) === 1 ) {
-				$clean[] = $code;
-			}
-		}
-		return array_values( array_slice( array_unique( $clean ), 0, 250 ) );
-	}
-
-	/**
-	 * @param mixed $input
-	 * @return string[]
-	 */
-	private function sanitize_user_agents( $input ): array {
-		$items = RequestInput::delimited_list( $input );
-		$clean = [];
-		foreach ( $items as $value ) {
-			$value = strtolower( sanitize_text_field( trim( $value ) ) );
-			if ( $value !== '' ) {
-				$clean[] = substr( $value, 0, 120 );
-			}
-		}
-		return array_values( array_slice( array_unique( $clean ), 0, 200 ) );
-	}
-
-	/**
-	 * @param mixed $input
-	 * @return string[]
-	 */
-	private function sanitize_text_list( $input, int $max_items, int $max_len ): array {
-		$items = RequestInput::delimited_list( $input );
-		$clean = [];
-		foreach ( $items as $item ) {
-			$item = sanitize_text_field( trim( $item ) );
-			if ( $item !== '' ) {
-				$clean[] = substr( $item, 0, $max_len );
-			}
-		}
-		return array_values( array_slice( array_unique( $clean ), 0, $max_items ) );
-	}
-
-	/**
-	 * @param string $name
-	 * @param string $fallback
-	 * @return string
-	 */
-	private function sanitize_list_name( string $name, string $fallback ): string {
-		$name = strtolower( $name );
-		$name = preg_replace( '/[^a-z0-9_]/', '_', $name ) ?: '';
-		$name = trim( $name, '_' );
-		if ( $name === '' ) {
-			$name = $fallback;
-		}
-		return substr( $name, 0, 50 );
-	}
-
-	/**
-	 * @param string $value
-	 * @return string
-	 */
-	private function sanitize_ip_or_cidr( string $value ): string {
-		$value = trim( $value );
-		if ( $value === '' ) {
-			return '';
-		}
-
-		if ( filter_var( $value, FILTER_VALIDATE_IP ) ) {
-			return $value;
-		}
-
-		if ( strpos( $value, '/' ) === false ) {
-			return '';
-		}
-
-		[ $subnet, $bits ] = explode( '/', $value, 2 );
-		$subnet = trim( $subnet );
-		$bits   = trim( $bits );
-
-		if ( ! filter_var( $subnet, FILTER_VALIDATE_IP ) || ! ctype_digit( $bits ) ) {
-			return '';
-		}
-
-		$bits_int = (int) $bits;
-		if ( filter_var( $subnet, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4 ) ) {
-			if ( $bits_int < 1 || $bits_int > 32 ) {
-				return '';
-			}
-		} elseif ( $bits_int < 1 || $bits_int > 128 ) {
-			return '';
-		}
-
-		return $subnet . '/' . $bits_int;
-	}
-
-	/**
-	 * Extract the major version number from a semver string.
-	 *
-	 * @param string $version Semantic version string (e.g. "2.7.0").
-	 * @return int Major version number.
-	 */
-	private function get_major_version( string $version ): int {
-		$parts = explode( '.', $version );
-		return (int) ( $parts[0] ?? 0 );
 	}
 }

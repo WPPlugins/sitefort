@@ -121,9 +121,10 @@ class SettingsStore {
      *
      * @param string $column One of the COL_* constants.
      * @param array  $data   Settings array to store.
+     * @param bool   $notify Fire the saved action; imports fire it after every section is saved.
      * @return bool True on success.
      */
-    public static function save( string $column, array $data ): bool {
+    public static function save( string $column, array $data, bool $notify = true ): bool {
         self::sync_context();
 
         if ( ! self::is_valid_column( $column ) ) {
@@ -142,7 +143,9 @@ class SettingsStore {
              *
              * @param array $data The saved settings.
              */
-            do_action( "sitefort_settings_saved_{$column}", $data );
+            if ( $notify ) {
+                do_action( "sitefort_settings_saved_{$column}", $data );
+            }
         }
 
         return $ok;

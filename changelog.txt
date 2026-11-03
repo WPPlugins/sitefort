@@ -1,4 +1,10 @@
 == Changelog ==
+= 2.0.4 - 2026-11-03 =
+* Fixed settings import losing firewall rules that span multiple lines.
+* Fixed blocked IPs from SiteFort Console presets not being applied.
+* Temporary IP bans now stay on site and are no longer sent to SiteFort Console.
+* Settings export now includes custom login URL and notification emails. Passwords, keys and connections stay on each site.
+
 = 2.0.3 - 2026-10-30 =
 * Fixed scans uploading every file when the cloud service was briefly unavailable.
 * Fixed long scans stopping or skipping files that had scan credits.

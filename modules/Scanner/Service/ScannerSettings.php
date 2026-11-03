@@ -62,12 +62,23 @@ class ScannerSettings {
      * @return bool Success
      */
     public static function save( $input ) {
-        $existing = self::strip_removed_settings( self::get_stored_settings() );
+        $settings = self::sanitize_settings_patch( self::get_all(), $input );
+
+        $saved = self::save_settings( $settings );
+        if ( $saved ) {
+            do_action( 'sitefort_settings_saved_scanner_settings', $settings );
+        }
+
+        return $saved;
+    }
+
+    /** Shared by settings saves and configuration import. */
+    public static function sanitize_settings_patch( array $current, array $input ): array {
         $defaults = self::get_defaults();
-        $current  = wp_parse_args( $existing, $defaults );
+        $current  = wp_parse_args( $current, $defaults );
         $schedule = self::normalize_schedule( $input['schedule'] ?? $current['schedule'], $current['schedule'] );
 
-        $settings = [
+        return [
             'schedule'           => $schedule,
             'scanIntensity'      => self::normalize_scan_intensity( $input['scanIntensity'] ?? $current['scanIntensity'], $current['scanIntensity'] ),
             'emailNotifications' => filter_var( $input['emailNotifications'] ?? $current['emailNotifications'], FILTER_VALIDATE_BOOLEAN ),
@@ -82,13 +93,6 @@ class ScannerSettings {
                 (int) $current['quarantine_retention_days']
             ),
         ];
-
-        $saved = self::save_settings( $settings );
-        if ( $saved ) {
-            do_action( 'sitefort_settings_saved_scanner_settings', $settings );
-        }
-
-        return $saved;
     }
 
     /**

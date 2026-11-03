@@ -61,7 +61,12 @@ class Hardening implements Module {
     private $breached_password_checker;
     private ?CaptchaProvider $captcha_provider = null;
 
-    public function __construct( string $plugin_name, string $version ) {
+    public function __construct( string $plugin_name, string $version, bool $read_only = false ) {
+        // load_settings() can migrate and persist settings; validation must not write.
+        if ( $read_only ) {
+            $this->settings = self::get_saved_settings();
+            return;
+        }
         $this->load_settings();
     }
 
@@ -88,9 +93,10 @@ class Hardening implements Module {
      * @param array $new_settings Sanitize settings array.
      * @param bool  $captcha_credentials_verified Whether an interactive provider check authorized credential changes.
 	 * @param bool  $allow_unverified_captcha_credentials Whether an authenticated Console delivery may accept credentials without a provider check.
+     * @param bool  $validate_only Run every check, then return before writing secrets or settings.
      * @return bool True if updated, false if no change.
      */
-    public function update_settings( array $new_settings, bool $captcha_credentials_verified = false, bool $allow_unverified_captcha_credentials = false ) {
+    public function update_settings( array $new_settings, bool $captcha_credentials_verified = false, bool $allow_unverified_captcha_credentials = false, bool $validate_only = false ) {
         $old_settings = self::filter_known_settings_keys( $this->settings );
         $defaults = $this->get_default_settings();
 		$captcha_configuration_touched = (bool) array_intersect_key(
@@ -181,6 +187,9 @@ class Hardening implements Module {
             return false;
         }
 
+        if ( $validate_only ) {
+            return true;
+        }
 		// Write the secret only after settings validation.
 		$previous_secret = '';
         if ( $incoming_secret !== '' ) {
@@ -242,6 +251,18 @@ class Hardening implements Module {
         }
 
         return $module->update_settings( $sanitized );
+    }
+
+    /** Validates an imported patch with the same checks as update_settings(), without writing. */
+    public static function validate_configuration_patch( array $patch ): bool {
+        $module = new self( 'sitefort', defined( 'SITEFORT_VERSION' ) ? SITEFORT_VERSION : '1.0.0', true );
+        return $module->update_settings( $patch, false, false, true );
+    }
+
+    /** Rewrite, server rule and wp-config side effects of an imported change. */
+    public static function apply_configuration_effects( array $previous, array $next ): void {
+        $module = new self( 'sitefort', defined( 'SITEFORT_VERSION' ) ? SITEFORT_VERSION : '1.0.0', true );
+        $module->handle_settings_change_effects( $previous, $next );
     }
 
     /**

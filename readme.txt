@@ -4,7 +4,7 @@ Tags: security, malware scanner, firewall, 2fa, vulnerability
 Requires at least: 6.0
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 2.0.3
+Stable tag: 2.0.4
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -273,6 +273,12 @@ Some SiteFort checks send loopback requests to the protected site's own public U
 
 == Changelog ==
 
+= 2.0.4 - 2026-11-03 =
+* Fixed settings import losing firewall rules that span multiple lines.
+* Fixed blocked IPs from SiteFort Console presets not being applied.
+* Temporary IP bans now stay on site and are no longer sent to SiteFort Console.
+* Settings export now includes custom login URL and notification emails. Passwords, keys and connections stay on each site.
+
 = 2.0.3 - 2026-10-30 =
 * Fixed scans uploading every file when the cloud service was briefly unavailable.
 * Fixed long scans stopping or skipping files that had scan credits.
@@ -300,53 +306,7 @@ Some SiteFort checks send loopback requests to the protected site's own public U
 * Updated the Audit Log to identify events from deleted user accounts rather than attribute them to "System".
 * Improved security-key recovery after an interrupted update and strengthened verification of incoming requests.
 
-= 1.8.9 - 2026-10-21 =
-* Fixed scan caching to reduce repeat checks for unchanged files and reject outdated or mismatched results.
-* Fixed duplicate Console sync requests and improved retry handling during outages and rate limits.
-* Cloudflare Sync now sets IP limits from your Cloudflare plan. When it's full, the oldest automatic blocks make room first.
-* Automatic IP blocking is now part of Cloudflare Sync, so there's one switch instead of two.
-
-= 1.8.8 - 2026-10-19 =
-* Simplified setup with clearer steps and an easier path to the first scan.
-* Refreshed blocked-access and unlock pages with clearer messages and a simpler layout.
-* Updated email templates with clearer messages and site branding where appropriate.
-* Made the Firewall Traffic Log easier to dig through: click any IP, path, type, or status to filter by it.
-* Repeated requests now group into one row with a count, so attack bursts no longer flood the log.
-* Added an overview of top sources, event types, and paths, with a chart of when blocks happened.
-* Added allow, block, or unblock an IP straight from a log entry.
-* Refreshed the 2FA sign-in screen with clearer instructions and easier code entry.
-* Reworked 2FA settings and user management, with clearer setup status, reminders, and deadlines.
-* Added password and email recovery for users who lose access to their authenticator app.
-* Made it easier to switch verification methods and manage recovery codes.
-
-= 1.8.7 - 2026-10-15 =
-* Made the dashboard's security status and next steps clearer.
-* Added date filters and activity comparisons.
-* Made it easier to review blocked traffic and block IPs from the dashboard.
-* Dashboard loads with fewer, cheaper queries, and admin pages run 18 fewer queries each.
-* The Two-Factor settings now load faster and match the rest of the Hardening screens.
-* Made scan findings, progress, and quarantine actions easier to review.
-* The Vulnerabilities page now lists the most serious issues first, with tidier tables and severity filters.
-
-= 1.8.6 - 2026-10-11 =
-* Fixed false core file alerts when the WordPress package locale differs from the site language.
-* Made scan failure messages clearer and updated the German and Brazilian Portuguese translations.
-* Improved external link reputation checks with stronger privacy and URL-level accuracy.
-* Blacklisted link findings now show the threat type, where the link was found, and recommended next steps.
-
-= 1.8.5 - 2026-10-08 =
-* Added translation support for admin screens, setup steps, emails, and notifications.
-* Added German and Brazilian Portuguese translations.
-* Improved output escaping for scanner error messages and email notifications.
-
-= 1.8.4 - 2026-10-04 =
-* Improved file integrity checks for known WordPress core, plugin, and theme files while keeping local hash caching for files without component details.
-* Fixed high sensitivity scans flagging valid WordPress images as unknown files, and updated integrity cards to show the affected file path.
-* Fixed IP detection sometimes running the same check more than once.
-* Made scheduled scans more reliable when a scan is already running or the service is temporarily busy.
-* Cloudflare Sync now only shows warnings when something needs your attention.
-
 == Upgrade Notice ==
 
-= 2.0.3 =
-Fixes scans uploading every file during brief cloud outages and long scans stopping or skipping files. Improves recovery from temporary database errors. Recommended for all sites.
+= 2.0.4 =
+Fixes firewall rules lost during settings import and Console presets not applying blocked IPs. Recommended for all sites.

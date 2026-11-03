@@ -58,7 +58,7 @@ class StatePush {
 
 	private static array $audit_buffer = [];
 	private static bool $audit_shutdown_registered = false;
-	private const SNAPSHOT_SCHEMA_VERSION = 13;
+	private const SNAPSHOT_SCHEMA_VERSION = 14;
 	private const SCHEMA_VERSION_OPTION = 'sitefort_state_schema_version';
 	private const CONSOLE_FINDING_LIMIT = 50;
 
@@ -144,11 +144,7 @@ class StatePush {
 		add_action( 'sitefort_cloudflare_action', [ __CLASS__, 'mark_cloudflare_dirty' ] );
 		add_action( 'sitefort_settings_saved_cloudflare', [ __CLASS__, 'mark_cloudflare_dirty' ] );
 
-		// Runtime lockout counters are low-priority Console state.
-		add_action( 'sitefort_lockout_activated', [ __CLASS__, 'mark_runtime_lockout_dirty' ], 10, 2 );
-		add_action( 'sitefort_lockout_cleared', [ __CLASS__, 'mark_runtime_lockout_dirty' ], 10, 2 );
-
-		// Firewall ban/allow mutations update Console reporting on a low-priority interval.
+		// Manual rule changes alter pushed firewall settings; runtime lockouts stay local.
 		add_action( 'sitefort_firewall_lockout_changed', [ __CLASS__, 'mark_firewall_lockout_dirty' ], 10, 1 );
 
 		// Hourly metrics push (firewall stats).
@@ -296,14 +292,8 @@ class StatePush {
 		self::mark_dirty( 'cloudflare_status' );
 	}
 
-	public static function mark_runtime_lockout_dirty( string $identifier = '', string $type = '' ): void {
-		unset( $identifier, $type );
-
-		self::mark_domains_dirty( [ 'hardening', 'security_metrics' ], true, true );
-	}
-
 	/**
-	 * Firewall list changes can be high-volume and should ride the reporting queue.
+	 * Queues a low-priority firewall push for manual rule changes.
 	 *
 	 * @param array<string,mixed> $payload
 	 */
@@ -312,20 +302,30 @@ class StatePush {
 			return;
 		}
 
-		self::mark_domains_dirty( [ 'firewall', 'security_metrics' ], true, true );
+		self::mark_domains_dirty( [ 'firewall' ], true, true );
 	}
 
 	/**
+	 * Only permanent manual rules are Console settings. Temporary and automatic
+	 * bans, and their expiry, are runtime data.
+	 *
 	 * @param array<string,mixed> $payload
 	 */
 	private static function should_push_firewall_lockout_change( array $payload ): bool {
-		$event = sanitize_key( (string) ( $payload['event'] ?? '' ) );
-		if ( ! in_array( $event, [ 'added', 'removed', 'purged', 'expired' ], true ) ) {
+		$type = (string) ( $payload['type'] ?? 'ban' );
+		if ( ! in_array( $type, [ 'ban', 'allow' ], true ) ) {
 			return false;
 		}
 
-		$type = (string) ( $payload['type'] ?? 'ban' );
-		return in_array( $type, [ 'ban', 'allow' ], true );
+		switch ( sanitize_key( (string) ( $payload['event'] ?? '' ) ) ) {
+			case 'added':
+				return $type === 'allow'
+					|| ( ( $payload['source'] ?? 'manual' ) === 'manual' && empty( $payload['expires_at'] ) );
+			case 'removed':
+				return $type === 'allow' || ! empty( $payload['manual'] );
+		}
+
+		return false;
 	}
 
 	/**
@@ -774,6 +774,9 @@ class StatePush {
 
 		// Include cached readiness only when it matches the current proxy
 		// configuration and the effective mode chosen for this request context.
+		// Console edits manual rules only; temporary and automatic bans never leave the site.
+		$safe['banned_ips'] = ( new LockoutManager() )->portable_bans( (string) ( $safe['banned_ips'] ?? '' ) );
+
 		$effective_readiness = FirewallConfigService::get_effective_readiness_snapshot( $safe );
 		if ( is_array( $effective_readiness ) ) {
 			$safe['ip_readiness'] = $effective_readiness;

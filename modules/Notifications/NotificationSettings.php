@@ -127,6 +127,21 @@ class NotificationSettings {
 	}
 
 	/**
+	 * Normalize recipients only when every supplied address is valid.
+	 *
+	 * @param mixed $value
+	 */
+	public static function strict_recipient_email_string( $value ): ?string {
+		foreach ( self::split_recipient_email_tokens( $value ) as $candidate ) {
+			if ( ! is_email( self::normalize_email_address( $candidate ) ) ) {
+				return null;
+			}
+		}
+
+		return self::normalize_recipient_email_string( $value );
+	}
+
+	/**
 	 * @param mixed $value
 	 */
 	public static function normalize_recipient_email_string( $value ): string {
@@ -389,6 +404,51 @@ class NotificationSettings {
 		];
 	}
 
+	/** Events, cooldowns, thresholds and digests only; callers handle recipients and webhooks. */
+	public function sanitize_policy_patch( array $current, array $input ): array {
+		$current = array_replace( $this->defaults(), $current );
+		if ( array_key_exists( 'email_enabled', $input ) ) {
+			$current['email_enabled'] = rest_sanitize_boolean( $input['email_enabled'] );
+		}
+		if ( isset( $input['events'] ) && is_array( $input['events'] ) ) {
+			foreach ( $input['events'] as $key => $enabled ) {
+				if ( in_array( $key, self::PLUGIN_EMAIL_EVENTS, true ) ) {
+					$current['events'][ $key ] = (bool) $enabled;
+				}
+			}
+		}
+
+		if ( isset( $input['cooldowns'] ) && is_array( $input['cooldowns'] ) ) {
+			foreach ( $input['cooldowns'] as $key => $seconds ) {
+				if ( in_array( $key, self::COOLDOWN_EVENTS, true ) ) {
+					$current['cooldowns'][ $key ] = min( absint( $seconds ), self::MAX_COOLDOWN );
+				}
+			}
+		}
+
+		if ( isset( $input['severity_thresholds'] ) && is_array( $input['severity_thresholds'] ) ) {
+			foreach ( $input['severity_thresholds'] as $key => $threshold ) {
+				if ( in_array( $key, self::SEVERITY_FILTERABLE_EVENTS, true )
+					&& in_array( (string) $threshold, self::VALID_SEVERITY_THRESHOLDS, true )
+				) {
+					$current['severity_thresholds'][ $key ] = (string) $threshold;
+				}
+			}
+		}
+
+		if ( isset( $input['digest_schedules'] ) && is_array( $input['digest_schedules'] ) ) {
+			foreach ( $input['digest_schedules'] as $key => $schedule ) {
+				if ( in_array( $key, self::DIGEST_SCHEDULABLE_EVENTS, true )
+					&& in_array( (string) $schedule, self::VALID_DIGEST_SCHEDULES, true )
+				) {
+					$current['digest_schedules'][ $key ] = (string) $schedule;
+				}
+			}
+		}
+
+		return $current;
+	}
+
 	public function save( array $input ): void {
 		$defaults = $this->defaults();
 		$current  = SettingsStore::get( self::SETTINGS_COLUMN );
@@ -449,41 +509,7 @@ class NotificationSettings {
 			$configured_map
 		);
 
-		if ( isset( $input['events'] ) && is_array( $input['events'] ) ) {
-			foreach ( $input['events'] as $key => $enabled ) {
-				if ( in_array( $key, self::PLUGIN_EMAIL_EVENTS, true ) ) {
-					$current['events'][ $key ] = (bool) $enabled;
-				}
-			}
-		}
-
-		if ( isset( $input['cooldowns'] ) && is_array( $input['cooldowns'] ) ) {
-			foreach ( $input['cooldowns'] as $key => $seconds ) {
-				if ( in_array( $key, self::COOLDOWN_EVENTS, true ) ) {
-					$current['cooldowns'][ $key ] = min( absint( $seconds ), self::MAX_COOLDOWN );
-				}
-			}
-		}
-
-		if ( isset( $input['severity_thresholds'] ) && is_array( $input['severity_thresholds'] ) ) {
-			foreach ( $input['severity_thresholds'] as $key => $threshold ) {
-				if ( in_array( $key, self::SEVERITY_FILTERABLE_EVENTS, true )
-					&& in_array( (string) $threshold, self::VALID_SEVERITY_THRESHOLDS, true )
-				) {
-					$current['severity_thresholds'][ $key ] = (string) $threshold;
-				}
-			}
-		}
-
-		if ( isset( $input['digest_schedules'] ) && is_array( $input['digest_schedules'] ) ) {
-			foreach ( $input['digest_schedules'] as $key => $schedule ) {
-				if ( in_array( $key, self::DIGEST_SCHEDULABLE_EVENTS, true )
-					&& in_array( (string) $schedule, self::VALID_DIGEST_SCHEDULES, true )
-				) {
-					$current['digest_schedules'][ $key ] = (string) $schedule;
-				}
-			}
-		}
+		$current = $this->sanitize_policy_patch( $current, $input );
 
 		if ( $current['webhook_enabled'] && empty( $configured_map[ $current['webhook_active_provider'] ] ) ) {
 			throw new \InvalidArgumentException( esc_html__( 'Save a webhook URL for the active provider before enabling webhook notifications.', 'sitefort' ) );

@@ -499,7 +499,7 @@ class AuditLog implements Module {
             }
             // 'all': no filtering.
 
-            if ( isset( $global_settings['audit_log_enabled'] ) && ! $global_settings['audit_log_enabled'] ) {
+            if ( $event !== 'Configuration Import' && isset( $global_settings['audit_log_enabled'] ) && ! $global_settings['audit_log_enabled'] ) {
                 $logging_in_progress = false;
                 return;
             }
@@ -572,6 +572,9 @@ class AuditLog implements Module {
         $is_xmlrpc    = 'xml-rpc' === sanitize_key( (string) ( $details['authentication_channel'] ?? '' ) );
 
         switch ( $event ) {
+            case 'Configuration Import':
+                return sprintf( /* translators: 1: import outcome, 2: comma-separated settings sections. */ __( 'Configuration import: %1$s. Sections: %2$s.', 'sitefort' ), (string) ( $details['status'] ?? '' ), implode( ', ', (array) ( $details['sections'] ?? [] ) ) );
+
             // Authentication
             case 'User Login':
                 return sprintf( /* translators: %s: user label. */ __('%s logged in successfully.', 'sitefort'), $u );
