@@ -1,22 +1,22 @@
-=== SiteFort Security - Malware Scanner, Firewall, Login Security & Hardening ===
+=== SiteFort Security – Firewall, Malware Scanner & Hardening ===
 Contributors: securewpteam
 Tags: security, malware scanner, firewall, 2fa, vulnerability
 Requires at least: 6.0
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 2.0.4
+Stable tag: 2.0.5
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
-Prevention-first WordPress security with malware scanning, firewall, bot protection, 2FA, vulnerability scanning, and security hardening.
+Free WordPress security with dynamic bot detection, network threat intelligence, cloud-assisted malware scans, login security and vulnerability detection.
 
 == Description ==
 
-SiteFort is a prevention-first WordPress security plugin that combines security hardening, firewall and bot protection, login security and 2FA, vulnerability scanning, and malware detection in one protection layer. It blocks common attack paths early, before they turn into compromises, while supported firewall rules can sync to Cloudflare for enforcement at the edge.
+SiteFort is a WordPress security plugin that combines firewall protection, malware scanning, vulnerability detection, security hardening, login protection, and 2FA. Its firewall uses dynamic bot detection, rate limiting, and shared threat intelligence to identify and block abusive traffic. Supported firewall rules can also sync with Cloudflare to stop repeat offenders at the edge.
 
-SiteFort’s cloud-assisted malware scanner verifies trusted files by hash and sends only unknown or suspicious files for deep threat analysis, keeping scans reliable even on shared and lower-resource hosting.
+SiteFort’s cloud-assisted malware scanner uses hash-based file integrity checks to recognize known files and sends unknown or suspicious files for deeper cloud analysis. This reduces server load, making comprehensive security scanning practical even on shared and resource-limited hosting.
 
-Security hardening, firewall protection, login security, 2FA, and vulnerability scanning are free forever.
+Core security features, including firewall protection, hardening, login security, 2FA, and vulnerability detection, are free forever.
 
 
 **[Try the Live Demo](https://demo.securewp.net/)** | [Features](https://securewp.net/wordpress-security-plugin/) | [Try Online Scanner](https://securewp.net/security-checker/)
@@ -273,6 +273,10 @@ Some SiteFort checks send loopback requests to the protected site's own public U
 
 == Changelog ==
 
+= 2.0.5 - 2026-11-04 =
+* Made license activation and email verification clearer and easier to use.
+* Updated the SiteFort logo in the admin menu, block pages and emails.
+
 = 2.0.4 - 2026-11-03 =
 * Fixed settings import losing firewall rules that span multiple lines.
 * Fixed blocked IPs from SiteFort Console presets not being applied.
@@ -308,5 +312,5 @@ Some SiteFort checks send loopback requests to the protected site's own public U
 
 == Upgrade Notice ==
 
-= 2.0.4 =
-Fixes firewall rules lost during settings import and Console presets not applying blocked IPs. Recommended for all sites.
+= 2.0.5 =
+Clearer license activation and email verification, plus the new SiteFort logo.

@@ -113,13 +113,6 @@ class Admin {
 			[],
 			file_exists( $global_style_path ) ? (string) filemtime( $global_style_path ) : $this->version
 		);
-		wp_add_inline_style(
-			$style_handle,
-			sprintf(
-				':root{--sitefort-admin-menu-dark-icon:url("%s");}',
-				esc_url( SITEFORT_PLUGIN_URL . 'assets/images/icon.svg' )
-			)
-		);
 		wp_enqueue_script(
 			$this->plugin_name . '-admin-global',
 			SITEFORT_PLUGIN_URL . 'assets/admin-global.js',
@@ -411,7 +404,7 @@ class Admin {
 
 		$wizard_done = $this->is_setup_done();
 
-		$icon_path         = SITEFORT_PLUGIN_DIR . 'assets/images/icon-light.svg';
+		$icon_path         = SITEFORT_PLUGIN_DIR . 'assets/images/menu-icon.svg';
 		$icon_contents     = file_exists( $icon_path ) ? file_get_contents( $icon_path ) : false; // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- local trusted path
 		$icon              = ( $icon_contents !== false && $icon_contents !== '' )
 			? 'data:image/svg+xml;base64,' . base64_encode( $icon_contents ) // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.obfuscation_base64_encode

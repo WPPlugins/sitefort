@@ -1,4 +1,8 @@
 == Changelog ==
+= 2.0.5 - 2026-11-04 =
+* Made license activation and email verification clearer and easier to use.
+* Updated the SiteFort logo in the admin menu, block pages and emails.
+
 = 2.0.4 - 2026-11-03 =
 * Fixed settings import losing firewall rules that span multiple lines.
 * Fixed blocked IPs from SiteFort Console presets not being applied.

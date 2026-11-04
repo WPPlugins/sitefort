@@ -1,9 +1,9 @@
 <?php
 /**
- * Plugin Name:       SiteFort Security - Malware Scanner, Firewall, Login Security & Hardening
+ * Plugin Name:       SiteFort Security – Firewall, Malware Scanner & Hardening
  * Plugin URI:        https://securewp.net/wordpress-security-plugin/
- * Description:       Prevention-first WordPress security with malware scanning, firewall, bot protection, 2FA, vulnerability scanning, and security hardening.
- * Version:           2.0.4
+ * Description:       Free WordPress security with dynamic bot detection, network threat intelligence, cloud-assisted malware scans, login security and vulnerability detection.
+ * Version:           2.0.5
  * Author:            Securewp
  * Author URI:        https://securewp.net
  * License:           GPL v2 or later
@@ -21,7 +21,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 
 require_once __DIR__ . '/vendor/autoload.php';
 
-define( 'SITEFORT_VERSION', '2.0.4' );
+define( 'SITEFORT_VERSION', '2.0.5' );
 define( 'SITEFORT_PLUGIN_SLUG', 'sitefort' );
 define( 'SITEFORT_TEXT_DOMAIN', 'sitefort' );
 define( 'SITEFORT_REST_NAMESPACE', 'sitefort/v1' );

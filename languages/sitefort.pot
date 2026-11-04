@@ -5,15 +5,15 @@
 # Write natural UI copy in the target language; avoid word-for-word translations and unnecessary jargon.
 msgid ""
 msgstr ""
-"Project-Id-Version: SiteFort Security - Malware Scanner, Firewall, Login "
-"Security & Hardening 2.0.4\n"
+"Project-Id-Version: SiteFort Security – Firewall, Malware Scanner & "
+"Hardening 2.0.5\n"
 "Report-Msgid-Bugs-To: https://wordpress.org/support/plugin/source\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=utf-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"POT-Creation-Date: 2026-11-03T06:22:05+00:00\n"
+"POT-Creation-Date: 2026-11-04T19:42:43+00:00\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "X-Domain: sitefort\n"
 "Language: \n"
@@ -856,7 +856,7 @@ msgstr ""
 msgid "%1$s on %2$s."
 msgstr ""
 
-#: admin/app/src/components/settings/LicenseTab.tsx:1128
+#: admin/app/src/components/settings/LicenseTab.tsx:1144
 #. translators: %1$s: console product name.
 #, javascript-format
 msgid ""
@@ -2500,7 +2500,7 @@ msgid ""
 "provided information. Please try a different username or email address."
 msgstr ""
 
-#: admin/app/src/components/settings/LicenseTab.tsx:1677
+#: admin/app/src/components/settings/LicenseTab.tsx:1723
 #. translators: 1: console product name, 2: requester identity, 3: console product name.
 #, javascript-format
 msgid ""
@@ -2508,7 +2508,7 @@ msgid ""
 "you initiated this from your own %3$s account."
 msgstr ""
 
-#: admin/app/src/components/settings/LicenseTab.tsx:1682
+#: admin/app/src/components/settings/LicenseTab.tsx:1728
 #. translators: %1$s: console product name.
 #, javascript-format
 msgid "A %1$s account is requesting to connect this website."
@@ -2719,7 +2719,7 @@ msgid ""
 "vulnerabilities."
 msgstr ""
 
-#: admin/app/src/components/settings/LicenseTab.tsx:1021
+#: admin/app/src/components/settings/LicenseTab.tsx:1037
 msgid ""
 "A security cooldown is in effect to prevent rapid license cycling. You’ll "
 "be able to activate again after the cooldown period expires."
@@ -2872,7 +2872,7 @@ msgid_plural "About %s minutes remaining"
 msgstr[0] ""
 msgstr[1] ""
 
-#: admin/app/src/components/settings/LicenseTab.tsx:1274
+#: admin/app/src/components/settings/LicenseTab.tsx:1290
 msgid "Accept the Terms of Service and Privacy Policy to continue."
 msgstr ""
 
@@ -3055,10 +3055,6 @@ msgstr ""
 msgid "Activate Cloud Scanning"
 msgstr ""
 
-#: admin/app/src/components/settings/LicenseTab.tsx:1467
-msgid "Activate Cloud-Assisted Scanning"
-msgstr ""
-
 #: admin/app/src/components/common/ActivationCard.tsx:35
 #. translators: Keep these technical names/identifiers unchanged: SiteFort.
 msgid "Activate SiteFort"
@@ -3121,22 +3117,22 @@ msgstr ""
 msgid "Activation"
 msgstr ""
 
-#: admin/app/src/components/settings/LicenseTab.tsx:1068
+#: admin/app/src/components/settings/LicenseTab.tsx:1084
 msgid "Activation Action Required"
 msgstr ""
 
-#: admin/app/src/components/settings/LicenseTab.tsx:1020
+#: admin/app/src/components/settings/LicenseTab.tsx:1036
 msgid "Activation Temporarily Locked"
 msgstr ""
 
 #: modules/Tools/ToolsApi.php:980
 #: modules/Tools/ToolsApi.php:1123
-#: admin/app/src/components/settings/LicenseTab.tsx:588
-#: admin/app/src/components/settings/LicenseTab.tsx:599
-#: admin/app/src/components/settings/LicenseTab.tsx:637
-#: admin/app/src/components/settings/LicenseTab.tsx:649
-#: admin/app/src/components/settings/LicenseTab.tsx:1002
-#: admin/app/src/components/settings/LicenseTab.tsx:1013
+#: admin/app/src/components/settings/LicenseTab.tsx:604
+#: admin/app/src/components/settings/LicenseTab.tsx:615
+#: admin/app/src/components/settings/LicenseTab.tsx:653
+#: admin/app/src/components/settings/LicenseTab.tsx:665
+#: admin/app/src/components/settings/LicenseTab.tsx:1018
+#: admin/app/src/components/settings/LicenseTab.tsx:1029
 msgid "Activation failed"
 msgstr ""
 
@@ -3171,8 +3167,8 @@ msgstr ""
 msgid "Activation session expired."
 msgstr ""
 
-#: admin/app/src/components/settings/LicenseTab.tsx:937
-#: admin/app/src/components/settings/LicenseTab.tsx:979
+#: admin/app/src/components/settings/LicenseTab.tsx:953
+#: admin/app/src/components/settings/LicenseTab.tsx:995
 msgid "Activation session expired. Request OTP again."
 msgstr ""
 
@@ -3193,8 +3189,8 @@ msgstr ""
 msgid "Activation session token is required."
 msgstr ""
 
-#: admin/app/src/components/settings/LicenseTab.tsx:494
-#: admin/app/src/components/settings/LicenseTab.tsx:546
+#: admin/app/src/components/settings/LicenseTab.tsx:506
+#: admin/app/src/components/settings/LicenseTab.tsx:560
 msgid "Activation session was not returned. Please try again."
 msgstr ""
 
@@ -3612,7 +3608,7 @@ msgid ""
 "firewall."
 msgstr ""
 
-#: admin/app/src/components/settings/LicenseTab.tsx:1040
+#: admin/app/src/components/settings/LicenseTab.tsx:1056
 msgid "All Pro Seats Are In Use"
 msgstr ""
 
@@ -3889,13 +3885,13 @@ msgstr ""
 msgid "Already set up in SiteFort; kept as is"
 msgstr ""
 
-#: admin/app/src/components/settings/LicenseTab.tsx:1758
+#: admin/app/src/components/settings/LicenseTab.tsx:1804
 #. translators: %1$s: "Refresh license" action.
 #, javascript-format
 msgid "Already upgraded? %1$s"
 msgstr ""
 
-#: admin/app/src/components/settings/LicenseTab.tsx:1831
+#: admin/app/src/components/settings/LicenseTab.tsx:1877
 #. translators: %1$s: console product name.
 #, javascript-format
 msgid "Also in %1$s"
@@ -3980,7 +3976,7 @@ msgid ""
 "update the conflicting Cloudflare rule, then retry."
 msgstr ""
 
-#: admin/app/src/components/settings/LicenseTab.tsx:1069
+#: admin/app/src/components/settings/LicenseTab.tsx:1085
 msgid ""
 "An issue occurred during activation. Review the details below and follow "
 "the recommended action to resolve it."
@@ -4094,7 +4090,7 @@ msgstr ""
 msgid "Apply to Roles"
 msgstr ""
 
-#: admin/app/src/components/settings/LicenseTab.tsx:1699
+#: admin/app/src/components/settings/LicenseTab.tsx:1745
 msgid "Approve Connection"
 msgstr ""
 
@@ -4154,8 +4150,8 @@ msgstr ""
 msgid "Audio capture via device microphone"
 msgstr ""
 
-#: admin/Admin.php:508
-#: admin/Admin.php:509
+#: admin/Admin.php:501
+#: admin/Admin.php:502
 #: admin/app/src/components/AuditLog.tsx:572
 #: admin/app/src/components/AuditLog.tsx:606
 msgid "Audit Log"
@@ -4268,7 +4264,7 @@ msgstr[1] ""
 msgid "Automated scripts"
 msgstr ""
 
-#: admin/app/src/components/settings/LicenseTab.tsx:1822
+#: admin/app/src/components/settings/LicenseTab.tsx:1868
 msgid "Automated vulnerability scanner"
 msgstr ""
 
@@ -4431,6 +4427,10 @@ msgstr ""
 
 #: admin/app/src/components/account/SetupDialog.tsx:233
 msgid "Back"
+msgstr ""
+
+#: admin/app/src/components/settings/LicenseTab.tsx:1674
+msgid "Back to activation options"
 msgstr ""
 
 #: modules/TwoFactor/LoginInterstitial.php:961
@@ -5369,14 +5369,6 @@ msgstr ""
 msgid "Change deadline"
 msgstr ""
 
-#: admin/app/src/components/settings/LicenseTab.tsx:1631
-msgid "Change email"
-msgstr ""
-
-#: admin/app/src/components/settings/LicenseTab.tsx:1631
-msgid "Change license key"
-msgstr ""
-
 #: modules/Notifications/templates/firewall-digest.php:113
 msgid "Change notification settings"
 msgstr ""
@@ -5435,10 +5427,6 @@ msgstr ""
 msgid ""
 "Check the WordPress environment, SiteFort configuration, and service "
 "connectivity."
-msgstr ""
-
-#: admin/app/src/components/settings/LicenseTab.tsx:1582
-msgid "Check the inbox"
 msgstr ""
 
 #: admin/app/src/components/settings/IntegrationsTab.tsx:1155
@@ -5703,7 +5691,7 @@ msgstr ""
 #: admin/app/src/components/common/FileDiffModal.tsx:301
 #: admin/app/src/components/common/FilesystemCredentialsModal.tsx:77
 #: admin/app/src/components/scanner/RemediationModal.tsx:129
-#: admin/app/src/components/settings/LicenseTab.tsx:1804
+#: admin/app/src/components/settings/LicenseTab.tsx:1850
 #: admin/app/src/components/tools/WordfenceTwoFactorImportPanel.tsx:382
 #: admin/app/src/components/tools/WordfenceTwoFactorImportPanel.tsx:433
 #: admin/app/src/components/tools/WordfenceTwoFactorImportPanel.tsx:474
@@ -6427,18 +6415,16 @@ msgstr ""
 msgid "Cloudflare update queued."
 msgstr ""
 
-#: admin/app/src/components/settings/LicenseTab.tsx:1570
+#: admin/app/src/components/settings/LicenseTab.tsx:1593
 msgid "Code expired. Request a new one."
+msgstr ""
+
+#: admin/app/src/components/settings/LicenseTab.tsx:1643
+msgid "Code expires in 10 minutes."
 msgstr ""
 
 #: admin/app/src/components/account/SetupDialog.tsx:302
 msgid "Code from the email"
-msgstr ""
-
-#: admin/app/src/components/settings/LicenseTab.tsx:1618
-msgid ""
-"Codes expire after 10 minutes. Check the spam folder if the code does not "
-"arrive."
 msgstr ""
 
 #: admin/app/src/components/TwoFactor.tsx:25
@@ -6536,7 +6522,7 @@ msgstr ""
 msgid "Complete Replacement"
 msgstr ""
 
-#: admin/Admin.php:665
+#: admin/Admin.php:658
 msgid "Complete Setup"
 msgstr ""
 
@@ -6822,11 +6808,11 @@ msgid ""
 "this site. %1$s"
 msgstr ""
 
-#: admin/app/src/components/settings/LicenseTab.tsx:1671
+#: admin/app/src/components/settings/LicenseTab.tsx:1717
 msgid "Connect This Website"
 msgstr ""
 
-#: admin/app/src/components/settings/LicenseTab.tsx:1671
+#: admin/app/src/components/settings/LicenseTab.tsx:1717
 msgid "Connect as Private Site"
 msgstr ""
 
@@ -6839,7 +6825,7 @@ msgstr ""
 msgid "Connect this site to SiteFort to enable network threat protection."
 msgstr ""
 
-#: admin/app/src/components/settings/LicenseTab.tsx:1559
+#: admin/app/src/components/settings/LicenseTab.tsx:1582
 #. translators: %s: console name.
 #, javascript-format
 msgid "Connect with %s"
@@ -6849,7 +6835,7 @@ msgstr ""
 #: admin/app/src/components/firewall/CloudflareTab.tsx:534
 #: admin/app/src/components/settings/IntegrationsTab.tsx:907
 #: admin/app/src/components/settings/IntegrationsTab.tsx:921
-#: admin/app/src/components/settings/LicenseTab.tsx:1715
+#: admin/app/src/components/settings/LicenseTab.tsx:1761
 msgid "Connected"
 msgstr ""
 
@@ -6859,7 +6845,7 @@ msgstr ""
 msgid "Connected (%1$s / %2$s)"
 msgstr ""
 
-#: admin/app/src/components/settings/LicenseTab.tsx:1699
+#: admin/app/src/components/settings/LicenseTab.tsx:1745
 msgid "Connecting..."
 msgstr ""
 
@@ -6867,15 +6853,15 @@ msgstr ""
 msgid "Connection IP selected despite proxy evidence"
 msgstr ""
 
-#: admin/app/src/components/settings/LicenseTab.tsx:873
-#: admin/app/src/components/settings/LicenseTab.tsx:918
+#: admin/app/src/components/settings/LicenseTab.tsx:889
+#: admin/app/src/components/settings/LicenseTab.tsx:934
 #. translators: %s: console name.
 #, javascript-format
 msgid "Connection code is missing. Start a new connection from %s."
 msgstr ""
 
-#: admin/app/src/components/settings/LicenseTab.tsx:688
-#: admin/app/src/components/settings/LicenseTab.tsx:727
+#: admin/app/src/components/settings/LicenseTab.tsx:704
+#: admin/app/src/components/settings/LicenseTab.tsx:743
 msgid "Connection failed"
 msgstr ""
 
@@ -6915,7 +6901,7 @@ msgstr ""
 msgid "Console Gate Enabled"
 msgstr ""
 
-#: admin/app/src/components/settings/LicenseTab.tsx:763
+#: admin/app/src/components/settings/LicenseTab.tsx:779
 msgid "Console connect is unavailable (missing authorize_url)."
 msgstr ""
 
@@ -6947,11 +6933,11 @@ msgstr ""
 msgid "Console link status"
 msgstr ""
 
-#: admin/app/src/components/settings/LicenseTab.tsx:788
+#: admin/app/src/components/settings/LicenseTab.tsx:804
 msgid "Console opened. Approve the connection request to link this website."
 msgstr ""
 
-#: admin/app/src/components/settings/LicenseTab.tsx:787
+#: admin/app/src/components/settings/LicenseTab.tsx:803
 msgid "Console opened. Approve the private connection request."
 msgstr ""
 
@@ -7040,7 +7026,7 @@ msgstr ""
 #: modules/TwoFactor/SetupInterstitial.php:265
 #: admin/app/src/components/account/SetupDialog.tsx:201
 #: admin/app/src/components/account/SetupDialog.tsx:235
-#: admin/app/src/components/settings/LicenseTab.tsx:1856
+#: admin/app/src/components/settings/LicenseTab.tsx:1902
 msgid "Continue"
 msgstr ""
 
@@ -7048,7 +7034,7 @@ msgstr ""
 msgid "Continue Import"
 msgstr ""
 
-#: admin/app/src/components/settings/LicenseTab.tsx:1698
+#: admin/app/src/components/settings/LicenseTab.tsx:1744
 msgid "Continue as Private Site"
 msgstr ""
 
@@ -7078,7 +7064,7 @@ msgid ""
 "protecting sensitive paths and query parameters."
 msgstr ""
 
-#: admin/app/src/components/settings/LicenseTab.tsx:1295
+#: admin/app/src/components/settings/LicenseTab.tsx:1311
 msgid "Cooldown expires"
 msgstr ""
 
@@ -7835,7 +7821,7 @@ msgstr ""
 msgid "Daily security summary"
 msgstr ""
 
-#: admin/Admin.php:432
+#: admin/Admin.php:425
 msgid "Dashboard"
 msgstr ""
 
@@ -7955,13 +7941,13 @@ msgstr ""
 msgid "Dates after %s are not available."
 msgstr ""
 
-#: admin/app/src/components/settings/LicenseTab.tsx:1867
+#: admin/app/src/components/settings/LicenseTab.tsx:1913
 #: admin/app/src/services/IssueClassifier.ts:334
 msgid "Deactivate"
 msgstr ""
 
-#: admin/app/src/components/settings/LicenseTab.tsx:1784
-#: admin/app/src/components/settings/LicenseTab.tsx:1865
+#: admin/app/src/components/settings/LicenseTab.tsx:1830
+#: admin/app/src/components/settings/LicenseTab.tsx:1911
 msgid "Deactivate License"
 msgstr ""
 
@@ -7972,7 +7958,7 @@ msgid ""
 "runs the shared scans, cloud sync and maintenance workers."
 msgstr ""
 
-#: admin/app/src/components/settings/LicenseTab.tsx:1878
+#: admin/app/src/components/settings/LicenseTab.tsx:1924
 msgid "Deactivation failed."
 msgstr ""
 
@@ -8354,6 +8340,10 @@ msgstr ""
 msgid "Didn't get the email?"
 msgstr ""
 
+#: admin/app/src/components/settings/LicenseTab.tsx:1656
+msgid "Didn’t receive a code? Check your spam folder."
+msgstr ""
+
 #: modules/Scanner/Scanner.php:470
 msgid "Diff payload is too large for in-app rendering. Open file in browser tab."
 msgstr ""
@@ -8377,7 +8367,7 @@ msgstr ""
 msgid "Digest period"
 msgstr ""
 
-#: admin/app/src/components/common/OtpInput.tsx:75
+#: admin/app/src/components/common/OtpInput.tsx:83
 #. translators: 1: digit position, 2: total digits.
 #, javascript-format
 msgid "Digit %1$s of %2$s"
@@ -8489,9 +8479,9 @@ msgid ""
 "policy settings remain saved."
 msgstr ""
 
-#: admin/Admin.php:669
+#: admin/Admin.php:662
 #: admin/app/src/components/scanner/ScanOverview.tsx:1358
-#: admin/app/src/components/settings/LicenseTab.tsx:1393
+#: admin/app/src/components/settings/LicenseTab.tsx:1409
 msgid "Dismiss"
 msgstr ""
 
@@ -8698,11 +8688,11 @@ msgstr ""
 msgid "Email Verification"
 msgstr ""
 
-#: admin/app/src/components/settings/LicenseTab.tsx:1508
+#: admin/app/src/components/settings/LicenseTab.tsx:1531
 msgid "Email address"
 msgstr ""
 
-#: admin/app/src/components/settings/LicenseTab.tsx:562
+#: admin/app/src/components/settings/LicenseTab.tsx:578
 msgid "Email and OTP are required"
 msgstr ""
 
@@ -8834,6 +8824,10 @@ msgstr ""
 msgid ""
 "Enable audit logging to start recording user activity, login attempts, "
 "settings changes, and other security events."
+msgstr ""
+
+#: admin/app/src/components/settings/LicenseTab.tsx:1492
+msgid "Enable cloud-assisted scanning"
 msgstr ""
 
 #: admin/app/src/components/settings/NotificationsTab.tsx:840
@@ -9134,7 +9128,7 @@ msgstr ""
 msgid "Enter %1$d to %2$d days."
 msgstr ""
 
-#: admin/app/src/components/settings/LicenseTab.tsx:1357
+#: admin/app/src/components/settings/LicenseTab.tsx:1373
 msgid "Enter Code Again"
 msgstr ""
 
@@ -9152,7 +9146,7 @@ msgstr ""
 msgid "Enter a code sent to %s."
 msgstr ""
 
-#: admin/app/src/components/settings/LicenseTab.tsx:1471
+#: admin/app/src/components/settings/LicenseTab.tsx:1496
 msgid ""
 "Enter a license key. The verification code is sent to the license owner "
 "email address."
@@ -9201,6 +9195,10 @@ msgid ""
 "on the domain's Overview page in Cloudflare."
 msgstr ""
 
+#: admin/app/src/components/settings/LicenseTab.tsx:1599
+msgid "Enter all 6 digits of the code."
+msgstr ""
+
 #: admin/app/src/components/firewall/FirewallBuilderTab.tsx:455
 msgid "Enter an IP address."
 msgstr ""
@@ -9226,7 +9224,7 @@ msgid ""
 "%2$s as a wildcard."
 msgstr ""
 
-#: admin/app/src/components/settings/LicenseTab.tsx:1586
+#: admin/app/src/components/settings/LicenseTab.tsx:1609
 #. translators: %1$s: recipient email address.
 #, javascript-format
 msgid "Enter the 6-digit code sent to %1$s."
@@ -9238,7 +9236,7 @@ msgstr ""
 msgid "Enter the 6-digit code sent to %s."
 msgstr ""
 
-#: admin/app/src/components/settings/LicenseTab.tsx:1585
+#: admin/app/src/components/settings/LicenseTab.tsx:1608
 msgid "Enter the 6-digit code sent to the license owner email address."
 msgstr ""
 
@@ -9371,7 +9369,7 @@ msgstr ""
 msgid "Error communicating with server"
 msgstr ""
 
-#: admin/app/src/components/settings/LicenseTab.tsx:1211
+#: admin/app/src/components/settings/LicenseTab.tsx:1227
 msgid "Error connecting"
 msgstr ""
 
@@ -9379,12 +9377,12 @@ msgstr ""
 msgid "Error loading module."
 msgstr ""
 
-#: admin/app/src/components/settings/LicenseTab.tsx:452
+#: admin/app/src/components/settings/LicenseTab.tsx:464
 msgid "Error requesting OTP"
 msgstr ""
 
-#: admin/app/src/components/settings/LicenseTab.tsx:502
-#: admin/app/src/components/settings/LicenseTab.tsx:554
+#: admin/app/src/components/settings/LicenseTab.tsx:516
+#: admin/app/src/components/settings/LicenseTab.tsx:570
 msgid "Error requesting private activation OTP"
 msgstr ""
 
@@ -9475,7 +9473,7 @@ msgstr ""
 msgid "Every administrator uses 2FA"
 msgstr ""
 
-#: admin/app/src/components/settings/LicenseTab.tsx:1041
+#: admin/app/src/components/settings/LicenseTab.tsx:1057
 #. translators: %1$s: console product name.
 #, javascript-format
 msgid ""
@@ -9749,11 +9747,11 @@ msgid ""
 "has a valid SSL certificate and serves content over HTTPS."
 msgstr ""
 
-#: admin/app/src/components/settings/LicenseTab.tsx:1054
+#: admin/app/src/components/settings/LicenseTab.tsx:1070
 msgid "External Secure Communication Unavailable"
 msgstr ""
 
-#: admin/app/src/components/settings/LicenseTab.tsx:1060
+#: admin/app/src/components/settings/LicenseTab.tsx:1076
 msgid "External Site Communication Unavailable"
 msgstr ""
 
@@ -10069,7 +10067,7 @@ msgstr ""
 msgid "Failed to load header settings."
 msgstr ""
 
-#: admin/app/src/components/settings/LicenseTab.tsx:378
+#: admin/app/src/components/settings/LicenseTab.tsx:388
 msgid "Failed to load license settings"
 msgstr ""
 
@@ -10217,12 +10215,12 @@ msgid "Failed to replace the previous site record."
 msgstr ""
 
 #: admin/app/src/components/settings/KeyErrorBanner.tsx:64
-#: admin/app/src/components/settings/LicenseTab.tsx:440
+#: admin/app/src/components/settings/LicenseTab.tsx:450
 msgid "Failed to request OTP"
 msgstr ""
 
-#: admin/app/src/components/settings/LicenseTab.tsx:489
-#: admin/app/src/components/settings/LicenseTab.tsx:541
+#: admin/app/src/components/settings/LicenseTab.tsx:501
+#: admin/app/src/components/settings/LicenseTab.tsx:555
 msgid "Failed to request private activation OTP"
 msgstr ""
 
@@ -10343,8 +10341,8 @@ msgstr ""
 msgid "Failed to save."
 msgstr ""
 
-#: admin/app/src/components/settings/LicenseTab.tsx:758
-#: admin/app/src/components/settings/LicenseTab.tsx:792
+#: admin/app/src/components/settings/LicenseTab.tsx:774
+#: admin/app/src/components/settings/LicenseTab.tsx:808
 msgid "Failed to start console connect"
 msgstr ""
 
@@ -10753,7 +10751,7 @@ msgstr ""
 msgid "Filter users by 2FA status"
 msgstr ""
 
-#: admin/app/src/components/settings/LicenseTab.tsx:1430
+#: admin/app/src/components/settings/LicenseTab.tsx:1446
 msgid "Finalizing connection..."
 msgstr ""
 
@@ -10800,7 +10798,7 @@ msgstr ""
 msgid "Finish Setup"
 msgstr ""
 
-#: admin/Admin.php:660
+#: admin/Admin.php:653
 msgid ""
 "Finish setup to apply hardening and review firewall protection. No account "
 "is needed."
@@ -10810,8 +10808,8 @@ msgstr ""
 msgid "Finland"
 msgstr ""
 
-#: admin/Admin.php:472
-#: admin/Admin.php:473
+#: admin/Admin.php:465
+#: admin/Admin.php:466
 #: admin/app/src/components/Dashboard.tsx:125
 #: admin/app/src/components/Dashboard.tsx:282
 #: admin/app/src/components/Dashboard.tsx:1116
@@ -11030,7 +11028,16 @@ msgstr ""
 msgid "France"
 msgstr ""
 
-#: admin/app/src/components/settings/LicenseTab.tsx:1005
+#: sitefort.php
+#. Description of the plugin
+#. translators: Keep these technical names/identifiers unchanged: WordPress.
+msgid ""
+"Free WordPress security with dynamic bot detection, network threat "
+"intelligence, cloud-assisted malware scans, login security and "
+"vulnerability detection."
+msgstr ""
+
+#: admin/app/src/components/settings/LicenseTab.tsx:1021
 msgid "Free activation successful."
 msgstr ""
 
@@ -11159,6 +11166,12 @@ msgstr ""
 #: admin/app/src/components/firewall/FirewallBuilderTab.tsx:112
 #: admin/app/src/components/firewall/FirewallBuilderTab.tsx:151
 msgid "Germany"
+msgstr ""
+
+#: admin/app/src/components/settings/LicenseTab.tsx:1561
+msgid ""
+"Get started with a free plan. Pro or Managed plans linked to your email "
+"activate automatically after verification."
 msgstr ""
 
 #: admin/app/src/components/firewall/FirewallBuilderTab.tsx:151
@@ -11309,8 +11322,8 @@ msgstr ""
 msgid "Haiti"
 msgstr ""
 
-#: admin/Admin.php:454
-#: admin/Admin.php:455
+#: admin/Admin.php:447
+#: admin/Admin.php:448
 #: admin/app/src/components/Dashboard.tsx:1248
 #: admin/app/src/components/Hardening.tsx:397
 #: admin/app/src/components/Hardening.tsx:413
@@ -11393,7 +11406,7 @@ msgstr ""
 msgid "Hash mismatch during cloud scan; re-queued for upload"
 msgstr ""
 
-#: admin/app/src/components/settings/LicenseTab.tsx:1548
+#: admin/app/src/components/settings/LicenseTab.tsx:1571
 msgid "Have a license key?"
 msgstr ""
 
@@ -11535,7 +11548,7 @@ msgstr ""
 msgid "Hungary"
 msgstr ""
 
-#: admin/app/src/components/settings/LicenseTab.tsx:1272
+#: admin/app/src/components/settings/LicenseTab.tsx:1288
 #. translators: 1: Terms of Service link, 2: Privacy Policy link.
 #, javascript-format
 msgid "I agree to the %1$s and %2$s"
@@ -12435,7 +12448,7 @@ msgstr ""
 msgid "Invalid rate limit scope."
 msgstr ""
 
-#: admin/app/src/components/settings/LicenseTab.tsx:1130
+#: admin/app/src/components/settings/LicenseTab.tsx:1146
 msgid "Invalid redirect URL."
 msgstr ""
 
@@ -12505,7 +12518,7 @@ msgstr ""
 msgid "Invalid verification code. Please try again."
 msgstr ""
 
-#: admin/app/src/components/settings/LicenseTab.tsx:1572
+#: admin/app/src/components/settings/LicenseTab.tsx:1595
 msgid "Invalid verification code. Try again."
 msgstr ""
 
@@ -12890,8 +12903,8 @@ msgstr ""
 msgid "Libya"
 msgstr ""
 
-#: admin/Admin.php:519
-#: admin/Admin.php:520
+#: admin/Admin.php:512
+#: admin/Admin.php:513
 #: admin/app/src/components/Settings.tsx:25
 msgid "License & Plan"
 msgstr ""
@@ -12907,7 +12920,7 @@ msgstr ""
 #: includes/CLI/ActivateCommand.php:126
 #: modules/Cloud/Cloud.php:438
 #: modules/Cloud/Cloud.php:1527
-#: admin/app/src/components/settings/LicenseTab.tsx:1875
+#: admin/app/src/components/settings/LicenseTab.tsx:1921
 msgid "License deactivated."
 msgstr ""
 
@@ -12915,18 +12928,18 @@ msgstr ""
 msgid "License email mismatch."
 msgstr ""
 
-#: admin/app/src/components/settings/LicenseTab.tsx:1728
+#: admin/app/src/components/settings/LicenseTab.tsx:1774
 #. translators: %1$s: license expiration date.
 #, javascript-format
 msgid "License expires %1$s"
 msgstr ""
 
 #: admin/app/src/components/settings/IntegrationsTab.tsx:1183
-#: admin/app/src/components/settings/LicenseTab.tsx:1489
+#: admin/app/src/components/settings/LicenseTab.tsx:1512
 msgid "License key"
 msgstr ""
 
-#: admin/app/src/components/settings/LicenseTab.tsx:607
+#: admin/app/src/components/settings/LicenseTab.tsx:623
 msgid "License key and OTP are required."
 msgstr ""
 
@@ -12968,7 +12981,7 @@ msgid "License owner email is missing."
 msgstr ""
 
 #: modules/Cloud/Cloud.php:1555
-#: admin/app/src/components/settings/LicenseTab.tsx:1167
+#: admin/app/src/components/settings/LicenseTab.tsx:1183
 msgid "License revalidated successfully."
 msgstr ""
 
@@ -13031,7 +13044,7 @@ msgstr ""
 msgid "Lithuania"
 msgstr ""
 
-#: admin/Admin.php:557
+#: admin/Admin.php:550
 #. translators: %s: plugin name shown while the admin app is loading.
 #, php-format
 msgid "Loading %s..."
@@ -13176,8 +13189,8 @@ msgstr ""
 msgid "Login Required"
 msgstr ""
 
-#: admin/Admin.php:463
-#: admin/Admin.php:464
+#: admin/Admin.php:456
+#: admin/Admin.php:457
 #: admin/app/src/components/Hardening.tsx:68
 #: admin/app/src/components/Hardening.tsx:398
 #: admin/app/src/components/Hardening.tsx:413
@@ -13462,11 +13475,11 @@ msgid ""
 "advanced settings."
 msgstr ""
 
-#: admin/app/src/components/settings/LicenseTab.tsx:1853
+#: admin/app/src/components/settings/LicenseTab.tsx:1899
 msgid "Manage seats"
 msgstr ""
 
-#: admin/app/src/components/settings/LicenseTab.tsx:1738
+#: admin/app/src/components/settings/LicenseTab.tsx:1784
 #. translators: %1$s: console product name.
 #, javascript-format
 msgid "Manage subscription in %1$s"
@@ -14221,7 +14234,7 @@ msgstr ""
 msgid "No Known Vulnerabilities"
 msgstr ""
 
-#: admin/app/src/components/settings/LicenseTab.tsx:1048
+#: admin/app/src/components/settings/LicenseTab.tsx:1064
 msgid "No Pro Subscription Found"
 msgstr ""
 
@@ -14232,12 +14245,12 @@ msgstr ""
 
 #: admin/app/src/components/settings/LicenseTab.tsx:146
 #: admin/app/src/components/settings/LicenseTab.tsx:147
-#: admin/app/src/components/settings/LicenseTab.tsx:1189
+#: admin/app/src/components/settings/LicenseTab.tsx:1205
 msgid "No Pro license found."
 msgstr ""
 
-#: admin/app/src/components/settings/LicenseTab.tsx:1161
-#: admin/app/src/components/settings/LicenseTab.tsx:1202
+#: admin/app/src/components/settings/LicenseTab.tsx:1177
+#: admin/app/src/components/settings/LicenseTab.tsx:1218
 msgid "No Pro license was found for this account."
 msgstr ""
 
@@ -14901,7 +14914,7 @@ msgstr ""
 msgid "On"
 msgstr ""
 
-#: admin/app/src/components/settings/LicenseTab.tsx:1703
+#: admin/app/src/components/settings/LicenseTab.tsx:1749
 #. translators: %1$s: console product name.
 #. translators: Keep these technical names/identifiers unchanged: TLS, WordPress.
 #, javascript-format
@@ -15004,7 +15017,7 @@ msgstr ""
 msgid "One step left to activate server hardening"
 msgstr ""
 
-#: admin/app/src/components/settings/LicenseTab.tsx:1821
+#: admin/app/src/components/settings/LicenseTab.tsx:1867
 msgid "One-click malware repair"
 msgstr ""
 
@@ -15139,7 +15152,7 @@ msgstr ""
 msgid "Open advanced settings"
 msgstr ""
 
-#: admin/app/src/components/settings/LicenseTab.tsx:1423
+#: admin/app/src/components/settings/LicenseTab.tsx:1439
 msgid "Open again"
 msgstr ""
 
@@ -15200,7 +15213,7 @@ msgstr ""
 msgid "OpenSSL AES-GCM support is unavailable on this host."
 msgstr ""
 
-#: admin/app/src/components/settings/LicenseTab.tsx:1698
+#: admin/app/src/components/settings/LicenseTab.tsx:1744
 msgid "Opening Console..."
 msgstr ""
 
@@ -15566,7 +15579,7 @@ msgstr ""
 #: admin/app/src/components/scanner/ScannerStateStepper.tsx:197
 #: admin/app/src/components/scanner/ScannerStateStepper.tsx:211
 #: admin/app/src/components/scanner/ScannerStateStepper.tsx:248
-#: admin/app/src/components/settings/LicenseTab.tsx:1296
+#: admin/app/src/components/settings/LicenseTab.tsx:1312
 #: admin/app/src/components/twoFactor/status.tsx:8
 #. translators: %s: setup deadline date.
 msgid "Pending"
@@ -15713,8 +15726,8 @@ msgstr ""
 msgid "Plan"
 msgstr ""
 
-#: admin/app/src/components/settings/LicenseTab.tsx:1159
-#: admin/app/src/components/settings/LicenseTab.tsx:1166
+#: admin/app/src/components/settings/LicenseTab.tsx:1175
+#: admin/app/src/components/settings/LicenseTab.tsx:1182
 #. translators: %1$s: license plan name; keep it unchanged.
 #, javascript-format
 msgid "Plan updated to %1$s."
@@ -15734,14 +15747,14 @@ msgstr ""
 msgid "Please enter a new password."
 msgstr ""
 
-#: admin/app/src/components/settings/LicenseTab.tsx:401
-#: admin/app/src/components/settings/LicenseTab.tsx:513
+#: admin/app/src/components/settings/LicenseTab.tsx:411
+#: admin/app/src/components/settings/LicenseTab.tsx:527
 msgid "Please enter your email."
 msgstr ""
 
 #: admin/app/src/components/settings/LicenseTab.tsx:180
-#: admin/app/src/components/settings/LicenseTab.tsx:412
-#: admin/app/src/components/settings/LicenseTab.tsx:463
+#: admin/app/src/components/settings/LicenseTab.tsx:422
+#: admin/app/src/components/settings/LicenseTab.tsx:475
 msgid "Please enter your license key."
 msgstr ""
 
@@ -16007,14 +16020,6 @@ msgid ""
 "reducing exposure of files that should not be publicly visible."
 msgstr ""
 
-#: sitefort.php
-#. Description of the plugin
-#. translators: Keep these technical names/identifiers unchanged: WordPress.
-msgid ""
-"Prevention-first WordPress security with malware scanning, firewall, bot "
-"protection, 2FA, vulnerability scanning, and security hardening."
-msgstr ""
-
 #: admin/app/src/components/Headers.tsx:150
 msgid ""
 "Prevents browsers from MIME-type sniffing, blocking content-type confusion "
@@ -16073,7 +16078,7 @@ msgid "Priority remediation required."
 msgstr ""
 
 #: modules/Cloud/Cloud.php:150
-#: admin/app/src/components/settings/LicenseTab.tsx:1272
+#: admin/app/src/components/settings/LicenseTab.tsx:1288
 msgid "Privacy Policy"
 msgstr ""
 
@@ -16118,11 +16123,11 @@ msgid ""
 "checked. Rerun the scan after reviewing server error logs."
 msgstr ""
 
-#: admin/app/src/components/settings/LicenseTab.tsx:1798
+#: admin/app/src/components/settings/LicenseTab.tsx:1844
 msgid "Pro License Activated"
 msgstr ""
 
-#: admin/app/src/components/settings/LicenseTab.tsx:1812
+#: admin/app/src/components/settings/LicenseTab.tsx:1858
 msgid "Pro activated"
 msgstr ""
 
@@ -16131,11 +16136,11 @@ msgstr ""
 msgid "Pro activation completed."
 msgstr ""
 
-#: admin/app/src/components/settings/LicenseTab.tsx:1206
+#: admin/app/src/components/settings/LicenseTab.tsx:1222
 msgid "Pro activation failed"
 msgstr ""
 
-#: admin/app/src/components/settings/LicenseTab.tsx:963
+#: admin/app/src/components/settings/LicenseTab.tsx:979
 msgid "Pro activation successful."
 msgstr ""
 
@@ -16491,10 +16496,6 @@ msgstr ""
 msgid "Ready"
 msgstr ""
 
-#: admin/app/src/components/settings/LicenseTab.tsx:1466
-msgid "Ready for your first security scan?"
-msgstr ""
-
 #: modules/Tools/ToolsApi.php:1038
 msgid "Real IP detection mode"
 msgstr ""
@@ -16731,7 +16732,7 @@ msgstr ""
 msgid "Refresh firewall events"
 msgstr ""
 
-#: admin/app/src/components/settings/LicenseTab.tsx:1766
+#: admin/app/src/components/settings/LicenseTab.tsx:1812
 msgid "Refresh license"
 msgstr ""
 
@@ -16834,7 +16835,7 @@ msgstr ""
 msgid "Reminders could not be sent."
 msgstr ""
 
-#: admin/app/src/components/settings/LicenseTab.tsx:1835
+#: admin/app/src/components/settings/LicenseTab.tsx:1881
 msgid "Remote malware scanner"
 msgstr ""
 
@@ -17312,16 +17313,22 @@ msgstr ""
 msgid "Requires valid SSL"
 msgstr ""
 
-#: admin/app/src/components/settings/LicenseTab.tsx:1366
+#: admin/app/src/components/settings/LicenseTab.tsx:1382
 msgid "Resend Code"
 msgstr ""
 
 #: modules/TwoFactor/LoginInterstitial.php:922
 #: modules/TwoFactor/ResetInterstitial.php:327
 #: modules/TwoFactor/SetupInterstitial.php:208
-#: admin/app/src/components/settings/LicenseTab.tsx:1623
+#: admin/app/src/components/settings/LicenseTab.tsx:1665
 #. translators: %d: seconds until another code can be requested.
 msgid "Resend code"
+msgstr ""
+
+#: admin/app/src/components/settings/LicenseTab.tsx:1661
+#. translators: %s: seconds until a new code can be requested.
+#, javascript-format
+msgid "Resend code in %ss"
 msgstr ""
 
 #: modules/TwoFactor/LoginInterstitial.php:922
@@ -17646,8 +17653,8 @@ msgstr ""
 msgid "Retry Scan"
 msgstr ""
 
-#: admin/app/src/components/settings/LicenseTab.tsx:960
-#: admin/app/src/components/settings/LicenseTab.tsx:971
+#: admin/app/src/components/settings/LicenseTab.tsx:976
+#: admin/app/src/components/settings/LicenseTab.tsx:987
 msgid "Retry failed"
 msgstr ""
 
@@ -17663,11 +17670,11 @@ msgstr ""
 msgid "Retrying..."
 msgstr ""
 
-#: admin/app/src/components/settings/LicenseTab.tsx:1777
+#: admin/app/src/components/settings/LicenseTab.tsx:1823
 msgid "Revalidate License"
 msgstr ""
 
-#: admin/app/src/components/settings/LicenseTab.tsx:1206
+#: admin/app/src/components/settings/LicenseTab.tsx:1222
 msgid "Revalidation failed"
 msgstr ""
 
@@ -18531,8 +18538,8 @@ msgstr ""
 msgid "Scanned %1$s"
 msgstr ""
 
-#: admin/Admin.php:446
-#: admin/Admin.php:447
+#: admin/Admin.php:439
+#: admin/Admin.php:440
 #: modules/Scanner/Repository/IssueDisplayContractBuilder.php:1308
 #: modules/Scanner/Scanner.php:3097
 #: admin/app/src/components/Settings.tsx:22
@@ -18809,7 +18816,7 @@ msgstr ""
 msgid "Security Scan"
 msgstr ""
 
-#: admin/Admin.php:499
+#: admin/Admin.php:492
 msgid "Security Tools"
 msgstr ""
 
@@ -19045,10 +19052,6 @@ msgstr ""
 msgid "Send 2FA setup reminder"
 msgstr ""
 
-#: admin/app/src/components/settings/LicenseTab.tsx:1533
-msgid "Send Verification Code"
-msgstr ""
-
 #: admin/app/src/components/account/SetupDialog.tsx:316
 msgid "Send a new code"
 msgstr ""
@@ -19176,11 +19179,17 @@ msgid "Send test"
 msgstr ""
 
 #: admin/app/src/components/account/AccountDialogs.tsx:96
+#: admin/app/src/components/settings/LicenseTab.tsx:1556
 msgid "Send verification code"
 msgstr ""
 
 #: admin/app/src/components/Headers.tsx:549
 msgid "Sending a test request to detect active headers."
+msgstr ""
+
+#: admin/app/src/components/settings/LicenseTab.tsx:1649
+#: admin/app/src/components/settings/LicenseTab.tsx:1660
+msgid "Sending code..."
 msgstr ""
 
 #: modules/TwoFactor/ResetInterstitial.php:261
@@ -19957,8 +19966,8 @@ msgstr ""
 msgid "Setting"
 msgstr ""
 
-#: admin/Admin.php:490
-#: admin/Admin.php:491
+#: admin/Admin.php:483
+#: admin/Admin.php:484
 #: modules/Settings/Settings.php:49
 #: admin/app/src/components/Hardening.tsx:1888
 #: admin/app/src/components/Settings.tsx:66
@@ -20041,7 +20050,7 @@ msgstr ""
 msgid "Settings → Permalinks"
 msgstr ""
 
-#: admin/Admin.php:433
+#: admin/Admin.php:426
 #: admin/app/src/components/scanner/ScannerStateStepper.tsx:21
 msgid "Setup"
 msgstr ""
@@ -20392,8 +20401,8 @@ msgid ""
 msgstr ""
 
 #: includes/CLI/ActivateCommand.php:82
-#: admin/app/src/components/settings/LicenseTab.tsx:591
-#: admin/app/src/components/settings/LicenseTab.tsx:640
+#: admin/app/src/components/settings/LicenseTab.tsx:607
+#: admin/app/src/components/settings/LicenseTab.tsx:656
 msgid "Site activated successfully."
 msgstr ""
 
@@ -20401,7 +20410,7 @@ msgstr ""
 msgid "Site changes"
 msgstr ""
 
-#: admin/app/src/components/settings/LicenseTab.tsx:693
+#: admin/app/src/components/settings/LicenseTab.tsx:709
 msgid "Site connected successfully."
 msgstr ""
 
@@ -20538,7 +20547,7 @@ msgid ""
 "instead, or use a compatible WooCommerce Blocks integration."
 msgstr ""
 
-#: admin/app/src/components/settings/LicenseTab.tsx:1055
+#: admin/app/src/components/settings/LicenseTab.tsx:1071
 #. translators: Keep these technical names/identifiers unchanged: HTTPS, SSL, SiteFort.
 msgid ""
 "SiteFort Console cannot establish a secure HTTPS connection to this "
@@ -20547,7 +20556,7 @@ msgid ""
 "(inbound Console actions stay disabled in Private Site mode)."
 msgstr ""
 
-#: admin/app/src/components/settings/LicenseTab.tsx:1061
+#: admin/app/src/components/settings/LicenseTab.tsx:1077
 #. translators: Keep these technical names/identifiers unchanged: SiteFort.
 msgid ""
 "SiteFort Console cannot reach this website from outside your network. "
@@ -20557,8 +20566,8 @@ msgid ""
 "in Private Site mode)."
 msgstr ""
 
-#: admin/Admin.php:422
-#: admin/Admin.php:437
+#: admin/Admin.php:415
+#: admin/Admin.php:430
 #. translators: Keep these technical names/identifiers unchanged: SiteFort.
 msgid "SiteFort Dashboard"
 msgstr ""
@@ -20571,7 +20580,7 @@ msgstr ""
 #: sitefort.php
 #. Plugin Name of the plugin
 #. translators: Keep these technical names/identifiers unchanged: SiteFort Security.
-msgid "SiteFort Security - Malware Scanner, Firewall, Login Security & Hardening"
+msgid "SiteFort Security – Firewall, Malware Scanner & Hardening"
 msgstr ""
 
 #: modules/Cloud/License/LicenseManager.php:1250
@@ -21470,7 +21479,7 @@ msgstr ""
 msgid "SiteFort plugin deactivated"
 msgstr ""
 
-#: admin/Admin.php:549
+#: admin/Admin.php:542
 #. translators: Keep these technical names/identifiers unchanged: SiteFort, WordPress.
 msgid ""
 "SiteFort protects this WordPress installation with shared security "
@@ -21796,12 +21805,6 @@ msgstr ""
 msgid ""
 "Start filtering malicious traffic and verify IP detection for this hosting "
 "environment."
-msgstr ""
-
-#: admin/app/src/components/settings/LicenseTab.tsx:1538
-msgid ""
-"Start free. Eligible Pro or Managed plans linked to your email activate "
-"automatically after verification."
 msgstr ""
 
 #: modules/Scanner/FileIntegrity/FSMEngine.php:137
@@ -22275,7 +22278,7 @@ msgstr ""
 msgid "Term meta: %1$s (term %2$s)"
 msgstr ""
 
-#: admin/app/src/components/settings/LicenseTab.tsx:1272
+#: admin/app/src/components/settings/LicenseTab.tsx:1288
 msgid "Terms of Service"
 msgstr ""
 
@@ -22510,7 +22513,7 @@ msgstr ""
 msgid "The cloud service returned an invalid response."
 msgstr ""
 
-#: admin/app/src/components/settings/LicenseTab.tsx:1029
+#: admin/app/src/components/settings/LicenseTab.tsx:1045
 msgid ""
 "The code you entered is incorrect or has expired. Please request a new "
 "verification code and try again. Codes expire 10 minutes after being sent."
@@ -22998,7 +23001,7 @@ msgstr ""
 msgid "The persisted encryption key could not be verified."
 msgstr ""
 
-#: admin/app/src/components/settings/LicenseTab.tsx:1537
+#: admin/app/src/components/settings/LicenseTab.tsx:1560
 msgid "The plan attached to the license key is applied on verification."
 msgstr ""
 
@@ -23859,7 +23862,7 @@ msgid ""
 "changed intentionally."
 msgstr ""
 
-#: admin/app/src/components/settings/LicenseTab.tsx:1134
+#: admin/app/src/components/settings/LicenseTab.tsx:1150
 msgid "This action is unavailable in this build."
 msgstr ""
 
@@ -23924,7 +23927,7 @@ msgstr ""
 msgid "This code expires in %s and can be used once."
 msgstr ""
 
-#: admin/app/src/components/settings/LicenseTab.tsx:1574
+#: admin/app/src/components/settings/LicenseTab.tsx:1597
 msgid "This code was not sent to the license owner email address."
 msgstr ""
 
@@ -24564,7 +24567,7 @@ msgstr ""
 msgid "This website may have been moved or copied"
 msgstr ""
 
-#: admin/app/src/components/settings/LicenseTab.tsx:1675
+#: admin/app/src/components/settings/LicenseTab.tsx:1721
 #. translators: %1$s: console product name.
 #, javascript-format
 msgid ""
@@ -24572,7 +24575,7 @@ msgid ""
 "disabled until secure external access is available."
 msgstr ""
 
-#: admin/app/src/components/settings/LicenseTab.tsx:1866
+#: admin/app/src/components/settings/LicenseTab.tsx:1912
 msgid "This will disable Pro features on this site. You can reactivate at any time."
 msgstr ""
 
@@ -24774,7 +24777,7 @@ msgstr ""
 msgid "Tool"
 msgstr ""
 
-#: admin/Admin.php:500
+#: admin/Admin.php:493
 #: admin/app/src/components/Tools.tsx:622
 msgid "Tools"
 msgstr ""
@@ -24959,7 +24962,7 @@ msgid "Trusted user-agent list trimmed to %d entries (plan cap)."
 msgstr ""
 
 #: admin/app/src/components/Headers.tsx:571
-#: admin/app/src/components/settings/LicenseTab.tsx:1401
+#: admin/app/src/components/settings/LicenseTab.tsx:1417
 #: admin/app/src/components/tools/WordfenceTwoFactorImportPanel.tsx:488
 msgid "Try Again"
 msgstr ""
@@ -25709,11 +25712,11 @@ msgstr ""
 msgid "Unable to verify database table engines before the %s."
 msgstr ""
 
-#: admin/app/src/components/settings/LicenseTab.tsx:888
-#: admin/app/src/components/settings/LicenseTab.tsx:894
-#: admin/app/src/components/settings/LicenseTab.tsx:902
-#: admin/app/src/components/settings/LicenseTab.tsx:926
-#: admin/app/src/components/settings/LicenseTab.tsx:1681
+#: admin/app/src/components/settings/LicenseTab.tsx:904
+#: admin/app/src/components/settings/LicenseTab.tsx:910
+#: admin/app/src/components/settings/LicenseTab.tsx:918
+#: admin/app/src/components/settings/LicenseTab.tsx:942
+#: admin/app/src/components/settings/LicenseTab.tsx:1727
 #. translators: %s: console name.
 #, javascript-format
 msgid "Unable to verify requester account. Start a new connection from %s."
@@ -26028,7 +26031,7 @@ msgstr ""
 msgid "Unknown threat intelligence feed."
 msgstr ""
 
-#: admin/app/src/components/settings/LicenseTab.tsx:1820
+#: admin/app/src/components/settings/LicenseTab.tsx:1866
 msgid "Unlimited deep threat analysis credits"
 msgstr ""
 
@@ -26286,10 +26289,10 @@ msgstr ""
 msgid "Upgrade"
 msgstr ""
 
-#: admin/Admin.php:533
-#: admin/Admin.php:536
+#: admin/Admin.php:526
+#: admin/Admin.php:529
 #: sitefort.php:72
-#: admin/app/src/components/settings/LicenseTab.tsx:1755
+#: admin/app/src/components/settings/LicenseTab.tsx:1801
 msgid "Upgrade to Pro"
 msgstr ""
 
@@ -26359,7 +26362,7 @@ msgstr ""
 msgid "Uploads Directory"
 msgstr ""
 
-#: admin/app/src/components/settings/LicenseTab.tsx:1834
+#: admin/app/src/components/settings/LicenseTab.tsx:1880
 msgid "Uptime monitoring & alerts"
 msgstr ""
 
@@ -26420,7 +26423,7 @@ msgstr ""
 msgid "Use email code"
 msgstr ""
 
-#: admin/app/src/components/settings/LicenseTab.tsx:1548
+#: admin/app/src/components/settings/LicenseTab.tsx:1571
 msgid "Use email instead"
 msgstr ""
 
@@ -26781,17 +26784,19 @@ msgstr ""
 msgid "Venezuela"
 msgstr ""
 
-#: admin/app/src/components/settings/LicenseTab.tsx:1034
+#: admin/app/src/components/settings/LicenseTab.tsx:1050
 msgid "Verification Code Expired"
 msgstr ""
 
-#: admin/app/src/components/settings/LicenseTab.tsx:1028
+#: admin/app/src/components/settings/LicenseTab.tsx:1044
 msgid "Verification Code Invalid"
 msgstr ""
 
 #: modules/TwoFactor/LoginInterstitial.php:844
 #: modules/TwoFactor/ResetInterstitial.php:315
 #: modules/TwoFactor/SetupInterstitial.php:181
+#: admin/app/src/components/common/OtpInput.tsx:72
+#: admin/app/src/components/settings/LicenseTab.tsx:1627
 msgid "Verification code"
 msgstr ""
 
@@ -26816,15 +26821,21 @@ msgstr ""
 msgid "Verification code required."
 msgstr ""
 
-#: admin/app/src/components/settings/LicenseTab.tsx:447
-#: admin/app/src/components/settings/LicenseTab.tsx:500
+#: admin/app/src/components/settings/LicenseTab.tsx:459
+#: admin/app/src/components/settings/LicenseTab.tsx:514
 msgid "Verification code sent to the license owner email."
 msgstr ""
 
 #: modules/TwoFactor/TwoFactorApi.php:490
-#: admin/app/src/components/settings/LicenseTab.tsx:448
-#: admin/app/src/components/settings/LicenseTab.tsx:552
+#: admin/app/src/components/settings/LicenseTab.tsx:460
+#: admin/app/src/components/settings/LicenseTab.tsx:568
 msgid "Verification code sent to your email."
+msgstr ""
+
+#: admin/app/src/components/settings/LicenseTab.tsx:455
+#: admin/app/src/components/settings/LicenseTab.tsx:512
+#: admin/app/src/components/settings/LicenseTab.tsx:566
+msgid "Verification code sent. Check your inbox."
 msgstr ""
 
 #: admin/app/src/components/settings/LicenseTab.tsx:138
@@ -26891,7 +26902,7 @@ msgid ""
 "verification again."
 msgstr ""
 
-#: admin/app/src/components/settings/LicenseTab.tsx:1575
+#: admin/app/src/components/settings/LicenseTab.tsx:1598
 msgid "Verification failed. Try again."
 msgstr ""
 
@@ -26946,12 +26957,8 @@ msgstr ""
 msgid "Verified (partial coverage)"
 msgstr ""
 
-#: admin/app/src/components/settings/LicenseTab.tsx:1615
-msgid "Verify & Connect"
-msgstr ""
-
-#: admin/app/src/components/settings/LicenseTab.tsx:1615
-msgid "Verify & Continue to Scanner"
+#: admin/app/src/components/settings/LicenseTab.tsx:1651
+msgid "Verify & activate license"
 msgstr ""
 
 #: includes/ServerConfigWriter.php:3233
@@ -26997,6 +27004,7 @@ msgid "Verify connection"
 msgstr ""
 
 #: admin/app/src/components/account/SetupDialog.tsx:64
+#: admin/app/src/components/settings/LicenseTab.tsx:1651
 msgid "Verify email"
 msgstr ""
 
@@ -27034,13 +27042,11 @@ msgid ""
 "explicitly select the authoritative proxy header."
 msgstr ""
 
-#: admin/app/src/components/settings/LicenseTab.tsx:1474
-msgid ""
-"Verify your email to connect this site and enable cloud-assisted malware "
-"scanning and vulnerability checks."
+#: admin/app/src/components/settings/LicenseTab.tsx:1605
+msgid "Verify your email"
 msgstr ""
 
-#: admin/app/src/components/settings/LicenseTab.tsx:1473
+#: admin/app/src/components/settings/LicenseTab.tsx:1497
 msgid ""
 "Verify your email to enable cloud-assisted malware scans and vulnerability "
 "checks."
@@ -27087,7 +27093,7 @@ msgstr ""
 msgid "Verifying how visitor IPs are detected on this server."
 msgstr ""
 
-#: admin/app/src/components/settings/LicenseTab.tsx:1679
+#: admin/app/src/components/settings/LicenseTab.tsx:1725
 #. translators: %1$s: console product name.
 #, javascript-format
 msgid "Verifying the requesting %1$s account..."
@@ -27095,7 +27101,7 @@ msgstr ""
 
 #: admin/app/src/components/firewall/SettingsTab.tsx:837
 #: admin/app/src/components/settings/IntegrationsTab.tsx:1141
-#: admin/app/src/components/settings/LicenseTab.tsx:1614
+#: admin/app/src/components/settings/LicenseTab.tsx:1650
 msgid "Verifying..."
 msgstr ""
 
@@ -27109,7 +27115,7 @@ msgstr ""
 msgid "Version"
 msgstr ""
 
-#: admin/app/src/components/settings/LicenseTab.tsx:1716
+#: admin/app/src/components/settings/LicenseTab.tsx:1762
 #. translators: %1$s: plugin version number.
 #, javascript-format
 msgid "Version %1$s"
@@ -27260,8 +27266,8 @@ msgstr ""
 msgid "Visitors seen as %1$s"
 msgstr ""
 
-#: admin/Admin.php:481
-#: admin/Admin.php:482
+#: admin/Admin.php:474
+#: admin/Admin.php:475
 #: modules/Notifications/WebhookDelivery.php:502
 #: admin/app/src/components/Vulnerability.tsx:229
 #: admin/app/src/components/scanner/ScannerStateStepper.tsx:27
@@ -27391,7 +27397,7 @@ msgstr ""
 msgid "Waiting for Approval"
 msgstr ""
 
-#: admin/app/src/components/settings/LicenseTab.tsx:1413
+#: admin/app/src/components/settings/LicenseTab.tsx:1429
 msgid "Waiting for approval in"
 msgstr ""
 
@@ -27941,7 +27947,7 @@ msgstr ""
 msgid "Yesterday %1$s"
 msgstr ""
 
-#: admin/Admin.php:546
+#: admin/Admin.php:539
 #. translators: Keep these technical names/identifiers unchanged: SiteFort.
 msgid "You are not allowed to manage SiteFort."
 msgstr ""
@@ -28108,7 +28114,7 @@ msgid ""
 "an error."
 msgstr ""
 
-#: admin/app/src/components/settings/LicenseTab.tsx:1049
+#: admin/app/src/components/settings/LicenseTab.tsx:1065
 #. translators: %s: console name; Pro and Free are plan names.
 #, javascript-format
 msgid ""
@@ -28176,7 +28182,7 @@ msgid ""
 msgstr ""
 
 #: admin/app/src/components/settings/KeyErrorBanner.tsx:241
-#: admin/app/src/components/settings/LicenseTab.tsx:1311
+#: admin/app/src/components/settings/LicenseTab.tsx:1327
 msgid "Your email address"
 msgstr ""
 
@@ -28251,7 +28257,7 @@ msgstr ""
 msgid "Your sign-in verification code"
 msgstr ""
 
-#: admin/app/src/components/settings/LicenseTab.tsx:1723
+#: admin/app/src/components/settings/LicenseTab.tsx:1769
 msgid ""
 "Your site is connected on the Free plan. If you upgraded your subscription, "
 "click Refresh license to apply it to this website."
@@ -28263,7 +28269,7 @@ msgid ""
 "other common attack vectors."
 msgstr ""
 
-#: admin/app/src/components/settings/LicenseTab.tsx:1035
+#: admin/app/src/components/settings/LicenseTab.tsx:1051
 msgid ""
 "Your verification code has expired. Request a new code below — codes are "
 "valid for 10 minutes after being sent."
@@ -28604,7 +28610,7 @@ msgstr[1] ""
 msgid "resource pressure"
 msgstr ""
 
-#: admin/Admin.php:659
+#: admin/Admin.php:652
 msgid "setup is not finished"
 msgstr ""
 
@@ -28783,7 +28789,7 @@ msgid ""
 "access or remove the block manually to restore the editor."
 msgstr ""
 
-#: admin/app/src/components/settings/LicenseTab.tsx:1518
+#: admin/app/src/components/settings/LicenseTab.tsx:1541
 #. translators: Example email address shown in an input placeholder.
 msgid "you@company.com"
 msgstr ""
