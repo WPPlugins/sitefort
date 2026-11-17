@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace SiteFort\Modules\Scanner\Queue;
 
-use SiteFort\Modules\Scanner\Queue\ScanOrchestrator;
 use SiteFort\Modules\Scanner\Queue\Handler\FinalizeHandler;
 use SiteFort\Modules\Scanner\Queue\Handler\PollCloudHandler;
 use SiteFort\Modules\Scanner\Queue\Handler\ScanWorkerHandler;
@@ -13,6 +12,7 @@ use SiteFort\Modules\Scanner\Queue\Handler\TaskResult;
 use SiteFort\Modules\Scanner\Queue\Handler\UploadBatchHandler;
 use SiteFort\Modules\Scanner\Repository\CloudJobRepository;
 use SiteFort\Modules\Scanner\Repository\TaskQueueRepository;
+use SiteFort\Modules\Scanner\Service\ScanLogger;
 
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;
@@ -32,7 +32,6 @@ class TaskRunner {
 	/** @var ScanOrchestrator|null Reused across tasks in one tick; construction costs queries. */
 	private $reconcile_orchestrator = null;
 
-	/** @var string */
 	private $reconcile_orchestrator_scan_id = '';
 
 	private function get_reconcile_orchestrator( string $scan_id ): ScanOrchestrator {
@@ -50,8 +49,6 @@ class TaskRunner {
 	}
 
 	public function run_tick( ?string $scan_id = null, ?WorkerRuntime $runtime = null ): array {
-		$this->ensure_dependencies_loaded();
-
 		$queue = $scan_id ? ScanQueue::get_job( $scan_id ) : ScanQueue::get();
 		if ( ! $this->is_scan_active( $queue ) ) {
 			return [
@@ -138,17 +135,10 @@ class TaskRunner {
 		];
 	}
 
-	/**
-	 * Execute one task or reconcile missing work for an active scan.
-	 *
-	 * @param string|null $scan_id
-	 * @return array<string,mixed>
-	 */
+	/** Execute one task or reconcile missing work for an active scan. */
 	public function run( ?string $scan_id = null ): array {
-		$this->ensure_dependencies_loaded();
-
 		$queue = $scan_id ? ScanQueue::get_job( $scan_id ) : ScanQueue::get();
-		if ( ! is_array( $queue ) || ! in_array( (string) ( $queue['status'] ?? '' ), [ 'pending', 'running' ], true ) ) {
+		if ( ! $this->is_scan_active( $queue ) ) {
 			return [
 				'status'  => 'idle',
 				'message' => 'No active scan',
@@ -175,6 +165,7 @@ class TaskRunner {
 		}
 
 		$task = null;
+		$task_started = microtime( true );
 
 		try {
 			$task = $repo->claim( $scan_id, self::DEFAULT_LEASE_SECONDS, self::UPLOAD_LEASE_SECONDS, self::SCAN_WORKER_LEASE_SECONDS, self::SYSTEM_CHECK_LEASE_SECONDS );
@@ -194,7 +185,7 @@ class TaskRunner {
 
 				ScanQueue::heartbeat();
 				$queue_after_reconcile = ScanQueue::get_job( $scan_id );
-				if ( is_array( $queue_after_reconcile ) && ! in_array( (string) ( $queue_after_reconcile['status'] ?? '' ), [ 'pending', 'running' ], true ) ) {
+				if ( is_array( $queue_after_reconcile ) && ! $this->is_scan_active( $queue_after_reconcile ) ) {
 					$repo->delete_by_scan_id( $scan_id );
 				}
 
@@ -210,7 +201,7 @@ class TaskRunner {
 			$lease_seconds = $this->get_lease_seconds( (string) $task['task_type'] );
 			if ( ! $repo->extend_scan_lease( $scan_id, $lease_token, $lease_seconds ) ) {
 				if ( $this->is_scan_active( ScanQueue::get_job( $scan_id ) ) ) {
-					$repo->fail( (int) $task['id'], 'Unable to extend scan lease before task execution', (int) ( $task['attempts'] ?? 0 ) );
+					$this->record_task_failure( $repo, $task, $scan_id, 'Unable to extend scan lease before task execution', $task_started );
 				} else {
 					$repo->delete_by_scan_id( $scan_id );
 				}
@@ -224,9 +215,7 @@ class TaskRunner {
 				];
 			}
 
-			// Any first task flips pending->running; system checks can be claimed
-			// before the scan_worker task, so this can't live in its handler.
-			// Re-check under the scan lease so the started action fires once.
+			// Any task type can be claimed first; recheck under the lease so the started action fires once.
 			if ( 'pending' === (string) ( $queue['status'] ?? '' ) ) {
 				$fresh = ScanQueue::get_job( $scan_id );
 				if ( is_array( $fresh ) && 'pending' === (string) ( $fresh['status'] ?? '' ) ) {
@@ -239,15 +228,14 @@ class TaskRunner {
 			$follow_ups = $this->attach_scan_id( $result->enqueue, $scan_id );
 
 			$queue_after = ScanQueue::get_job( $scan_id );
-			$scan_active = is_array( $queue_after ) && in_array( (string) ( $queue_after['status'] ?? '' ), [ 'pending', 'running' ], true );
+			$scan_active = $this->is_scan_active( $queue_after );
 			if ( $scan_active ) {
 				$reconciled_follow_ups = $this->attach_scan_id(
 					$this->reconcile_follow_ups( $scan_id, $queue_after, $repo ),
 					$scan_id
 				);
 				$follow_ups = $this->merge_follow_ups( $follow_ups, $reconciled_follow_ups );
-				$queue_after = ScanQueue::get_job( $scan_id );
-				$scan_active = is_array( $queue_after ) && in_array( (string) ( $queue_after['status'] ?? '' ), [ 'pending', 'running' ], true );
+				$scan_active = $this->is_scan_active( ScanQueue::get_job( $scan_id ) );
 				if ( ! $scan_active ) {
 					$follow_ups = [];
 				}
@@ -256,10 +244,10 @@ class TaskRunner {
 			if ( 'completed' === $result->status || ! $scan_active ) {
 				$committed = $repo->complete_and_enqueue( (int) $task['id'], $result->result, $follow_ups, (int) ( $task['attempts'] ?? 0 ) );
 				if ( ! $committed ) {
-					$repo->fail( (int) $task['id'], 'Task completion transaction failed', (int) ( $task['attempts'] ?? 0 ) );
+					$this->record_task_failure( $repo, $task, $scan_id, 'Task completion transaction failed', $task_started );
 				}
 			} else {
-				$repo->fail( (int) $task['id'], (string) ( $result->error ?? 'Task failed' ), (int) ( $task['attempts'] ?? 0 ) );
+				$this->record_task_failure( $repo, $task, $scan_id, (string) ( $result->error ?? 'Task failed' ), $task_started );
 			}
 
 			ScanQueue::heartbeat();
@@ -279,7 +267,7 @@ class TaskRunner {
 			$message = sanitize_text_field( $e->getMessage() );
 			if ( is_array( $task ) ) {
 				if ( $this->is_scan_active( ScanQueue::get_job( $scan_id ) ) ) {
-					$repo->fail( (int) $task['id'], $message, (int) ( $task['attempts'] ?? 0 ) );
+					$this->record_task_failure( $repo, $task, $scan_id, $message, $task_started );
 				} else {
 					$repo->complete_and_enqueue(
 						(int) $task['id'],
@@ -303,15 +291,7 @@ class TaskRunner {
 		}
 	}
 
-	/**
-	 * Recreate missing tasks from authoritative scan state.
-	 *
-	 * @param string                 $scan_id
-	 * @param array<string,mixed>    $queue
-	 * @param TaskQueueRepository    $repo
-	 * @param ScanOrchestrator|null  $orchestrator
-	 * @return array<int,array<string,mixed>>
-	 */
+	/** Recreate missing tasks from authoritative scan state. */
 	private function reconcile_follow_ups(
 		string $scan_id,
 		array $queue,
@@ -320,23 +300,8 @@ class TaskRunner {
 	): array {
 		$follow_ups = [];
 		$dead_tasks = $repo->get_dead_tasks( $scan_id );
-		if ( $this->has_dead_task_type( $dead_tasks, 'finalize' ) ) {
-			ScanQueue::fail(
-				__('Scanner finalization failed repeatedly. Please restart the scan.', 'sitefort'),
-				[
-					'error_code'        => 'finalize_task_dead_letter',
-					'stage'             => 'finalize',
-					'retryable'         => false,
-					'status_code'       => 500,
-					'technical_message' => 'Finalize task reached dead-letter state',
-				],
-				$scan_id
-			);
-
-			return [];
-		}
-
-		$blocking_dead_task = $this->get_blocking_dead_pipeline_task( $dead_tasks );
+		$blocking_dead_task = $this->find_dead_task( $dead_tasks, [ 'finalize' ] )
+			?? $this->find_dead_task( $dead_tasks, [ 'scan_worker', 'upload_batch', 'poll_cloud' ] );
 		if ( is_array( $blocking_dead_task ) ) {
 			$this->fail_scan_for_dead_task( $blocking_dead_task, $scan_id );
 			return [];
@@ -375,7 +340,7 @@ class TaskRunner {
 		$jobs_needing_poll = $job_repo->get_jobs_needing_poll( $scan_id );
 		if (
 			! empty( $jobs_needing_poll ) &&
-			! $this->has_dead_task_type( $dead_tasks, 'poll_cloud' ) &&
+			null === $this->find_dead_task( $dead_tasks, [ 'poll_cloud' ] ) &&
 			! $repo->has_task( $scan_id, 'poll_cloud', [ TaskQueueRepository::STATUS_PENDING, TaskQueueRepository::STATUS_LEASED ] )
 		) {
 			$follow_ups[] = [
@@ -435,9 +400,7 @@ class TaskRunner {
 			}
 		}
 
-		$is_ready_for_finalize = $orchestrator->is_ready_for_finalize();
-
-		if ( $is_ready_for_finalize && ! $repo->has_task( $scan_id, 'finalize', [ TaskQueueRepository::STATUS_PENDING, TaskQueueRepository::STATUS_LEASED ], 'finalize' ) ) {
+		if ( $orchestrator->is_ready_for_finalize() && ! $repo->has_task( $scan_id, 'finalize', [ TaskQueueRepository::STATUS_PENDING, TaskQueueRepository::STATUS_LEASED ], 'finalize' ) ) {
 			$follow_ups[] = [
 				'task_type'    => 'finalize',
 				'payload'      => [ 'scan_id' => $scan_id ],
@@ -450,58 +413,65 @@ class TaskRunner {
 		return $follow_ups;
 	}
 
-	/**
-	 * @param array<int,array<string,mixed>> $dead_tasks
-	 * @param string                         $task_type
-	 * @return bool
-	 */
-	private function has_dead_task_type( array $dead_tasks, string $task_type ): bool {
+	private function find_dead_task( array $dead_tasks, array $task_types ): ?array {
 		foreach ( $dead_tasks as $dead_task ) {
-			if ( $task_type === (string) ( $dead_task['task_type'] ?? '' ) ) {
-				return true;
+			if ( in_array( (string) ( $dead_task['task_type'] ?? '' ), $task_types, true ) ) {
+				return $dead_task;
 			}
-		}
-
-		return false;
-	}
-
-	/**
-	 * Return a dead file-pipeline task that should fail the scan instead of finalizing.
-	 *
-	 * @param array<int,array<string,mixed>> $dead_tasks
-	 * @return array<string,mixed>|null
-	 */
-	private function get_blocking_dead_pipeline_task( array $dead_tasks ): ?array {
-		foreach ( $dead_tasks as $dead_task ) {
-			$task_type = (string) ( $dead_task['task_type'] ?? '' );
-			if ( ! in_array( $task_type, [ 'scan_worker', 'upload_batch', 'poll_cloud' ], true ) ) {
-				continue;
-			}
-
-			return $dead_task;
 		}
 
 		return null;
 	}
 
-	/**
-	 * Fail the scan when a critical queue task is dead and no safe recovery exists.
-	 *
-	 * @param array<string,mixed> $dead_task
-	 * @return void
-	 */
+	private function record_task_failure( TaskQueueRepository $repo, array $task, string $scan_id, string $error, float $started ): void {
+		$recorded = $repo->fail( (int) $task['id'], $error, (int) ( $task['attempts'] ?? 0 ) );
+		$this->log_finalize_failure( $task, $scan_id, $error, $started );
+		if (
+			$recorded
+			&& (int) ( $task['attempts'] ?? 0 ) >= max( 1, (int) ( $task['max_attempts'] ?? 5 ) )
+			&& in_array( (string) ( $task['task_type'] ?? '' ), [ 'finalize', 'scan_worker', 'upload_batch', 'poll_cloud' ], true )
+			&& $this->is_scan_active( ScanQueue::get_job( $scan_id ) )
+		) {
+			$dead_task = $repo->get_task( (int) $task['id'] );
+			if ( is_array( $dead_task ) && TaskQueueRepository::STATUS_DEAD === (string) ( $dead_task['status'] ?? '' ) ) {
+				$this->fail_scan_for_dead_task( $dead_task, $scan_id );
+			}
+		}
+	}
+
+	private function log_finalize_failure( array $task, string $scan_id, string $error, float $started ): void {
+		if ( 'finalize' !== (string) ( $task['task_type'] ?? '' ) ) {
+			return;
+		}
+
+		ScanLogger::log_for_scan(
+			$scan_id,
+			sprintf(
+				'Finalize attempt %1$d of %2$d failed after %3$.1fs: %4$s',
+				(int) ( $task['attempts'] ?? 0 ),
+				(int) ( $task['max_attempts'] ?? 5 ),
+				microtime( true ) - $started,
+				sanitize_text_field( $error )
+			),
+			2,
+			'warning'
+		);
+	}
+
 	private function fail_scan_for_dead_task( array $dead_task, string $scan_id ): void {
 		$task_type = sanitize_key( (string) ( $dead_task['task_type'] ?? 'task' ) );
 		$result = is_array( $dead_task['result'] ?? null ) ? $dead_task['result'] : [];
 		// Technical evidence stays raw; get_dead_task_failure_message() localizes the human explanation.
 		$error_message = sanitize_text_field( (string) ( $result['error'] ?? 'Background task failed repeatedly' ) );
-		$failure_type = isset( $result['failure_type'] )
-			? sanitize_key( (string) $result['failure_type'] )
-			: $this->classify_dead_task_type( $task_type, $error_message );
-		$failure_origin = isset( $result['failure_origin'] )
-			? sanitize_key( (string) $result['failure_origin'] )
-			: $this->classify_dead_task_origin( $task_type, $error_message, $failure_type );
+		$failure_type = sanitize_key( (string) ( $result['failure_type'] ?? 'task_failed' ) );
+		$failure_origin = sanitize_key( (string) ( $result['failure_origin'] ?? 'local' ) );
 
+		ScanLogger::log_for_scan(
+			$scan_id,
+			sprintf( '%1$s task failed after %2$d attempt(s). Last error: %3$s', $task_type, (int) ( $dead_task['attempts'] ?? 0 ), $error_message ),
+			3,
+			'error'
+		);
 		ScanQueue::fail(
 			$this->get_dead_task_failure_message( $task_type, $failure_origin ),
 			[
@@ -517,43 +487,12 @@ class TaskRunner {
 		);
 	}
 
-	private function classify_dead_task_origin( string $task_type, string $error_message, string $failure_type ): string {
-		if (
-			false !== strpos( $failure_type, 'lease_expired' )
-			|| false !== stripos( $error_message, 'lease' )
-		) {
-			return 'local';
-		}
-
-		return 'poll_cloud' === $task_type ? 'cloud' : 'local';
-	}
-
-	private function classify_dead_task_type( string $task_type, string $error_message ): string {
-		if ( 'scan_worker' === $task_type && false !== stripos( $error_message, 'lease expired' ) ) {
-			return 'worker_lease_expired';
-		}
-
-		if ( 'scan_worker' === $task_type ) {
-			return 'worker_task_failed';
-		}
-
-		if ( 'upload_batch' === $task_type ) {
-			return false !== stripos( $error_message, 'lease expired' ) ? 'upload_batch_lease_expired' : 'upload_batch_task_failed';
-		}
-
-		if ( 'poll_cloud' === $task_type ) {
-			return false !== stripos( $error_message, 'lease expired' ) ? 'poll_cloud_lease_expired' : 'cloud_poll_failed';
-		}
-
-		return 'task_failed';
-	}
-
 	private function get_dead_task_failure_message( string $task_type, string $failure_origin ): string {
-		if ( 'scan_worker' === $task_type ) {
-			return __('The scan could not finish because a background task on your website did not complete. Please retry the scan. If this happens again, review the troubleshooting guide or contact your hosting provider.', 'sitefort');
+		if ( 'finalize' === $task_type ) {
+			return __( 'Scan results could not be saved. Please retry the scan.', 'sitefort' );
 		}
 
-		if ( in_array( $task_type, [ 'upload_batch', 'poll_cloud' ], true ) && 'local' === $failure_origin ) {
+		if ( 'scan_worker' === $task_type || ( in_array( $task_type, [ 'upload_batch', 'poll_cloud' ], true ) && 'local' === $failure_origin ) ) {
 			return __('The scan could not finish because a background task on your website did not complete. Please retry the scan. If this happens again, review the troubleshooting guide or contact your hosting provider.', 'sitefort');
 		}
 
@@ -568,10 +507,6 @@ class TaskRunner {
 		return 'cloud' === $failure_origin || in_array( $task_type, [ 'scan_worker', 'upload_batch', 'poll_cloud' ], true ) ? 503 : 500;
 	}
 
-	/**
-	 * @param string $task_type
-	 * @return object|null
-	 */
 	private function resolve_handler( string $task_type ): ?object {
 		switch ( $task_type ) {
 			case 'scan_worker':
@@ -589,10 +524,6 @@ class TaskRunner {
 		}
 	}
 
-	/**
-	 * @param string $task_type
-	 * @return int
-	 */
 	private function get_lease_seconds( string $task_type ): int {
 		if ( 'scan_worker' === $task_type ) {
 			return self::SCAN_WORKER_LEASE_SECONDS;
@@ -605,11 +536,6 @@ class TaskRunner {
 		return 'upload_batch' === $task_type ? self::UPLOAD_LEASE_SECONDS : self::DEFAULT_LEASE_SECONDS;
 	}
 
-	/**
-	 * @param array<int,array<string,mixed>> $tasks
-	 * @param string                         $scan_id
-	 * @return array<int,array<string,mixed>>
-	 */
 	private function attach_scan_id( array $tasks, string $scan_id ): array {
 		foreach ( $tasks as $index => $task ) {
 			if ( empty( $task['scan_id'] ) ) {
@@ -620,18 +546,7 @@ class TaskRunner {
 		return $tasks;
 	}
 
-	/**
-	 * Merge handler-declared follow-ups with authoritative-state reconciliation.
-	 *
-	 * The durable queue is a projection of the file/cloud FSM, not the source of
-	 * truth. After a task mutates the scan state, another task can become runnable
-	 * even when the handler did not enqueue it directly. Collapsing both sets here
-	 * prevents the runner from going idle until a later recovery-ticker wake-up.
-	 *
-	 * @param array<int,array<string,mixed>> $primary
-	 * @param array<int,array<string,mixed>> $secondary
-	 * @return array<int,array<string,mixed>>
-	 */
+	/** Reconciled work can be runnable even when the handler did not enqueue it. */
 	private function merge_follow_ups( array $primary, array $secondary ): array {
 		$merged = [];
 
@@ -668,12 +583,6 @@ class TaskRunner {
 		return array_values( $merged );
 	}
 
-	/**
-	 * Build a stable identity for follow-up task de-duplication before enqueue.
-	 *
-	 * @param array<string,mixed> $task
-	 * @return string
-	 */
 	private function get_follow_up_identity( array $task ): string {
 		$task_type = (string) ( $task['task_type'] ?? '' );
 		$dedupe_key = isset( $task['dedupe_key'] ) ? sanitize_text_field( (string) $task['dedupe_key'] ) : '';
@@ -690,35 +599,16 @@ class TaskRunner {
 		return $task_type . '|payload:' . $payload_json;
 	}
 
-	/**
-	 * @param array<string,mixed> $runtime_recovery
-	 * @return bool
-	 */
 	private function did_runtime_recover( array $runtime_recovery ): bool {
 		return ! empty( $runtime_recovery['cloud_states_recovered'] ) || (int) ( $runtime_recovery['stale_uploads'] ?? 0 ) > 0;
 	}
 
-	/**
-	 * Delete durable task rows once the scan has entered a terminal state.
-	 *
-	 * @param string              $scan_id
-	 * @param TaskQueueRepository $repo
-	 * @return bool True when the scan is terminal.
-	 */
-	private function cleanup_if_terminal( string $scan_id, TaskQueueRepository $repo ): bool {
-		$queue = ScanQueue::get_job( $scan_id );
-		if ( $this->is_scan_active( $queue ) ) {
-			return false;
+	private function cleanup_if_terminal( string $scan_id, TaskQueueRepository $repo ): void {
+		if ( ! $this->is_scan_active( ScanQueue::get_job( $scan_id ) ) ) {
+			$repo->delete_by_scan_id( $scan_id );
 		}
-
-		$repo->delete_by_scan_id( $scan_id );
-		return true;
 	}
 
-	/**
-	 * @param array<string,mixed>|null $queue
-	 * @return bool
-	 */
 	private function is_scan_active( ?array $queue ): bool {
 		return is_array( $queue ) && in_array( (string) ( $queue['status'] ?? '' ), [ 'pending', 'running' ], true );
 	}
@@ -740,53 +630,6 @@ class TaskRunner {
 			return true;
 		}
 
-		if ( 'scan_worker' === $task_type ) {
-			$duration = microtime( true ) - $started;
-			if ( $duration >= min( 3, $runtime->get_tick_budget_seconds() ) ) {
-				return true;
-			}
-
-			return false;
-		}
-
-		return false;
-	}
-
-	/**
-	 * Load required handler classes in environments without autoloading.
-	 *
-	 * @return void
-	 */
-	private function ensure_dependencies_loaded(): void {
-		if ( ! class_exists( WorkerRuntime::class ) ) {
-			require_once __DIR__ . '/WorkerRuntime.php';
-		}
-		if ( ! class_exists( TaskQueueRepository::class ) ) {
-			require_once dirname( __DIR__ ) . '/Repository/TaskQueueRepository.php';
-		}
-		if ( ! class_exists( CloudJobRepository::class ) ) {
-			require_once dirname( __DIR__ ) . '/Repository/CloudJobRepository.php';
-		}
-		if ( ! class_exists( ScanOrchestrator::class ) ) {
-			require_once __DIR__ . '/ScanOrchestrator.php';
-		}
-		if ( ! class_exists( TaskResult::class ) ) {
-			require_once __DIR__ . '/Handler/TaskResult.php';
-		}
-		if ( ! class_exists( ScanWorkerHandler::class ) ) {
-			require_once __DIR__ . '/Handler/ScanWorkerHandler.php';
-		}
-		if ( ! class_exists( UploadBatchHandler::class ) ) {
-			require_once __DIR__ . '/Handler/UploadBatchHandler.php';
-		}
-		if ( ! class_exists( PollCloudHandler::class ) ) {
-			require_once __DIR__ . '/Handler/PollCloudHandler.php';
-		}
-		if ( ! class_exists( SystemCheckHandler::class ) ) {
-			require_once __DIR__ . '/Handler/SystemCheckHandler.php';
-		}
-		if ( ! class_exists( FinalizeHandler::class ) ) {
-			require_once __DIR__ . '/Handler/FinalizeHandler.php';
-		}
+		return 'scan_worker' === $task_type && microtime( true ) - $started >= min( 3, $runtime->get_tick_budget_seconds() );
 	}
 }

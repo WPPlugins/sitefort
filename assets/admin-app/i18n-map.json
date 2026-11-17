@@ -86,6 +86,9 @@
   "admin/app/src/components/settings/NotificationsTab.tsx": [
     "assets/admin-app/pages/settings.js"
   ],
+  "admin/app/src/utils/formatSyncTime.ts": [
+    "assets/admin-app/pages/settings.js"
+  ],
   "admin/app/src/components/settings/CaptchaIntegrationChallenge.tsx": [
     "assets/admin-app/pages/settings.js"
   ],
@@ -129,6 +132,9 @@
     "assets/admin-app/chunks/shared.js"
   ],
   "admin/app/src/utils/displayLabels.ts": [
+    "assets/admin-app/chunks/shared.js"
+  ],
+  "admin/app/src/components/common/layoutStyles.ts": [
     "assets/admin-app/chunks/shared.js"
   ],
   "admin/app/src/components/common/Skeleton.tsx": [
@@ -251,6 +257,9 @@
   "admin/app/src/components/common/SaveButton.tsx": [
     "assets/admin-app/chunks/shared.js"
   ],
+  "admin/app/src/components/common/SettingRow.tsx": [
+    "assets/admin-app/chunks/shared.js"
+  ],
   "admin/app/src/components/skeletons/HardeningSkeleton.tsx": [
     "assets/admin-app/chunks/shared.js"
   ],
@@ -258,9 +267,6 @@
     "assets/admin-app/chunks/shared.js"
   ],
   "admin/app/src/components/common/SettingDetail.tsx": [
-    "assets/admin-app/chunks/shared.js"
-  ],
-  "admin/app/src/components/common/SettingRow.tsx": [
     "assets/admin-app/chunks/shared.js"
   ],
   "admin/app/src/components/common/RoleScopeSelector.tsx": [
@@ -395,6 +401,9 @@
   "admin/app/src/components/firewall/RulesTab.tsx": [
     "assets/admin-app/chunks/Firewall.js"
   ],
+  "admin/app/src/components/firewall/ExploitProtectionSection.tsx": [
+    "assets/admin-app/chunks/Firewall.js"
+  ],
   "admin/app/src/components/firewall/ProtectionTab.tsx": [
     "assets/admin-app/chunks/Firewall.js"
   ],
@@ -406,9 +415,6 @@
   ],
   "admin/app/src/components/Firewall.tsx": [
     "assets/admin-app/chunks/Firewall.js"
-  ],
-  "admin/app/src/utils/formatSyncTime.ts": [
-    "assets/admin-app/chunks/cloudflarePlan.js"
   ],
   "admin/app/src/utils/cloudflarePlan.ts": [
     "assets/admin-app/chunks/cloudflarePlan.js"

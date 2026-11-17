@@ -31,6 +31,8 @@ class Manager {
     private const VERIFY_NONCE_FILE = 'waf-verify-nonces.php';
     private const MUTATION_LOCK_FILE = '.waf-mutation.lock.php';
     private const DB_LOCK_TIMEOUT_SECONDS = 10;
+    private const RUNTIME_MUTATION_LOCK_OPTION = 'sitefort_waf_runtime_mutation_lock';
+    private const RUNTIME_MUTATION_LOCK_TTL_SECONDS = 300;
     private const SAFE_BOOTSTRAP_MARKER = 'SITEFORT_WAF_DISABLED_STUB';
     private const DEFAULT_USER_INI_FILE = '.user.ini';
     private const OPTION_MISSING = '__sitefort_missing__';
@@ -58,6 +60,7 @@ class Manager {
     public const METHOD_HTACCESS_USER_INI = 'htaccess_user_ini';
     public const METHOD_USER_INI          = 'user_ini';
     public const METHOD_MU_PLUGIN         = 'mu_plugin';
+    public const METHOD_HOST_MANAGED      = 'host_managed';
 
     /**
      * Active enforcement layer, surfaced in the status payload.
@@ -121,6 +124,32 @@ class Manager {
      */
     public static function should_use_managed_runtime_storage(): bool {
         return self::get_runtime_storage_backend() === 'mysqli';
+    }
+
+    /**
+     * Whether the hosting platform deploys and updates the early bootstrap.
+     *
+     * Immutable platforms should set this together with the mysqli runtime
+     * backend. SiteFort will continue to manage the policy stored in the DB,
+     * but it will not attempt to replace the host-owned startup file.
+     */
+    public static function is_bootstrap_externally_managed(): bool {
+        $managed = false;
+
+        if ( defined( 'SITEFORT_WAF_BOOTSTRAP_EXTERNALLY_MANAGED' ) ) {
+            $managed = (bool) constant( 'SITEFORT_WAF_BOOTSTRAP_EXTERNALLY_MANAGED' );
+        } else {
+            $server_value = self::server_value( 'SITEFORT_WAF_BOOTSTRAP_EXTERNALLY_MANAGED' );
+            if ( $server_value !== '' ) {
+                $managed = in_array( strtolower( $server_value ), [ '1', 'true', 'yes', 'on' ], true );
+            }
+        }
+
+        if ( function_exists( 'apply_filters' ) ) {
+            $managed = (bool) apply_filters( 'sitefort_waf_bootstrap_externally_managed', $managed );
+        }
+
+        return $managed;
     }
 
     /**
@@ -326,6 +355,25 @@ class Manager {
                 $error = __( 'WAF runtime files are currently being updated by another request.', 'sitefort' );
                 return null;
             }
+
+            // Some managed database proxies reject MySQL named locks. Keep
+            // cross-request serialization in the owner site's options table
+            // before considering a filesystem lock that may be unavailable.
+            $lease = self::acquire_runtime_mutation_lease();
+            if ( is_string( $lease ) ) {
+                if ( $lease === '' ) {
+                    $error = __( 'WAF runtime files are currently being updated by another request.', 'sitefort' );
+                    return null;
+                }
+
+                self::$mutation_lock_depth = 1;
+                try {
+                    return $callback();
+                } finally {
+                    self::$mutation_lock_depth = 0;
+                    self::release_runtime_mutation_lease( $lease );
+                }
+            }
         }
 
         $data_dir = self::get_data_dir();
@@ -421,6 +469,124 @@ class Manager {
     }
 
     /**
+     * Acquire an owner-tokened DB lease when named locks are unsupported.
+     *
+     * @return string|false Token on success, empty string when busy, or false
+     *                      when the options table cannot provide a lease.
+     */
+    private static function acquire_runtime_mutation_lease() {
+        global $wpdb;
+
+        if ( ! $wpdb instanceof \wpdb ) {
+            return false;
+        }
+
+        $token = function_exists( 'wp_generate_password' )
+            ? wp_generate_password( 32, false, false )
+            : md5( uniqid( '', true ) );
+        $payload = [
+            'token'      => $token,
+            'expires_at' => time() + self::RUNTIME_MUTATION_LOCK_TTL_SECONDS,
+        ];
+        $serialized = maybe_serialize( $payload );
+        $table = InstallationScope::options_table();
+
+        $previous_suppression = $wpdb->suppress_errors( true );
+        try {
+            // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Atomic insert against option_name's unique key implements the mutex.
+            $inserted = $wpdb->insert(
+                $table,
+                [
+                    'option_name'  => self::RUNTIME_MUTATION_LOCK_OPTION,
+                    'option_value' => $serialized,
+                    'autoload'     => 'no',
+                ],
+                [ '%s', '%s', '%s' ]
+            );
+
+            if ( (int) $inserted === 1 ) {
+                InstallationScope::invalidate_option_cache( self::RUNTIME_MUTATION_LOCK_OPTION );
+                return $token;
+            }
+
+            // Read the row directly so a persistent object-cache miss cannot
+            // hide the competing lease or an expired value we can reclaim.
+            // phpcs:disable WordPress.DB.PreparedSQL.InterpolatedNotPrepared,PluginCheck.Security.DirectDB.UnescapedDBParameter
+            $select_sql = $wpdb->prepare(
+                "SELECT option_value FROM {$table} WHERE option_name = %s LIMIT 1",
+                self::RUNTIME_MUTATION_LOCK_OPTION
+            );
+            // phpcs:enable WordPress.DB.PreparedSQL.InterpolatedNotPrepared,PluginCheck.Security.DirectDB.UnescapedDBParameter
+            // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared,WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,PluginCheck.Security.DirectDB.UnescapedDBParameter -- Mutex state must bypass caches.
+            $current_serialized = $wpdb->get_var( $select_sql );
+            if ( null === $current_serialized ) {
+                return false;
+            }
+
+            $current = SafeUnserializer::maybe_unserialize_without_objects( (string) $current_serialized );
+            if ( is_array( $current ) && (int) ( $current['expires_at'] ?? 0 ) > time() ) {
+                return '';
+            }
+
+            // phpcs:disable WordPress.DB.PreparedSQL.InterpolatedNotPrepared,PluginCheck.Security.DirectDB.UnescapedDBParameter
+            $reclaim_sql = $wpdb->prepare(
+                "UPDATE {$table} SET option_value = %s WHERE option_name = %s AND option_value = %s",
+                $serialized,
+                self::RUNTIME_MUTATION_LOCK_OPTION,
+                (string) $current_serialized
+            );
+            // phpcs:enable WordPress.DB.PreparedSQL.InterpolatedNotPrepared,PluginCheck.Security.DirectDB.UnescapedDBParameter
+            // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared,WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,PluginCheck.Security.DirectDB.UnescapedDBParameter -- Compare-and-swap expired lease reclamation.
+            $reclaimed = $wpdb->query( $reclaim_sql );
+            if ( (int) $reclaimed === 1 ) {
+                InstallationScope::invalidate_option_cache( self::RUNTIME_MUTATION_LOCK_OPTION );
+                return $token;
+            }
+
+            return false === $reclaimed ? false : '';
+        } finally {
+            $wpdb->suppress_errors( $previous_suppression );
+        }
+    }
+
+    private static function release_runtime_mutation_lease( string $token ): void {
+        global $wpdb;
+
+        if ( $token === '' || ! $wpdb instanceof \wpdb ) {
+            return;
+        }
+
+        $table = InstallationScope::options_table();
+        // phpcs:disable WordPress.DB.PreparedSQL.InterpolatedNotPrepared,PluginCheck.Security.DirectDB.UnescapedDBParameter
+        $select_sql = $wpdb->prepare(
+            "SELECT option_value FROM {$table} WHERE option_name = %s LIMIT 1",
+            self::RUNTIME_MUTATION_LOCK_OPTION
+        );
+        // phpcs:enable WordPress.DB.PreparedSQL.InterpolatedNotPrepared,PluginCheck.Security.DirectDB.UnescapedDBParameter
+        // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared,WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,PluginCheck.Security.DirectDB.UnescapedDBParameter -- Owner-tokened mutex release.
+        $serialized = $wpdb->get_var( $select_sql );
+        if ( ! is_string( $serialized ) ) {
+            return;
+        }
+
+        $payload = SafeUnserializer::maybe_unserialize_without_objects( $serialized );
+        if ( ! is_array( $payload ) || ! hash_equals( (string) ( $payload['token'] ?? '' ), $token ) ) {
+            return;
+        }
+
+        // phpcs:disable WordPress.DB.PreparedSQL.InterpolatedNotPrepared,PluginCheck.Security.DirectDB.UnescapedDBParameter
+        $delete_sql = $wpdb->prepare(
+            "DELETE FROM {$table} WHERE option_name = %s AND option_value = %s",
+            self::RUNTIME_MUTATION_LOCK_OPTION,
+            $serialized
+        );
+        // phpcs:enable WordPress.DB.PreparedSQL.InterpolatedNotPrepared,PluginCheck.Security.DirectDB.UnescapedDBParameter
+        // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared,WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,PluginCheck.Security.DirectDB.UnescapedDBParameter -- Delete only the lease still owned by this request.
+        $wpdb->query( $delete_sql );
+        InstallationScope::invalidate_option_cache( self::RUNTIME_MUTATION_LOCK_OPTION );
+    }
+
+    /**
      * Install the extended WAF protection.
      *
      * 1. Creates the data directory.
@@ -495,6 +661,10 @@ class Manager {
         $bootstrap_dest = self::get_bootstrap_path();
         $server         = self::detect_server();
         $chained_prepend = self::get_previous_prepend_path( $bootstrap_dest, $server );
+
+        if ( self::is_bootstrap_externally_managed() ) {
+            return self::install_host_managed_locked( $bootstrap_dest );
+        }
 
         // Managed hosts do not expose writable PHP startup configuration.
         if ( HostingPlatform::is_locked_down_managed() ) {
@@ -637,7 +807,7 @@ class Manager {
                     'method'  => $method,
                 ];
             }
-        } elseif ( MuPluginLoader::is_installed() ) {
+        } elseif ( $method !== self::METHOD_HOST_MANAGED && MuPluginLoader::is_installed() ) {
             $runtime_confirmed = self::auto_prepend_runtime_confirmed( self::get_bootstrap_path() );
             $cleanup_requires_active_transport = ! self::can_remove_mu_plugin_without_credentials();
             if ( $runtime_confirmed || ( $cleanup_requires_active_transport && FilesystemMutation::has_configured_write_transport() ) ) {
@@ -677,6 +847,38 @@ class Manager {
 
     private static function install_fallback_success(): array {
         return self::install_success( self::METHOD_MU_PLUGIN );
+    }
+
+    /**
+     * Activate an immutable host-owned bootstrap by publishing policy to the
+     * managed runtime store. The host remains responsible for the startup hook
+     * and bootstrap binary throughout its deployment lifecycle.
+     *
+     * @return array{success: bool, method?: string, error?: string}
+     */
+    private static function install_host_managed_locked( string $bootstrap_path ): array {
+        if ( ! self::should_use_managed_runtime_storage() ) {
+            return [
+                'success' => false,
+                'error'   => __( 'A host-managed WAF bootstrap requires the database runtime storage backend.', 'sitefort' ),
+            ];
+        }
+
+        if ( ! is_file( $bootstrap_path ) || ! is_readable( $bootstrap_path ) || self::bootstrap_is_disabled_stub( $bootstrap_path ) ) {
+            return [
+                'success' => false,
+                'error'   => __( 'The hosting platform has not provisioned a readable SiteFort WAF bootstrap.', 'sitefort' ),
+            ];
+        }
+
+        if ( ! ConfigWriter::write( null, false ) ) {
+            return [
+                'success' => false,
+                'error'   => __( 'SiteFort could not publish the Web Application Firewall policy to managed runtime storage.', 'sitefort' ),
+            ];
+        }
+
+        return self::install_success( self::METHOD_HOST_MANAGED );
     }
 
     /**
@@ -808,6 +1010,10 @@ class Manager {
     private static function uninstall_locked(): array {
         self::reset_probe_cache();
 
+        if ( self::is_bootstrap_externally_managed() ) {
+            return self::uninstall_host_managed_locked();
+        }
+
         $errors            = [];
         $config_was_present = false;
         $bootstrap_was_present = false;
@@ -892,9 +1098,52 @@ class Manager {
     }
 
     /**
+     * Disable a host-owned bootstrap without changing its files or startup hook.
+     *
+     * @return array{success: bool, error?: string, already_uninstalled?: bool}
+     */
+    private static function uninstall_host_managed_locked(): array {
+        $had_runtime_config = is_array( self::runtime_store_config_payload() );
+        $errors = [];
+
+        $runtime_payload_cleanup = self::delete_runtime_config_payloads();
+        if ( ! empty( $runtime_payload_cleanup['errors'] ) ) {
+            $errors = array_merge( $errors, $runtime_payload_cleanup['errors'] );
+        }
+
+        InstallationScope::delete_option( 'sitefort_waf_policy_signature' );
+        if ( ! self::persist_runtime_state( false, self::LAYER_NONE, 'uninstall' ) ) {
+            $errors[] = __( 'Could not persist the Server-Level WAF disabled state.', 'sitefort' );
+        }
+
+        if ( $errors !== [] ) {
+            return [
+                'success' => false,
+                'error'   => implode( '; ', $errors ),
+            ];
+        }
+
+        self::reset_probe_cache();
+
+        return [
+            'success'             => true,
+            'already_uninstalled' => ! $had_runtime_config,
+        ];
+    }
+
+    /**
      * Whether install can write either the preferred auto-prepend hook or the fallback loader.
      */
     public static function can_install_without_credentials(): bool {
+        if ( self::is_bootstrap_externally_managed() ) {
+            $bootstrap_path = self::get_bootstrap_path();
+
+            return self::should_use_managed_runtime_storage()
+                && is_file( $bootstrap_path )
+                && is_readable( $bootstrap_path )
+                && ! self::bootstrap_is_disabled_stub( $bootstrap_path );
+        }
+
         $server = self::detect_server();
 
         $data_dir = self::get_data_dir();
@@ -967,6 +1216,10 @@ class Manager {
      * Whether uninstall can complete through direct writes without extra credentials.
      */
     public static function can_uninstall_without_credentials(): bool {
+        if ( self::is_bootstrap_externally_managed() ) {
+            return true;
+        }
+
         $server = self::detect_server();
 
         if ( ! in_array( $server, [ 'unknown', 'iis' ], true ) ) {
@@ -1028,6 +1281,10 @@ class Manager {
 
         if ( self::bootstrap_is_disabled_stub( $bootstrap_path ) ) {
             return false;
+        }
+
+        if ( self::is_bootstrap_externally_managed() ) {
+            return is_readable( $bootstrap_path );
         }
 
         $bootstrap_src = __DIR__ . '/Bootstrap.php';
@@ -1113,7 +1370,7 @@ class Manager {
         $prepend_value  = (string) ini_get( 'auto_prepend_file' );
         $chained_prepend_path = self::get_chained_prepend_path();
         $server_type    = self::detect_server();
-        $is_locked_down_managed = HostingPlatform::is_locked_down_managed();
+        $is_locked_down_managed = HostingPlatform::is_locked_down_managed() || self::is_bootstrap_externally_managed();
         $desired_runtime_enabled = self::get_runtime_desired_enabled();
         $selected_runtime_layer  = self::get_runtime_layer();
 
@@ -1708,7 +1965,7 @@ class Manager {
     private static function current_cooldown_target_state_reached( array $cooldown ): bool {
         $bootstrap_path = self::get_bootstrap_path();
         $prepend_value = (string) ini_get( 'auto_prepend_file' );
-        $is_locked_down_managed = HostingPlatform::is_locked_down_managed();
+        $is_locked_down_managed = HostingPlatform::is_locked_down_managed() || self::is_bootstrap_externally_managed();
         $artifacts = self::runtime_artifact_state( $bootstrap_path );
         $runtime_enforceable = $artifacts['runtime_enforceable'];
         $directive_exists_on_disk = $artifacts['directive_exists_on_disk'];
@@ -2131,7 +2388,8 @@ class Manager {
         $bootstrap_disabled_stub = $bootstrap_exists && self::bootstrap_is_disabled_stub( $bootstrap_path );
         $runtime_store_payload = self::runtime_store_config_payload();
         $runtime_config_store_exists = is_array( $runtime_store_payload );
-        $file_runtime_enforceable = $bootstrap_exists
+        $file_runtime_enforceable = ! self::should_use_managed_runtime_storage()
+            && $bootstrap_exists
             && $config_exists
             && ! $bootstrap_disabled_stub
             && self::runtime_config_enforces_policy( $config_path );
@@ -2535,6 +2793,14 @@ class Manager {
             $snippets[] = 'if ( ! defined( \'SITEFORT_WAF_RUNTIME_STORAGE_FILE\' ) ) {' . "\n" .
                 // phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_var_export -- Bootstrap source is generated PHP and needs a valid quoted path literal.
                 '    define( \'SITEFORT_WAF_RUNTIME_STORAGE_FILE\', ' . var_export( $runtime_storage_file, true ) . ' );' . "\n" .
+                '}';
+        }
+
+        $block_page_file = dirname( __DIR__ ) . '/block-page.php';
+        if ( is_file( $block_page_file ) ) {
+            $snippets[] = 'if ( ! defined( \'SITEFORT_WAF_BLOCK_PAGE_FILE\' ) ) {' . "\n" .
+                // phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_var_export -- Bootstrap source is generated PHP and needs a valid quoted path literal.
+                '    define( \'SITEFORT_WAF_BLOCK_PAGE_FILE\', ' . var_export( $block_page_file, true ) . ' );' . "\n" .
                 '}';
         }
 

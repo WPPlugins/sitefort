@@ -75,7 +75,7 @@ final class CommunityFeed {
             }
 
             $url      = SecureApi::public_cloud_url( substr( $manifest['snapshot_path'], 3 ) );
-            $snapshot = self::request( $url, CommunityFeedVerifier::MAX_BYTES, $api->signed_headers( 'GET', $url ) );
+            $snapshot = self::download( $url, CommunityFeedVerifier::MAX_BYTES, $api->signed_headers( 'GET', $url ) );
             if ( $snapshot['code'] !== 200 ) {
                 return [ 'status' => $snapshot['code'] === 429 ? self::STATUS_RATE_LIMITED : self::STATUS_REQUEST_FAILED ] + $failed;
             }
@@ -89,10 +89,11 @@ final class CommunityFeed {
 
     /**
      * Streams to disk so the size limit applies before WordPress decompresses.
+     * Exploit Protection downloads its rule shards the same way.
      *
      * @return array{code: int, body: string}
      */
-    private static function request( string $url, int $limit, array $headers ): array {
+    public static function download( string $url, int $limit, array $headers ): array {
         if ( ! function_exists( 'wp_tempnam' ) ) {
             require_once ABSPATH . 'wp-admin/includes/file.php';
         }

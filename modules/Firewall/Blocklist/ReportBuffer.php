@@ -23,6 +23,7 @@ class ReportBuffer {
         'sensitive_path',
         '404_flood',
         'xmlrpc',
+        'virtual_patch',
     ];
 
     public static function add( string $ip, string $type ): void {

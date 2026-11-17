@@ -7,6 +7,7 @@ namespace SiteFort\Modules\Scanner\Service;
 use SiteFort\Includes\RemoteUrlValidator;
 use SiteFort\Includes\WordPressCorePackage;
 use SiteFort\Modules\Cloud\Service\CloudSettings;
+use SiteFort\Modules\Scanner\FileIntegrity\FileCollector;
 use SiteFort\Modules\Scanner\ScanTypes;
 
 if ( ! defined( 'ABSPATH' ) ) {
@@ -128,6 +129,22 @@ class RepairService {
         $version = $context['repair_version'];
         $locale = $context['repair_locale'];
         $rel_path = $context['repair_rel_path'];
+
+        // An unreadable version stays repairable: a damaged main file hides the header.
+        if ( $type !== 'core' ) {
+            $installed_version = (string) ( ( new FileCollector() )->get_file_info_for_hash_check( $file_path, true )['version'] ?? '' );
+            if ( $installed_version !== '' && $installed_version !== $version ) {
+                return new \WP_Error(
+                    'component_version_changed',
+                    sprintf(
+                        /* translators: 1: version the finding was checked against, 2: installed version. */
+                        __( 'This finding was checked against version %1$s, but version %2$s is now installed. Run a new scan before repairing this file.', 'sitefort' ),
+                        $version,
+                        $installed_version
+                    )
+                );
+            }
+        }
 
         $cloud_result = $this->repair_from_cloud( $file_path, $type, $slug, $version, $locale, $rel_path, $expected_hash );
         if ( $cloud_result === true ) {

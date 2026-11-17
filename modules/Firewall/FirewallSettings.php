@@ -13,6 +13,8 @@ use SiteFort\Includes\SettingsStore;
 use SiteFort\Modules\Cloudflare\Manager as CloudflareManager;
 use SiteFort\Modules\Firewall\GeoIP\GeoIPService;
 use SiteFort\Includes\InstallationScope;
+use SiteFort\Modules\Firewall\ExploitProtection\ProbeCatalog;
+use SiteFort\Modules\Firewall\ExploitProtection\ProbeOverrides;
 
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;
@@ -65,7 +67,12 @@ final class FirewallSettings {
 			'rate_limit_requests' => 60,
 			'rate_limit_404' => 10,
 			'blocklist_enabled' => true,
+			'exploit_protection_enabled' => true,
+			'scanner_probe_enabled' => true,
+			// The sensitive_path_* names stay for Console commands and settings stored by 2.0.
 			'sensitive_path_enabled' => true,
+			'attack_strike_threshold' => 3,
+			'attack_strike_window' => 600,
 			'sensitive_path_threshold' => 3,
 			'sensitive_path_window' => 600,
 			'geoip_enabled' => false,
@@ -77,7 +84,11 @@ final class FirewallSettings {
 	}
 
 	public static function get(): array {
-		return self::sanitize( self::with_runtime_secrets( SettingsStore::get( SettingsStore::COL_FIREWALL, self::defaults() ) ) );
+		$stored = SettingsStore::get( SettingsStore::COL_FIREWALL, [] );
+		if ( ! array_key_exists( 'scanner_probe_enabled', $stored ) ) {
+			$stored['scanner_probe_enabled'] = ! empty( $stored['sensitive_path_enabled'] ?? true ) || ! empty( $stored['bot_policy_enabled'] ?? true );
+		}
+		return self::sanitize( self::with_runtime_secrets( $stored ) );
 	}
 
 	public static function merge_defaults( array $settings ): array {
@@ -181,6 +192,8 @@ final class FirewallSettings {
 	}
 
 	public static function apply_patch( array $current, array $patch, array $locked_keys = [] ): array {
+		$current = self::normalize_aliases( $current );
+		$patch = self::normalize_aliases( $patch );
 		$current = self::merge_defaults( $current );
 		$defaults = self::defaults();
 		$patch = self::preserve_credential_fields( $current, $patch );
@@ -291,6 +304,7 @@ final class FirewallSettings {
 
 	public static function sanitize( array $settings ): array {
 		$defaults = self::defaults();
+		$settings = self::normalize_aliases( $settings );
 		$settings = self::merge_defaults( $settings );
 		$cache_key = self::build_sanitize_cache_key( $settings );
 		if ( isset( self::$sanitize_cache[ $cache_key ] ) ) {
@@ -354,9 +368,12 @@ final class FirewallSettings {
 		$sanitized['rate_limit_requests'] = max( 10, min( 300, $sanitized['rate_limit_requests'] ) );
 		$sanitized['rate_limit_404'] = max( 0, min( 100, $sanitized['rate_limit_404'] ) );
 		$sanitized['ban_duration'] = max( 1, min( 365, $sanitized['ban_duration'] ) );
-		$sanitized['sensitive_path_threshold'] = max( 1, min( 20, $sanitized['sensitive_path_threshold'] ) );
-		$sanitized['sensitive_path_window'] = max( 60, min( 3600, $sanitized['sensitive_path_window'] ) );
+		$sanitized['attack_strike_threshold'] = max( 1, min( 20, $sanitized['attack_strike_threshold'] ) );
+		$sanitized['attack_strike_window'] = max( 60, min( 3600, $sanitized['attack_strike_window'] ) );
+		$sanitized['sensitive_path_threshold'] = $sanitized['attack_strike_threshold'];
+		$sanitized['sensitive_path_window'] = $sanitized['attack_strike_window'];
 		$sanitized['bot_policy_profile'] = RuleEngine::sanitize_profile( $sanitized['bot_policy_profile'] );
+		$sanitized['sensitive_path_enabled'] = $sanitized['scanner_probe_enabled'];
 
 		if ( ! in_array( $sanitized['geoip_mode'], [ 'block_list', 'allow_list' ], true ) ) {
 			$sanitized['geoip_mode'] = 'block_list';
@@ -371,6 +388,27 @@ final class FirewallSettings {
 		self::remember_sanitized_settings( $cache_key, $sanitized );
 
 		return $sanitized;
+	}
+
+	// The new names win; an old name alone still sets the new one.
+	private static function normalize_aliases( array $settings ): array {
+		if ( array_key_exists( 'sensitive_path_enabled', $settings ) && ! array_key_exists( 'scanner_probe_enabled', $settings ) ) {
+			$settings['scanner_probe_enabled'] = $settings['sensitive_path_enabled'];
+		}
+
+		if ( array_key_exists( 'attack_strike_threshold', $settings ) ) {
+			$settings['sensitive_path_threshold'] = $settings['attack_strike_threshold'];
+		} elseif ( array_key_exists( 'sensitive_path_threshold', $settings ) ) {
+			$settings['attack_strike_threshold'] = $settings['sensitive_path_threshold'];
+		}
+
+		if ( array_key_exists( 'attack_strike_window', $settings ) ) {
+			$settings['sensitive_path_window'] = $settings['attack_strike_window'];
+		} elseif ( array_key_exists( 'sensitive_path_window', $settings ) ) {
+			$settings['attack_strike_window'] = $settings['sensitive_path_window'];
+		}
+
+		return $settings;
 	}
 
 	/**
@@ -397,9 +435,13 @@ final class FirewallSettings {
 			'trusted_user_agents' => RuleEngine::normalize_user_agent_patterns( $settings['trusted_user_agents'] ),
 			'blocked_ips' => array_values( array_unique( array_map( 'strval', $blocked_ips ) ) ),
 			'blocked_user_agents' => RuleEngine::normalize_user_agent_patterns( $settings['banned_user_agents'] ),
+			'scanner_probe_allowed_user_agents' => ProbeOverrides::user_agents(),
 			'bot_policy_enabled' => ! empty( $settings['bot_policy_enabled'] ),
 			'bot_policy_profile' => RuleEngine::sanitize_profile( (string) $settings['bot_policy_profile'] ),
 			'block_ai_training_crawlers' => ! empty( $settings['block_ai_training_crawlers'] ),
+			'scanner_probe_enabled' => ! empty( $settings['scanner_probe_enabled'] ),
+			'scanner_probe_patterns' => ProbeCatalog::user_agent_patterns(),
+			'scanner_probe_patterns_expires_at' => ProbeCatalog::expires_at(),
 			'rate_limit_enabled' => ! empty( $settings['rate_limit_enabled'] ),
 			'country_mode' => ! empty( $settings['geoip_enabled'] )
 				? ( $settings['geoip_mode'] === 'allow_list' ? 'allow' : 'block' )

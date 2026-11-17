@@ -8,7 +8,10 @@ use SiteFort\Modules\AuditLog\Migrations\AuditLogSchemaV1;
 use SiteFort\Modules\Cloud\Migrations\ConsoleGateMigration;
 use SiteFort\Modules\Cloud\Migrations\OutboundEventSchemaV1;
 use SiteFort\Modules\Cloud\Migrations\OutboundEventSchemaV2;
+use SiteFort\Modules\Firewall\Migrations\ExploitCountsSchemaV1;
+use SiteFort\Modules\Firewall\Migrations\ExploitRequestOptionsV2;
 use SiteFort\Modules\Firewall\Migrations\FirewallEventSchemaV1;
+use SiteFort\Modules\Firewall\Migrations\FirewallEventSchemaV2;
 use SiteFort\Modules\Scanner\Migrations\FileIndexSchemaV1;
 use SiteFort\Modules\Scanner\Migrations\FileStateSchemaV1;
 use SiteFort\Modules\Scanner\Migrations\IssueStoreSchemaV1;
@@ -39,6 +42,9 @@ final class MigrationRegistry {
 			new OutboundEventSchemaV1(),
 			new OutboundEventSchemaV2(),
 			new FirewallEventSchemaV1(),
+			new FirewallEventSchemaV2(),
+			new ExploitCountsSchemaV1(),
+			new ExploitRequestOptionsV2(),
 			new LoginAttemptSchemaV1(),
 			new CaptchaStatsSchemaV2(),
 			new FileIndexSchemaV1(),

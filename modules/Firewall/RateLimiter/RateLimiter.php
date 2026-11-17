@@ -141,12 +141,12 @@ class RateLimiter {
     /**
      * Cleanup old rate limit entries.
      *
-     * Keeps enough history for both general rate limiting and sensitive-path
-     * probe escalation, which shares the same counter table.
+     * Keeps enough history for both general rate limiting and repeat-attack
+     * escalation, which shares the same counter table.
      */
     public function cleanup(): void {
-        $sensitive_minutes = max( 1, (int) ceil( ( (int) ( $this->settings['sensitive_path_window'] ?? 600 ) ) / 60 ) );
-        $retention_minutes = max( 5, $sensitive_minutes + 1, self::PROBE_WINDOW_MINUTES + 1 );
+        $attack_minutes = max( 1, (int) ceil( ( (int) ( $this->settings['attack_strike_window'] ?? 600 ) ) / 60 ) );
+        $retention_minutes = max( 5, $attack_minutes + 1, self::PROBE_WINDOW_MINUTES + 1 );
 
         $this->store->purge_old( $retention_minutes );
     }

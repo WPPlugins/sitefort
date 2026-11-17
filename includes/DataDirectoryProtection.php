@@ -131,9 +131,16 @@ class DataDirectoryProtection {
 			'geolite2-country.mmdb.php',
 			'geolite2-country.mmdb',
 			'ranges.json.php',
+			'vpatch-off',
+			'vpatch-intel-halt',
 		];
 		if ( in_array( $basename, $exact_names, true ) ) {
 			return true;
+		}
+
+		// Only the compiled files the Linker points to; a planted look-alike is still scanned.
+		if ( strpos( $basename, 'vpatch-' ) === 0 ) {
+			return \SiteFort\Modules\Firewall\ExploitProtection\ExploitLinker::is_current_file( $basename );
 		}
 
 		// Hex-suffixed atomic-write temps; skipped so a mid-write key file is never uploaded.

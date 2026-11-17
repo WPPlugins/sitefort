@@ -26,7 +26,7 @@
 #adminmenu a:hover .sitefort-upgrade-ext {
 	color: #a5b4fc !important;
 }
-#sitefort-setup-notice.sitefort-setup-notice {
+div.sitefort-brand-notice {
 	display: flex;
 	align-items: center;
 	gap: 16px;
@@ -37,27 +37,27 @@
 	margin: 8px 20px 0 2px;
 	border-radius: 0 4px 4px 0;
 }
-#sitefort-setup-notice .sitefort-setup-notice-icon {
-	width: 20px;
-	height: 20px;
+.sitefort-brand-notice .sitefort-brand-notice-icon {
+	width: 22px;
+	height: 22px;
 	flex-shrink: 0;
-	color: #1e3a5f;
+	color: #071c2c;
 }
-#sitefort-setup-notice .sitefort-setup-notice-body {
+.sitefort-brand-notice .sitefort-brand-notice-body {
 	flex: 1;
 	min-width: 0;
 }
-#sitefort-setup-notice .sitefort-setup-notice-title {
+.sitefort-brand-notice .sitefort-brand-notice-title {
 	font-weight: 600;
 	color: #111827;
 	font-size: 13px;
 }
-#sitefort-setup-notice .sitefort-setup-notice-copy {
+.sitefort-brand-notice .sitefort-brand-notice-copy {
 	color: #6b7280;
 	font-size: 13px;
 	margin-left: 8px;
 }
-#sitefort-setup-notice .sitefort-setup-notice-action {
+.sitefort-brand-notice .sitefort-brand-notice-action {
 	flex-shrink: 0;
 	display: inline-flex;
 	align-items: center;
@@ -70,12 +70,12 @@
 	text-decoration: none;
 	line-height: 1.4;
 }
-#sitefort-setup-notice .sitefort-setup-notice-action:hover,
-#sitefort-setup-notice .sitefort-setup-notice-action:focus {
+.sitefort-brand-notice .sitefort-brand-notice-action:hover,
+.sitefort-brand-notice .sitefort-brand-notice-action:focus {
 	background: #162d4a;
 	color: #fff;
 }
-#sitefort-setup-notice .sitefort-setup-notice-dismiss {
+.sitefort-brand-notice .sitefort-brand-notice-dismiss {
 	flex-shrink: 0;
 	background: none;
 	border: none;
@@ -85,11 +85,11 @@
 	line-height: 1;
 	border-radius: 3px;
 }
-#sitefort-setup-notice .sitefort-setup-notice-dismiss:hover,
-#sitefort-setup-notice .sitefort-setup-notice-dismiss:focus {
+.sitefort-brand-notice .sitefort-brand-notice-dismiss:hover,
+.sitefort-brand-notice .sitefort-brand-notice-dismiss:focus {
 	color: #374151;
 }
-#sitefort-setup-notice .sitefort-setup-notice-dismiss-icon {
+.sitefort-brand-notice .sitefort-brand-notice-dismiss-icon {
 	width: 16px;
 	height: 16px;
 	display: block;
@@ -113,12 +113,12 @@
 	margin: 0.75em 0 0.75em auto;
 }
 @media screen and (max-width: 782px) {
-	#sitefort-setup-notice.sitefort-setup-notice {
+	div.sitefort-brand-notice {
 		align-items: flex-start;
 		flex-wrap: wrap;
 		margin-right: 12px;
 	}
-	#sitefort-setup-notice .sitefort-setup-notice-copy {
+	.sitefort-brand-notice .sitefort-brand-notice-copy {
 		display: block;
 		margin: 4px 0 0;
 	}

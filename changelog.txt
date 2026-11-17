@@ -1,4 +1,13 @@
 == Changelog ==
+
+= 2.1.0 - 2026-11-17 =
+* Added Exploit Protection to block attacks targeting selected known WordPress, plugin, and theme vulnerabilities, along with common exploit payloads.
+* Consolidated malicious scanner detection and repeat-offender blocking under Exploit Protection.
+* Added a targeted allow action in Firewall Activity for incorrectly blocked requests.
+* Fixed scan results showing old "Modified file" findings after a plugin, theme or WordPress update.
+* Repair now stops if the plugin or theme was updated after the scan, so it can't restore a file from the older version.
+* Fixed scans failing to save results on sites with older database servers, which also prevented findings from being ignored.
+
 = 2.0.5 - 2026-11-04 =
 * Made license activation and email verification clearer and easier to use.
 * Updated the SiteFort logo in the admin menu, block pages and emails.

@@ -34,6 +34,7 @@ class NotificationService {
 			'reason' => __( 'Reason', 'sitefort' ), 'user_agent' => __( 'User agent', 'sitefort' ),
 			'digest_period' => __( 'Digest period', 'sitefort' ), 'total_blocks' => __( 'Total blocks', 'sitefort' ),
 			'top_attack_types' => __( 'Top attack types', 'sitefort' ),
+			'protection_rule' => __( 'Protection rule', 'sitefort' ), 'request' => __( 'Request', 'sitefort' ),
 		];
 		$normalized = strtolower( str_replace( ' ', '_', $key ) );
 		// Unknown extension/provider keys are data, not gettext catalog keys.

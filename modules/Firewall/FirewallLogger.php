@@ -9,6 +9,9 @@ use SiteFort\Core\Database\SchemaInspector;
 use SiteFort\Includes\GuardedDataFile;
 use SiteFort\Includes\RequestInput;
 use SiteFort\Includes\InstallationScope;
+use SiteFort\Modules\Firewall\ExploitProtection\ExploitCounters;
+use SiteFort\Modules\Firewall\ExploitProtection\ExploitFollowUp;
+use SiteFort\Modules\Firewall\ExploitProtection\ExploitOverrides;
 
 if ( ! defined( 'ABSPATH' ) ) {
     exit;
@@ -60,6 +63,10 @@ class FirewallLogger {
 
     private static bool $table_missing_logged = false;
 
+    private static ?bool $has_rule_ref = null;
+
+    private static int $imported_virtual_patches = 0;
+
     private static ?string $table_context_prefix = null;
 
     /**
@@ -73,6 +80,8 @@ class FirewallLogger {
         'Sensitive Path'            => 'warning',
         'Sensitive Path Escalation' => 'warning',
         'Scanner Probe'             => 'warning',
+        'Exploit Protection'            => 'warning',
+        'Exploit Protection Escalation' => 'warning',
         'Login Lockout'             => 'warning',
         'XML-RPC'             => 'warning',
         'REST API Block'      => 'info',
@@ -146,6 +155,16 @@ class FirewallLogger {
         self::$table_ready           = false;
         self::$schema_ready          = false;
         self::$table_missing_logged  = false;
+        self::$has_rule_ref          = null;
+    }
+
+    /** Separate from is_schema_current(), so a failed ALTER loses only the rule reference. */
+    public static function has_rule_ref(): bool {
+        self::sync_table_context();
+        if ( self::$has_rule_ref === null ) {
+            self::$has_rule_ref = self::is_schema_current() && SchemaInspector::has_columns( self::table_name(), [ 'rule_ref', 'rule_flags', 'rule_endpoint' ] );
+        }
+        return self::$has_rule_ref;
     }
 
     /** Reset table state when the installation table prefix changes. */
@@ -223,9 +242,10 @@ class FirewallLogger {
      *     @type string $site_url    Site URL (unused here, kept for hook compat).
      * }
      */
-    public static function log( array $data ): void {
-        if ( ! self::is_table_ready() ) {
-            return;
+    public static function log( array $data ): int {
+        // Replayed by the follow-up worker; the row already exists.
+        if ( ! empty( $data['recorded'] ) || ! self::is_table_ready() ) {
+            return 0;
         }
 
         global $wpdb;
@@ -242,26 +262,25 @@ class FirewallLogger {
         $user_agent  = mb_substr( self::server_value( 'HTTP_USER_AGENT' ), 0, 500, 'UTF-8' );
         $http_method = mb_substr( self::server_value( 'REQUEST_METHOD', 'GET' ), 0, 10, 'UTF-8' );
 
+        $row = [
+            'event_time'  => time(),
+            'ip_address'  => (string) ( $data['ip'] ?? '' ),
+            'request_uri' => $request_uri,
+            'http_method' => $http_method,
+            'http_status' => $http_status,
+            'attack_type' => $attack_type,
+            'user_agent'  => $user_agent,
+            'user_id'     => array_key_exists( 'user_id', $data ) ? (int) $data['user_id'] : get_current_user_id(),
+            'blog_id'     => get_current_blog_id(),
+        ] + self::rule_columns( $data );
         // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery -- Inserts a single event row into a plugin-owned table.
-        $result = $wpdb->insert(
-            $table,
-            [
-                'event_time'  => time(),
-                'ip_address'  => (string) ( $data['ip'] ?? '' ),
-                'request_uri' => $request_uri,
-                'http_method' => $http_method,
-                'http_status' => $http_status,
-                'attack_type' => $attack_type,
-                'user_agent'  => $user_agent,
-                'user_id'     => get_current_user_id(),
-                'blog_id'     => get_current_blog_id(),
-            ],
-            [ '%d', '%s', '%s', '%s', '%d', '%s', '%s', '%d', '%d' ]
-        );
+        $result = $wpdb->insert( $table, $row, self::formats( $row ) );
 
         if ( $result === false && ! empty( $wpdb->last_error ) ) {
             sitefort_log( 'SiteFort Firewall: failed to write firewall event - ' . $wpdb->last_error );
         }
+
+        return $result === false ? 0 : (int) $wpdb->insert_id;
     }
 
     /**
@@ -568,6 +587,7 @@ class FirewallLogger {
         }
 
         $remaining_capacity = 500;
+        self::$imported_virtual_patches = 0;
 
         foreach ( $sources as $source ) {
             [ $processed, $remaining ] = self::import_waf_source_payload(
@@ -581,6 +601,10 @@ class FirewallLogger {
             if ( $remaining_capacity <= 0 ) {
                 break;
             }
+        }
+
+        if ( self::$imported_virtual_patches > 0 ) {
+            ExploitFollowUp::schedule( 5 );
         }
     }
 
@@ -617,6 +641,10 @@ class FirewallLogger {
             if ( self::WAF_INSERT_DEFER === $status ) {
                 $remaining_lines = array_slice( $lines, $index );
                 break;
+            }
+            // Deferred lines are read again, so count only consumed ones.
+            if ( $entry['vpatch'] !== [] ) {
+                ExploitCounters::add( $entry['vpatch'], (int) $entry['event_time'] );
             }
 
             if ( self::WAF_INSERT_OK === $status ) {
@@ -691,6 +719,10 @@ class FirewallLogger {
             if ( is_array( $decoded ) ) {
                 $reason = trim( (string) ( $decoded['reason'] ?? '' ) );
                 if ( $reason === '' ) {
+                    // A Gate count-only line.
+                    if ( is_array( $decoded['vpatch'] ?? null ) && is_numeric( $decoded['timestamp'] ?? null ) ) {
+                        ExploitCounters::add( $decoded['vpatch'], (int) $decoded['timestamp'] );
+                    }
                     return null;
                 }
 
@@ -725,6 +757,10 @@ class FirewallLogger {
                 }
 
                 return [
+                    'vpatch'      => is_array( $decoded['vpatch'] ?? null ) ? $decoded['vpatch'] : [],
+                    'rule_ref'    => (string) ( $decoded['rule_ref'] ?? '' ),
+                    'rule_flags'  => (int) ( $decoded['rule_flags'] ?? 0 ),
+                    'rule_endpoint' => (string) ( $decoded['rule_endpoint'] ?? '' ),
                     'event_time'  => $event_time,
                     'ip_address'  => (string) ( $decoded['ip'] ?? '' ),
                     'request_uri' => $request_uri,
@@ -774,24 +810,24 @@ class FirewallLogger {
                 $user_agent = 'WAF Bootstrap';
             }
 
+            $row = [
+                'event_time'  => (int) $entry['event_time'],
+                'ip_address'  => (string) $entry['ip_address'],
+                'request_uri' => mb_substr( (string) $entry['request_uri'], 0, 500, 'UTF-8' ),
+                'http_method' => mb_substr( $http_method, 0, 10, 'UTF-8' ),
+                'http_status' => (int) $entry['http_status'],
+                'attack_type' => mb_substr( (string) $entry['attack_type'], 0, 100, 'UTF-8' ),
+                'user_agent'  => mb_substr( $user_agent, 0, 500, 'UTF-8' ),
+                'user_id'     => 0,
+                'blog_id'     => $target_blog_id,
+            ] + self::rule_columns( $entry );
             // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery -- Inserts imported WAF log rows into a plugin-owned table.
-            $result = $wpdb->insert(
-                self::table_name(),
-                [
-                    'event_time'  => (int) $entry['event_time'],
-                    'ip_address'  => (string) $entry['ip_address'],
-                    'request_uri' => mb_substr( (string) $entry['request_uri'], 0, 500, 'UTF-8' ),
-                    'http_method' => mb_substr( $http_method, 0, 10, 'UTF-8' ),
-                    'http_status' => (int) $entry['http_status'],
-                    'attack_type' => mb_substr( (string) $entry['attack_type'], 0, 100, 'UTF-8' ),
-                    'user_agent'  => mb_substr( $user_agent, 0, 500, 'UTF-8' ),
-                    'user_id'     => 0,
-                    'blog_id'     => $target_blog_id,
-                ],
-                [ '%d', '%s', '%s', '%s', '%d', '%s', '%s', '%d', '%d' ]
-            );
+            $result = $wpdb->insert( self::table_name(), $row, self::formats( $row ) );
 
             if ( $result !== false ) {
+                if ( $row['attack_type'] === 'Exploit Protection' ) {
+                    self::$imported_virtual_patches++;
+                }
                 return self::WAF_INSERT_OK;
             }
 
@@ -809,6 +845,26 @@ class FirewallLogger {
                 self::sync_table_context();
             }
         }
+    }
+
+    /** @return array<string,int|string> */
+    private static function rule_columns( array $data ): array {
+        $rule_ref = (string) ( $data['rule_ref'] ?? '' );
+        if ( $rule_ref === '' || ! self::has_rule_ref() ) {
+            return [];
+        }
+        return [
+            'rule_ref'      => substr( (string) preg_replace( '/[^A-Za-z0-9_.#\-\[\]]/', '', $rule_ref ), 0, 100 ),
+            'rule_flags'    => max( 0, min( 255, (int) ( $data['rule_flags'] ?? 0 ) ) ),
+            'rule_endpoint' => substr( ExploitOverrides::endpoints( [ (string) ( $data['rule_endpoint'] ?? '' ) ] )[0] ?? '', 0, 220 ),
+        ];
+    }
+
+    /** @return string[] */
+    private static function formats( array $row ): array {
+        return array_map( static function ( $value ): string {
+            return is_int( $value ) ? '%d' : '%s';
+        }, array_values( $row ) );
     }
 
     // Connection-class errors retry; a data error means the row is bad and gets skipped.

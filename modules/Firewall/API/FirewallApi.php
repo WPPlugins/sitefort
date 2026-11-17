@@ -22,6 +22,8 @@ use SiteFort\Modules\Firewall\FirewallSettings;
 use SiteFort\Modules\Firewall\GeoIP\GeoIPService;
 use SiteFort\Modules\Firewall\GeoIP\MaxMindDownloader;
 use SiteFort\Modules\Firewall\LockoutManager;
+use SiteFort\Modules\Firewall\ExploitProtection\ExploitApi;
+use SiteFort\Modules\Firewall\ExploitProtection\ExploitGuard;
 
 use WP_REST_Server;
 use WP_REST_Request;
@@ -36,7 +38,7 @@ class FirewallApi {
     // Country codes are cosmetic; cap lookups so a slow disk can't slow the log.
     private const GEOIP_MAX_LOOKUPS = 100;
     private const GEOIP_TIME_BUDGET = 0.05;
-    private const EVENT_COLUMNS = 'id, blog_id, event_time, ip_address, request_uri, http_method, http_status, attack_type, user_agent';
+    private const EVENT_COLUMNS = 'id, blog_id, event_time, ip_address, request_uri, http_method, http_status, attack_type, user_agent, user_id, rule_ref, rule_flags, rule_endpoint';
 
     public function register_routes() {
         // --- Existing routes ---
@@ -270,6 +272,7 @@ class FirewallApi {
                 'callback'            => [ $this, 'get_events' ],
                 'permission_callback' => [ $this, 'check_permission' ],
                 'args'                => array_merge( self::event_filter_args(), [
+                    'event_id' => [ 'type' => 'integer', 'default' => 0, 'minimum' => 0 ],
                     'per_page' => [ 'type' => 'integer', 'default' => 50, 'minimum' => 1, 'maximum' => 200 ],
                     'page'     => [ 'type' => 'integer', 'default' => 1,  'minimum' => 1 ],
                     'group'    => [ 'type' => 'boolean', 'default' => false ],
@@ -386,14 +389,14 @@ class FirewallApi {
         return [
             'rate_limit_requests'      => (int) ( $settings['rate_limit_requests'] ?? 60 ),
             'rate_limit_404'           => (int) ( $settings['rate_limit_404'] ?? 10 ),
-            'sensitive_path_threshold' => (int) ( $settings['sensitive_path_threshold'] ?? 3 ),
-            'sensitive_path_window'    => (int) ( $settings['sensitive_path_window'] ?? 600 ),
+            'attack_strike_threshold'  => (int) ( $settings['attack_strike_threshold'] ?? 3 ),
+            'attack_strike_window'     => (int) ( $settings['attack_strike_window'] ?? 600 ),
         ];
     }
 
     /** @param array<string,mixed> $row */
     private static function event_item( array $row ): array {
-        return [
+        $item = [
             'id'          => (int) $row['id'],
             'blog_id' => (int) ( $row['blog_id'] ?? 0 ),
             'timestamp'   => gmdate( 'Y-m-d\TH:i:s\Z', (int) $row['event_time'] ),
@@ -405,6 +408,12 @@ class FirewallApi {
             'attack_type' => (string) $row['attack_type'],
             'user_agent'  => (string) $row['user_agent'],
         ];
+        if ( in_array( (string) $row['attack_type'], [ ExploitGuard::ATTACK_TYPE, 'Sensitive Path', 'Scanner Probe' ], true ) ) {
+            $item['rule_ref']      = (string) ( $row['rule_ref'] ?? '' );
+            $item['rule_endpoint'] = (string) ( $row['rule_endpoint'] ?? '' );
+            $item['exploit_action'] = ExploitApi::event_action( $row );
+        }
+        return $item;
     }
 
     /**
@@ -444,6 +453,11 @@ class FirewallApi {
         $offset   = ( $page - 1 ) * $per_page;
 
         [ $where_sql, $params ] = self::event_filter_where( $request );
+        $event_id = (int) $request->get_param( 'event_id' );
+        if ( $event_id > 0 ) {
+            $where_sql .= ' AND id = %d';
+            $params[]   = $event_id;
+        }
         $columns = self::EVENT_COLUMNS;
 
         // phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.PreparedSQL.InterpolatedNotPrepared,WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare,WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber,PluginCheck.Security.DirectDB.UnescapedDBParameter

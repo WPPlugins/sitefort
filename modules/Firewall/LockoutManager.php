@@ -138,18 +138,21 @@ class LockoutManager {
         foreach ( array_diff( $manual, $old_manual ) as $entry ) {
             $rejection = ProtectedNetworkGuard::describe_block_rejection( $entry );
             if ( $rejection !== null ) {
-                throw new \InvalidArgumentException( (string) $rejection['message'] );
+                // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- Returned as structured command data, never rendered here.
+                throw new \InvalidArgumentException( sanitize_text_field( (string) $rejection['message'] ) );
             }
         }
         foreach ( $allow as $entry ) {
             $overlap = $this->find_overlapping_entry( $entry, $manual );
             if ( $overlap !== null ) {
-                throw new \InvalidArgumentException( sprintf(
+                $message = sprintf(
                     /* translators: 1: allowlist entry, 2: conflicting block rule. */
                     __( 'Allowlist entry %1$s conflicts with block rule %2$s.', 'sitefort' ),
-                    $entry,
-                    $overlap
-                ) );
+                    sanitize_text_field( $entry ),
+                    sanitize_text_field( $overlap )
+                );
+                // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- Returned as structured command data, never rendered here.
+                throw new \InvalidArgumentException( $message );
             }
         }
 

@@ -36,7 +36,7 @@ final class RuleEngine {
 		'unknown_automation_block',
 	];
 
-	// search_friendly: malicious only. balanced: + secondary AI + scripted clients. strict: + unknown automation.
+	// Scanner fingerprints have their own switch. search_friendly: scripts and empty UAs. balanced: + scraping AI. strict: + unknown automation.
 	
 	// Allowed by default search engine.
 	private const SEARCH_ENGINE_PATTERNS = [
@@ -169,29 +169,6 @@ final class RuleEngine {
 		'htmlunit', 'triflejs', 'jsdom',
 	];
 
-	// Blocked in every profile. '#...#' entries are word-bounded regexes.
-	private const MALICIOUS_SIGNATURES = [
-		'acunetix', 'nikto', 'sqlmap', 'wpscan',
-		'nessus', 'openvas', 'qualys',
-		'webinspect', 'appscan', 'netsparker',
-		'#\bvega/\d#', 'wapiti', 'arachni', 'skipfish', 'w3af',
-		'detectify', 'probely', 'rapidapi-scanner',
-		'nmap scripting engine', 'masscan', 'zgrab', 'rustscan', 'zmap',
-		'gobuster', 'feroxbuster', 'dirbuster', '#\bdirb\b#', 'ffuf', 'wfuzz',
-		'dirsearch', '#\bkatana\b#', 'httpx-scanner',
-		'whatweb', 'httprint', 'wappalyzer-scanner',
-		'metasploit', 'burpsuite', 'burp suite', 'owasp zap', 'zaproxy',
-		'havij', 'commix', 'fimap', 'xsser',
-		'zmeu', 'censysinspect', 'shodan',
-		'project-discovery', 'projectdiscovery',
-		'bitsight', 'securitytrails-scanner',
-		'#\bvuln#', '#\bexploit\b#', '#\bpwn\b#', '#\bhack\b#',
-		'jaascois', '#\bgrabber\b#', 'indy library', 'python-nmap', 'masscan-ng',
-		'#\bnuclei\b#', 'interactsh', 'pdtm', 'gospider', 'hakrawler',
-		'#\bgau\b#', 'waybackurls', 'subfinder', '#\bamass\b#', 'altdns',
-		'linkfinder', 'getallurls',
-	];
-
 	public static function sanitize_profile( string $profile ): string {
 		$profile = strtolower( trim( $profile ) );
 		return in_array( $profile, self::get_valid_profiles(), true ) ? $profile : self::PROFILE_BALANCED;
@@ -311,7 +288,7 @@ final class RuleEngine {
 	}
 
 	public static function classify_user_agent( string $ua, array $policy = [] ): string {
-		$ua = strtolower( trim( $ua ) );
+		$ua = strtolower( trim( substr( $ua, 0, 4096 ) ) );
 		if ( $ua === '' ) {
 			return self::CLASS_MISSING_UA;
 		}
@@ -324,7 +301,11 @@ final class RuleEngine {
 			return self::CLASS_TRUSTED_OVERRIDE;
 		}
 
-		foreach ( self::get_user_agent_matchers() as $class => $patterns ) {
+		$scanner_allowed = in_array( $ua, (array) ( $policy['scanner_probe_allowed_user_agents'] ?? [] ), true );
+		foreach ( self::get_user_agent_matchers( $policy ) as $class => $patterns ) {
+			if ( $class === self::CLASS_MALICIOUS_SCANNER && $scanner_allowed ) {
+				continue;
+			}
 			if ( self::contains_any( $ua, $patterns ) ) {
 				return $class;
 			}
@@ -334,6 +315,18 @@ final class RuleEngine {
 	}
 
 	public static function get_bot_policy_source( array $policy, string $bot_class ): ?string {
+		if ( $bot_class === self::CLASS_MALICIOUS_SCANNER ) {
+			$scanner_enabled = array_key_exists( 'scanner_probe_enabled', $policy )
+				? ! empty( $policy['scanner_probe_enabled'] )
+				: ! empty( $policy['bot_policy_enabled'] );
+			return $scanner_enabled ? 'malicious_bot_signature' : null;
+		}
+		if (
+			! empty( $policy['block_ai_training_crawlers'] )
+			&& ( $bot_class === self::CLASS_AI_TRAINING_CRAWLER || $bot_class === self::CLASS_AI_CRAWLER )
+		) {
+			return 'ai_training_crawler_block';
+		}
 		if ( empty( $policy['bot_policy_enabled'] ) ) {
 			return null;
 		}
@@ -342,14 +335,6 @@ final class RuleEngine {
 		$block_map = self::get_profile_block_map( $profile );
 		if ( isset( $block_map[ $bot_class ] ) ) {
 			return $block_map[ $bot_class ];
-		}
-
-		// Toggle also covers the data-scraping AI class (CCBot, Bytespider), so Basic catches them too.
-		if (
-			! empty( $policy['block_ai_training_crawlers'] )
-			&& ( $bot_class === self::CLASS_AI_TRAINING_CRAWLER || $bot_class === self::CLASS_AI_CRAWLER )
-		) {
-			return 'ai_training_crawler_block';
 		}
 
 		return null;
@@ -756,20 +741,28 @@ final class RuleEngine {
 		];
 	}
 
+	// Catalog patterns are untrusted at runtime; PCRE limits contain a bad one.
+	public static function bounded_regex_match( string $pattern, string $subject ): bool {
+		return $pattern !== '' && $pattern[0] === '#' && strlen( $pattern ) <= 512
+			&& @preg_match( '#(*LIMIT_MATCH=20000)(*LIMIT_DEPTH=500)' . substr( $pattern, 1 ), $subject ) === 1;
+	}
+
 	private static function contains_any( string $ua, array $patterns ): bool {
-		foreach ( $patterns as $pattern ) {
+		foreach ( $patterns as $matcher ) {
+			// Local bot classes use strings (or #regex#); catalog matchers state which form they use.
+			$pattern = is_array( $matcher ) ? (string) ( $matcher['pattern'] ?? '' ) : (string) $matcher;
 			if ( $pattern === '' ) {
 				continue;
 			}
 
-			if ( $pattern[0] === '#' ) {
-				if ( preg_match( $pattern, $ua ) === 1 ) {
+			if ( is_array( $matcher ) ? ( $matcher['match'] ?? '' ) === 'regex' : $pattern[0] === '#' ) {
+				if ( self::bounded_regex_match( $pattern, $ua ) ) {
 					return true;
 				}
 				continue;
 			}
 
-			if ( str_contains( $ua, $pattern ) ) {
+			if ( str_contains( $ua, strtolower( $pattern ) ) ) {
 				return true;
 			}
 		}
@@ -778,9 +771,14 @@ final class RuleEngine {
 	}
 
 	// Higher-risk classes are matched first.
-	private static function get_user_agent_matchers(): array {
+	private static function get_user_agent_matchers( array $policy = [] ): array {
+		$scanner_patterns_expire = (int) ( $policy['scanner_probe_patterns_expires_at'] ?? 0 );
+		$scanner_patterns = ( $scanner_patterns_expire === 0 || $scanner_patterns_expire > time() )
+			&& array_key_exists( 'scanner_probe_patterns', $policy ) && is_array( $policy['scanner_probe_patterns'] )
+			? $policy['scanner_probe_patterns']
+			: [];
 		return [
-			self::CLASS_MALICIOUS_SCANNER => self::MALICIOUS_SIGNATURES,
+			self::CLASS_MALICIOUS_SCANNER => $scanner_patterns,
 			self::CLASS_POPULAR_AI_CRAWLER => self::POPULAR_AI_PATTERNS,
 			self::CLASS_AI_TRAINING_CRAWLER => self::AI_TRAINING_CRAWLER_PATTERNS,
 			self::CLASS_AI_CRAWLER => self::AI_PATTERNS,
@@ -797,11 +795,11 @@ final class RuleEngine {
 		switch ( $profile ) {
 			case self::PROFILE_SEARCH_FRIENDLY:
 				return [
-					self::CLASS_MALICIOUS_SCANNER => 'malicious_bot_signature',
+					self::CLASS_SCRIPTED_HTTP_CLIENT => 'scripted_http_client_block',
+					self::CLASS_MISSING_UA => 'missing_user_agent_block',
 				];
 			case self::PROFILE_STRICT:
 				return [
-					self::CLASS_MALICIOUS_SCANNER => 'malicious_bot_signature',
 					self::CLASS_AI_CRAWLER => 'ai_crawler_block',
 					self::CLASS_SCRIPTED_HTTP_CLIENT => 'scripted_http_client_block',
 					self::CLASS_UNKNOWN_AUTOMATION => 'unknown_automation_block',
@@ -809,7 +807,6 @@ final class RuleEngine {
 				];
 			default:
 				return [
-					self::CLASS_MALICIOUS_SCANNER => 'malicious_bot_signature',
 					self::CLASS_AI_CRAWLER => 'ai_crawler_block',
 					self::CLASS_SCRIPTED_HTTP_CLIENT => 'scripted_http_client_block',
 					self::CLASS_MISSING_UA => 'missing_user_agent_block',
@@ -837,7 +834,6 @@ final class RuleEngine {
 	// Per-profile category flags for the admin card, derived from the block map so it can't drift from enforcement.
 	public static function get_bot_policy_matrix(): array {
 		$category_classes = [
-			'hacking_tools'      => self::CLASS_MALICIOUS_SCANNER,
 			'data_scraping_bots' => self::CLASS_AI_CRAWLER,
 			'automated_scripts'  => self::CLASS_SCRIPTED_HTTP_CLIENT,
 			'unrecognized_bots'  => self::CLASS_UNKNOWN_AUTOMATION,

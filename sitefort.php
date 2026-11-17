@@ -2,8 +2,8 @@
 /**
  * Plugin Name:       SiteFort Security – Firewall, Malware Scanner & Hardening
  * Plugin URI:        https://securewp.net/wordpress-security-plugin/
- * Description:       Free WordPress security with dynamic bot detection, network threat intelligence, cloud-assisted malware scans, login security and vulnerability detection.
- * Version:           2.0.5
+ * Description:       Free WordPress security with dynamic bot detection, network threat intelligence, cloud-assisted malware scans, login security and exploit protection.
+ * Version:           2.1.0
  * Author:            Securewp
  * Author URI:        https://securewp.net
  * License:           GPL v2 or later
@@ -21,7 +21,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 
 require_once __DIR__ . '/vendor/autoload.php';
 
-define( 'SITEFORT_VERSION', '2.0.5' );
+define( 'SITEFORT_VERSION', '2.1.0' );
 define( 'SITEFORT_PLUGIN_SLUG', 'sitefort' );
 define( 'SITEFORT_TEXT_DOMAIN', 'sitefort' );
 define( 'SITEFORT_REST_NAMESPACE', 'sitefort/v1' );
@@ -94,6 +94,10 @@ if ( defined( 'WP_CLI' ) && WP_CLI ) {
 	\WP_CLI::add_command( 'sitefort 2fa', \SiteFort\Includes\CLI\TwoFactorCommand::class );
 }
 
+// Exploit Protection's in-WordPress stages run first at plugins_loaded, before SiteFort itself starts.
+if ( class_exists( 'SiteFort\\Modules\\Firewall\\ExploitProtection\\ExploitGuard' ) ) {
+	\SiteFort\Modules\Firewall\ExploitProtection\ExploitGuard::register();
+}
 add_action( 'plugins_loaded', 'sitefort_run_plugin' );
 // Register the bundled catalog after WordPress has established the locale.
 add_action( 'init', static function (): void {

@@ -30,7 +30,7 @@ class Installer {
 		'ignored_issues', 'quarantine_items', 'scan_runs', 'scan_status', 'settings',
 		'request_nonces', 'two_factor', 'two_factor_recovery_codes', 'two_factor_sessions',
 		'login_attempts', 'captcha_stats', 'rate_limits', 'blocklist', 'blocklist_ranges',
-		'waf_runtime', 'firewall_events',
+		'waf_runtime', 'firewall_events', 'vpatch_counts',
 	];
 	/** Tables a plugin reset keeps. It clears every other entry in TABLE_SUFFIXES. */
 	public const RESET_PRESERVED_TABLES = [
@@ -47,6 +47,9 @@ class Installer {
 		'sitefort_daily_event',
 		'sitefort_periodic_sync_retry',
 		'sitefort_entitlement_refresh',
+		'sitefort_exploit_sync',
+		'sitefort_exploit_maintain',
+		'sitefort_exploit_followup',
 		'sitefort_state_push',
 		'sitefort_keepalive',
 		'sitefort_state_dispatch',
@@ -127,6 +130,10 @@ class Installer {
 
 	public static function ensure_waf_runtime_table_schema(): void {
 		self::create_waf_runtime_table();
+	}
+
+	public static function ensure_vpatch_counts_table_schema(): void {
+		self::create_vpatch_counts_table();
 	}
 
 	public static function ensure_command_queue_table_schema(): void {
@@ -370,6 +377,7 @@ class Installer {
 		self::create_login_attempts_table();
 		self::create_captcha_stats_table();
 		self::create_rate_limits_table();
+		self::create_vpatch_counts_table();
 		self::ensure_command_queue_table_schema();
 		self::ensure_outbound_events_table_schema();
 		self::ensure_firewall_events_table_schema();
@@ -711,6 +719,24 @@ class Installer {
 		self::apply_table_schema( $table_name, $sql );
 	}
 
+	/** Exploit Protection outcome counts per hour, rule revision and outcome, until reported. */
+	private static function create_vpatch_counts_table(): void {
+		global $wpdb;
+
+		$table_name      = InstallationScope::table_prefix() . 'sitefort_vpatch_counts';
+		$charset_collate = SchemaInspector::validated_charset_collate( $wpdb );
+
+		$sql = "CREATE TABLE $table_name (
+			hour int(10) unsigned NOT NULL,
+			rule_ref varchar(64) NOT NULL,
+			outcome varchar(20) NOT NULL,
+			n int(10) unsigned NOT NULL DEFAULT 0,
+			PRIMARY KEY  (hour,rule_ref,outcome)
+		) $charset_collate;";
+
+		self::apply_table_schema( $table_name, $sql );
+	}
+
 	/**
 	 * Create request nonce table for inbound C2 replay protection.
 	 */
@@ -999,6 +1025,9 @@ class Installer {
             user_agent varchar(500) NOT NULL DEFAULT '',
             user_id bigint(20) unsigned NOT NULL DEFAULT 0,
             blog_id bigint(20) unsigned NOT NULL DEFAULT 1,
+            rule_ref varchar(100) NOT NULL DEFAULT '',
+            rule_flags tinyint(3) unsigned NOT NULL DEFAULT 0,
+            rule_endpoint varchar(220) NOT NULL DEFAULT '',
             PRIMARY KEY  (id),
             KEY idx_event_time (event_time),
             KEY idx_ip_address (ip_address(20)),

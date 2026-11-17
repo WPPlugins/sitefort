@@ -28,6 +28,10 @@ class LicenseManager {
         'scan.scheduled.enabled',
         'scan.monthly_credit',
         'repair.enabled',
+        'vpatch.enabled',
+        'vpatch.sync_interval_min',
+        'vpatch.halt',
+        'vpatch.policy_revision',
     ];
 
     public function __construct( array $settings ) {

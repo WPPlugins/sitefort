@@ -27,6 +27,14 @@ class WafRuntimeStore {
 
     private static bool $table_ready = false;
     private static ?string $context_prefix = null;
+    private static int $context_database_id = 0;
+
+    /** @var array<string,array<string,mixed>> */
+    private static array $read_cache = [];
+
+    // Misses too, so a repeated miss does not query again.
+    /** @var array<string,bool> */
+    private static array $read_cache_loaded = [];
 
     /** Commits related rows together; any failure keeps the old rows. */
     public static function atomic( callable $write ): bool {
@@ -81,17 +89,30 @@ class WafRuntimeStore {
         // phpcs:ignore WordPress.DB.DirectDatabaseQuery,WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Validated table and prepared runtime keys; one consistent statement snapshot.
         $rows = $wpdb->get_results( $wpdb->prepare( "SELECT `runtime_key`, `payload`, `payload_hash`, `expires_at` FROM {$table} WHERE `runtime_key` IN (" . implode( ',', array_fill( 0, count( $keys ), '%s' ) ) . ')', $keys ), ARRAY_A );
         $result = [];
+        $now    = time();
         foreach ( is_array( $rows ) ? $rows : [] as $row ) {
+            $key = isset( $row['runtime_key'] ) && is_string( $row['runtime_key'] ) ? $row['runtime_key'] : '';
+            if ( $key === '' || ! in_array( $key, $keys, true ) ) {
+                continue;
+            }
             $payload = $row['payload'] ?? null;
             $hash = $row['payload_hash'] ?? '';
             if ( ! is_string( $payload ) || ! is_string( $hash ) || strlen( $hash ) !== 64
                 || ! hash_equals( $hash, hash( 'sha256', $payload ) )
-                || ( (int) ( $row['expires_at'] ?? 0 ) > 0 && (int) $row['expires_at'] <= time() ) ) {
+                || ( (int) ( $row['expires_at'] ?? 0 ) > 0 && (int) $row['expires_at'] <= $now ) ) {
                 continue;
             }
             $decoded = json_decode( $payload, true );
             if ( is_array( $decoded ) ) {
-                $result[ (string) $row['runtime_key'] ] = $decoded;
+                $result[ $key ] = $decoded;
+            }
+        }
+        foreach ( $keys as $key ) {
+            self::$read_cache_loaded[ $key ] = true;
+            if ( isset( $result[ $key ] ) ) {
+                self::$read_cache[ $key ] = $result[ $key ];
+            } else {
+                unset( self::$read_cache[ $key ] );
             }
         }
         return $result;
@@ -143,7 +164,12 @@ class WafRuntimeStore {
         }
 
         // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.PreparedSQL.NotPrepared,PluginCheck.Security.DirectDB.UnescapedDBParameter -- Writes a targeted plugin-owned runtime payload.
-        return $wpdb->query( $sql ) !== false;
+        $stored = $wpdb->query( $sql ) !== false;
+        if ( $stored ) {
+            // Invalidate, not replace: an atomic() rollback may undo this write.
+            unset( self::$read_cache[ $key ], self::$read_cache_loaded[ $key ] );
+        }
+        return $stored;
     }
 
     /**
@@ -181,7 +207,11 @@ class WafRuntimeStore {
         }
 
         // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.PreparedSQL.NotPrepared,PluginCheck.Security.DirectDB.UnescapedDBParameter -- Deletes a targeted plugin-owned runtime payload.
-        return $wpdb->query( $sql ) !== false;
+        $deleted = $wpdb->query( $sql ) !== false;
+        if ( $deleted ) {
+            unset( self::$read_cache[ $key ], self::$read_cache_loaded[ $key ] );
+        }
+        return $deleted;
     }
 
     /**
@@ -196,11 +226,16 @@ class WafRuntimeStore {
             return $default;
         }
 
+        if ( isset( self::$read_cache_loaded[ $key ] ) ) {
+            return self::$read_cache[ $key ] ?? $default;
+        }
+
         try {
             $table_name = self::table_name();
         } catch ( \InvalidArgumentException $e ) {
             return $default;
         }
+        self::$read_cache_loaded[ $key ] = true;
 
         if ( ! SchemaInspector::table_exists( $table_name ) ) {
             return $default;
@@ -232,18 +267,21 @@ class WafRuntimeStore {
         }
 
         $expires_at = (int) ( $row['expires_at'] ?? 0 );
-        if ( $expires_at > 0 && $expires_at < time() ) {
+        if ( $expires_at > 0 && $expires_at <= time() ) {
             return $default;
         }
 
         $payload_hash = isset( $row['payload_hash'] ) && is_string( $row['payload_hash'] ) ? $row['payload_hash'] : '';
-        if ( $payload_hash !== '' && ! hash_equals( $payload_hash, hash( 'sha256', $payload ) ) ) {
+        if ( strlen( $payload_hash ) !== 64 || ! hash_equals( $payload_hash, hash( 'sha256', $payload ) ) ) {
             return $default;
         }
 
         $decoded = json_decode( $payload, true );
-
-        return is_array( $decoded ) ? $decoded : $default;
+        if ( is_array( $decoded ) ) {
+            self::$read_cache[ $key ] = $decoded;
+            return $decoded;
+        }
+        return $default;
     }
 
     public static function ensure_table(): bool {
@@ -329,12 +367,17 @@ class WafRuntimeStore {
     }
 
     private static function sync_context(): void {
+        global $wpdb;
         $prefix = InstallationScope::table_prefix();
-        if ( self::$context_prefix === $prefix ) {
+        $database_id = is_object( $wpdb ) ? spl_object_id( $wpdb ) : 0;
+        if ( self::$context_prefix === $prefix && self::$context_database_id === $database_id ) {
             return;
         }
 
         self::$context_prefix = $prefix;
+        self::$context_database_id = $database_id;
         self::$table_ready    = false;
+        self::$read_cache     = [];
+        self::$read_cache_loaded = [];
     }
 }

@@ -182,6 +182,10 @@ class Entitlements {
 			\SiteFort\Modules\WhiteLabel\WhiteLabel::sync_for_license_state( CloudSettings::get_all() );
 		}
 
+		if ( class_exists( '\\SiteFort\\Modules\\Firewall\\ExploitProtection\\ExploitFeed' ) ) {
+			\SiteFort\Modules\Firewall\ExploitProtection\ExploitFeed::reconcile();
+		}
+
 		if ( $previous_plan !== $plan ) {
 			self::record_plan_transition( $previous_plan, $plan, $announce );
 		}

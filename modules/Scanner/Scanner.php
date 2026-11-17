@@ -77,8 +77,7 @@ class Scanner extends Module {
         }
         Service\QuarantineCleanupService::register();
 
-        // Cache invalidation hooks for checksum updates
-        // When a plugin/theme is updated, its checksum cache must be cleared to prevent false positives
+        // Invalidate checksum caches after plugin or theme updates.
         add_action( 'upgrader_process_complete', [ $this, 'invalidate_checksum_caches' ], 10, 2 );
         add_action( 'activated_plugin', [ $this, 'invalidate_plugin_checksum' ] );
         add_action( 'switch_theme', [ $this, 'invalidate_theme_checksum' ] );
@@ -104,9 +103,6 @@ class Scanner extends Module {
         add_action( 'admin_init', [ $this, 'scanner_page_heartbeat' ] );
     }
 
-    /**
-     * Scanner page heartbeat.
-     */
     public function scanner_page_heartbeat() {
         // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- read-only current page routing check.
         $page = sanitize_text_field( $this->read_input_scalar_payload( INPUT_GET, 'page' ) );
@@ -114,7 +110,8 @@ class Scanner extends Module {
             return;
         }
 
-        if ( wp_doing_ajax() ) {
+        // admin_init also fires for logged-out admin-post.php requests.
+        if ( wp_doing_ajax() || ! Capabilities::can_manage_plugin() ) {
             return;
         }
 
@@ -1060,11 +1057,7 @@ class Scanner extends Module {
                 $resolved_type    = $file_info['type'] ?? $resolved_type;
                 $resolved_slug    = $file_info['slug'] ?? $resolved_slug;
                 $resolved_locale  = $stored_locale !== '' ? $stored_locale : (string) ( $file_info['locale'] ?? '' );
-                // Prefer the version stored at scan time. If a plugin was updated between scan
-                // and repair, using the current version would cause IntelEngine to return the
-                // new version's file while $expected_hash still references the old version,
-                // causing a client-side integrity mismatch. Stored version is empty for issues
-                // created before this field was added; fall back to the current resolved version.
+                // The scan-time version pairs with $expected_hash; RepairService refuses it once updated.
                 $resolved_version = $stored_version !== '' ? $stored_version : ( $file_info['version'] ?? $resolved_version );
 
                 if ( $resolved_type === 'plugin' && ! $resolved_version && ! function_exists( 'get_plugins' ) ) {
@@ -2423,11 +2416,20 @@ class Scanner extends Module {
                 if ( $scan_run && ! empty( $scan_run['component_status'] ) ) {
                     $frozen_status = $scan_run['component_status'];
                 }
+                $results_updated_at = is_array( $scan_run ) ? (int) ( $scan_run['finished_at'] ?? 0 ) : 0;
+                if ( $results_updated_at <= 0 ) {
+                    $results_updated_at = (int) \SiteFort\Includes\SettingsStore::get_field(
+                        \SiteFort\Includes\SettingsStore::COL_STATE,
+                        'last_scan_time',
+                        0
+                    );
+                }
 
                 wp_send_json_success( [
                     'active'       => false,
                     'scan_id'      => $published_id,
                     'status'       => $published_status,
+                    'results_updated_at' => $results_updated_at > 0 ? $results_updated_at : null,
                     'type'         => 'standard',
                     'progress'     => [
                         'processed'  => $total_active,

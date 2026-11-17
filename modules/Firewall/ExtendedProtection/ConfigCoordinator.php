@@ -29,8 +29,10 @@ final class ConfigCoordinator {
 			$effective_settings = FirewallConfigService::load_runtime_effective_settings();
 			$expected_config    = ConfigWriter::build_config( $effective_settings, true, false );
 			$stored_signature_missing = (string) InstallationScope::get_option( 'sitefort_waf_policy_signature', '' ) === '';
+			$filesystem_config_stale = ! Manager::should_use_managed_runtime_storage()
+				&& self::config_needs_refresh( $expected_config );
 
-			if ( $stored_signature_missing || self::config_needs_refresh( $expected_config ) || self::managed_runtime_config_needs_refresh( $expected_config ) ) {
+			if ( $stored_signature_missing || $filesystem_config_stale || self::managed_runtime_config_needs_refresh( $expected_config ) ) {
 				if ( ! ConfigWriter::write( $effective_settings, false ) ) {
 					return false;
 				}
@@ -40,7 +42,7 @@ final class ConfigCoordinator {
 
 			return $expected_signature !== ''
 				&& hash_equals( $expected_signature, (string) InstallationScope::get_option( 'sitefort_waf_policy_signature', '' ) )
-				&& ! self::config_needs_refresh( $expected_config )
+				&& ( Manager::should_use_managed_runtime_storage() || ! self::config_needs_refresh( $expected_config ) )
 				&& ! self::managed_runtime_config_needs_refresh( $expected_config );
 		} );
 

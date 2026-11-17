@@ -247,15 +247,19 @@ class ImportExport {
 
 	private function validate_envelope( array $data ): void {
 		if ( ! isset( $data['version'] ) || ! is_string( $data['version'] ) || ! preg_match( '/^\d+\.\d+(?:\.\d+)?(?:[-+][A-Za-z0-9.-]+)?$/D', $data['version'] ) ) {
+			// phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- Returned as REST error data, never rendered here.
 			throw new \InvalidArgumentException( __( 'Import version must be a valid version string.', 'sitefort' ) );
 		}
 		if ( explode( '.', $data['version'] )[0] !== explode( '.', SITEFORT_VERSION )[0] ) {
+			// phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- Returned as REST error data, never rendered here.
 			throw new \InvalidArgumentException( __( 'The import was created for a different major SiteFort version.', 'sitefort' ) );
 		}
 		if ( isset( $data['format_version'] ) && $data['format_version'] !== self::FORMAT_VERSION ) {
+			// phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- Returned as REST error data, never rendered here.
 			throw new \InvalidArgumentException( __( 'Unsupported configuration format version.', 'sitefort' ) );
 		}
 		if ( ! isset( $data['settings'] ) || ! is_array( $data['settings'] ) ) {
+			// phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- Returned as REST error data, never rendered here.
 			throw new \InvalidArgumentException( __( 'Settings must be an object.', 'sitefort' ) );
 		}
 	}
@@ -464,7 +468,8 @@ class ImportExport {
 	}
 
 	private function invalid( string $field ): void {
-		throw new \InvalidArgumentException( sprintf( /* translators: %s: settings field path from the import file. */ __( 'Invalid or lossy setting value: %s. No settings were changed.', 'sitefort' ), $field ) );
+		// phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- Returned as REST error data, never rendered here.
+		throw new \InvalidArgumentException( sprintf( /* translators: %s: settings field path from the import file. */ __( 'Invalid or lossy setting value: %s. No settings were changed.', 'sitefort' ), sanitize_text_field( $field ) ) );
 	}
 
 	/** Rejects entries the rule normalizers would drop. */
@@ -505,6 +510,7 @@ class ImportExport {
 			case SettingsStore::COL_HARDENING:
 				$clean = Hardening::sanitize_settings_patch( $patch );
 				if ( ! Hardening::validate_configuration_patch( $clean ) ) {
+					// phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- Returned as REST error data, never rendered here.
 					throw new \InvalidArgumentException( __( 'Hardening settings are incompatible with this site or require local CAPTCHA verification.', 'sitefort' ) );
 				}
 				$this->validate_roles( $clean['password_policy_roles'] ?? null );
@@ -597,6 +603,7 @@ class ImportExport {
 		$available = wp_roles()->roles;
 		foreach ( $roles as $role ) {
 			if ( ! isset( $available[ $role ] ) ) {
+				// phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- Returned as REST error data, never rendered here.
 				throw new \InvalidArgumentException( sprintf( /* translators: %s: WordPress role key. */ __( 'Role "%s" is unavailable on this site. No settings were changed.', 'sitefort' ), sanitize_text_field( $role ) ) );
 			}
 		}
@@ -623,7 +630,8 @@ class ImportExport {
 		} elseif ( $column === 'scanner' && ( $previous['schedule'] ?? null ) !== ( $next['schedule'] ?? null ) ) {
 			$result = \SiteFort\Modules\Scanner\Queue\ScanCron::reconcile_scheduled_scan( $next, null, true );
 			if ( is_wp_error( $result ) ) {
-				throw new \RuntimeException( $result->get_error_message() );
+				// phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- Returned as REST error data, never rendered here.
+				throw new \RuntimeException( sanitize_text_field( $result->get_error_message() ) );
 			}
 		}
 

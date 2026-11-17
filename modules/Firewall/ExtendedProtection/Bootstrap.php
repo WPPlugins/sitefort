@@ -159,8 +159,27 @@ function sitefort_waf_is_admin_recovery_request( array $config, string $ip ): bo
         }
 
         foreach ( (array) ( $recovery['prefix_paths'] ?? [] ) as $candidate ) {
-            $candidate = '/' . ltrim( strtolower( (string) $candidate ), '/' );
-            if ( $candidate !== '/' && str_starts_with( $request_path, $candidate ) ) {
+            $candidate = rtrim( '/' . ltrim( strtolower( (string) $candidate ), '/' ), '/' );
+            if ( $candidate !== '' && ( $request_path === $candidate || str_starts_with( $request_path, $candidate . '/' ) ) ) {
+                return true;
+            }
+        }
+    }
+
+    $query = sitefort_waf_request_uri_component( sitefort_waf_server_value( 'REQUEST_URI' ), 'query' );
+    if ( $query !== '' ) {
+        $query_args = [];
+        parse_str( $query, $query_args );
+        $route = is_scalar( $query_args['rest_route'] ?? null ) ? (string) $query_args['rest_route'] : '';
+        $route = '/' . trim( strtolower( str_replace( '\\', '/', $route ) ), '/' );
+        foreach ( explode( '/', trim( $route, '/' ) ) as $segment ) {
+            if ( $segment === '.' || $segment === '..' ) {
+                return false;
+            }
+        }
+        foreach ( (array) ( $recovery['rest_routes'] ?? [] ) as $candidate ) {
+            $candidate = '/' . trim( strtolower( (string) $candidate ), '/' );
+            if ( $candidate !== '/' && ( $route === $candidate || str_starts_with( $route, $candidate . '/' ) ) ) {
                 return true;
             }
         }
@@ -374,9 +393,16 @@ if (
         null
     );
 
-    if ( is_array( $sitefort_waf_state_config ) ) {
-        $sitefort_waf_config = $sitefort_waf_state_config;
-    }
+    // The DB row is authoritative in managed-runtime mode. Keeping a stale
+    // file policy after the row is removed would make a host-managed disable
+    // or emergency withdrawal ineffective until the file could be changed.
+    $sitefort_waf_config = is_array( $sitefort_waf_state_config )
+        ? $sitefort_waf_state_config
+        : false;
+}
+
+if ( ! is_array( $sitefort_waf_config ) ) {
+    return;
 }
 
 $sitefort_waf_policy_signature = (string) ( $sitefort_waf_config['policy_signature'] ?? '' );
@@ -394,6 +420,12 @@ $sitefort_waf_activation_probe = (
 
 $sitefort_waf_origin_mode = (string) ( $sitefort_waf_config['origin_enforcement_mode'] ?? 'pending_validation' );
 if ( $sitefort_waf_origin_mode !== 'enforce' ) {
+    // Content inspection needs no IP detection; without it the Gate skips IP exemptions and follow-ups.
+    if ( ! sitefort_waf_is_signed_server_verification_request( $sitefort_waf_config, $sitefort_waf_data_dir ) ) {
+        $sitefort_waf_peer = filter_var( sitefort_waf_server_value( 'REMOTE_ADDR' ), FILTER_VALIDATE_IP );
+        sitefort_waf_vpatch_gate( $sitefort_waf_config, $sitefort_waf_data_dir, is_string( $sitefort_waf_peer ) ? $sitefort_waf_peer : '', false );
+        unset( $sitefort_waf_peer );
+    }
     return;
 }
 
@@ -899,18 +931,15 @@ function sitefort_waf_normalize_ip( string $ip ): string {
  * @param string $ip      Resolved client IP to display.
  */
 function sitefort_waf_block( string $message, int $code = 403, string $ip = '' ): void {
-    // Try to locate block-page.php. When running from the plugin directory,
-    // it is one level up. When running as a copied bootstrap in the data dir,
-    // walk up to find the plugin's Firewall module directory.
-    $block_page = dirname( __DIR__ ) . '/block-page.php';
+    $block_page = defined( 'SITEFORT_WAF_BLOCK_PAGE_FILE' )
+        ? (string) constant( 'SITEFORT_WAF_BLOCK_PAGE_FILE' )
+        : dirname( __DIR__ ) . '/block-page.php';
     if ( ! is_file( $block_page ) ) {
-        // Fallback: the data dir lives at wp-content/sitefort-data; the plugin
-        // Firewall module is at wp-content/plugins/sitefort/modules/Firewall.
-        $sitefort_waf_candidate = dirname( __DIR__, 2 ) . '/plugins/sitefort/modules/Firewall/block-page.php';
+        $sitefort_waf_candidate = dirname( __DIR__ ) . '/plugins/sitefort/modules/Firewall/block-page.php';
         if ( is_file( $sitefort_waf_candidate ) ) {
             $block_page = $sitefort_waf_candidate;
         }
-        unset( $sitefort_waf_plugin_dir, $sitefort_waf_candidate );
+        unset( $sitefort_waf_candidate );
     }
     if ( is_file( $block_page ) ) {
         require_once $block_page;
@@ -951,9 +980,10 @@ function sitefort_waf_block( string $message, int $code = 403, string $ip = '' )
  * @param string $ip       Client IP address.
  * @param string $reason   Block reason.
  */
-function sitefort_waf_log( string $data_dir, string $ip, string $reason ): void {
+function sitefort_waf_log( string $data_dir, string $ip, string $reason, array $extra = [] ): void {
     global $sitefort_waf_config;
 
+    $rule_columns = $extra !== [] && ! empty( $sitefort_waf_config['vpatch']['schema'] );
     if (
         is_array( $sitefort_waf_config )
         && function_exists( 'sitefort_waf_db_log_event' )
@@ -964,20 +994,13 @@ function sitefort_waf_log( string $data_dir, string $ip, string $reason ): void 
             $data_dir,
             $ip,
             sitefort_waf_attack_type_from_reason( $reason ),
-            sitefort_waf_http_status_from_reason( $reason )
+            sitefort_waf_http_status_from_reason( $reason ),
+            $rule_columns ? (string) ( $extra['rule_ref'] ?? '' ) : '',
+            $rule_columns ? (int) ( $extra['rule_flags'] ?? 0 ) : 0,
+            $rule_columns ? (string) ( $extra['rule_endpoint'] ?? '' ) : ''
         )
     ) {
         return;
-    }
-
-    $log_file = $data_dir . '/waf-blocks.php';
-    $max_size = 1048576;
-
-    // Rotate if the log file exceeds the size limit.
-    if ( is_file( $log_file ) && @filesize( $log_file ) > $max_size ) {
-        $rotated = substr( $log_file, 0, -4 ) . '.' . gmdate( 'Ymd-His' ) . '.php';
-        // phpcs:ignore WordPress.WP.AlternativeFunctions.rename_rename -- Standalone pre-WordPress bootstrap rotates its own flat-file log before WordPress is loaded.
-        @rename( $log_file, $rotated );
     }
 
     $uri = sitefort_waf_server_value( 'REQUEST_URI' );
@@ -995,12 +1018,211 @@ function sitefort_waf_log( string $data_dir, string $ip, string $reason ): void 
             'host'        => sitefort_waf_server_value( 'HTTP_HOST' ),
             'method'      => strtoupper( sitefort_waf_server_value( 'REQUEST_METHOD' ) ?: 'GET' ),
             'user_agent'  => $user_agent,
-        ],
+        ] + $extra,
         JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE
     );
     if ( is_string( $payload ) && $payload !== '' ) {
-        sitefort_waf_append_guarded_payload( $log_file, $payload . "\n" );
+        sitefort_waf_append_log( $data_dir, $payload );
     }
+}
+
+/** Appends one line to the block log, rotating it past 1 MB. */
+function sitefort_waf_append_log( string $data_dir, string $payload ): void {
+    $log_file = $data_dir . '/waf-blocks.php';
+    if ( is_file( $log_file ) && @filesize( $log_file ) > 1048576 ) {
+        $rotated = substr( $log_file, 0, -4 ) . '.' . gmdate( 'Ymd-His' ) . '.php';
+        // phpcs:ignore WordPress.WP.AlternativeFunctions.rename_rename -- Standalone pre-WordPress bootstrap rotates its own flat-file log before WordPress is loaded.
+        @rename( $log_file, $rotated );
+    }
+    sitefort_waf_append_guarded_payload( $log_file, $payload . "\n" );
+}
+
+/** Exploit Protection Gate. A missing or broken engine switches off only Exploit Protection. */
+function sitefort_waf_vpatch_gate( array $config, string $data_dir, string $ip, bool $ip_validated ): void {
+    $vpatch = $config['vpatch'] ?? null;
+    // An older copy of this file skips the Gate; Guard then runs its rules inside WordPress.
+    if ( ! is_array( $vpatch ) || (int) ( $vpatch['abi'] ?? 0 ) !== 2 || (string) ( $vpatch['generation'] ?? '' ) === '' ) {
+        return;
+    }
+    $generation = (string) $vpatch['generation'];
+    // Read by ExploitGuard.
+    $GLOBALS['sitefort_vpatch_gate'] = [ 'generation' => $generation, 'relink' => false, 'set' => null, 'skipped' => '' ];
+    $off = (int) ( $vpatch['off'] ?? 0 );
+    if ( $off === 1 || $off > time() || sitefort_waf_vpatch_off( $data_dir ) ) {
+        $GLOBALS['sitefort_vpatch_gate']['skipped'] = 'off';
+        return;
+    }
+    if ( $ip_validated && $ip !== '' ) {
+        foreach ( (array) ( $vpatch['allowlisted_ips'] ?? [] ) as $entry ) {
+            if ( is_string( $entry ) && sitefort_waf_ip_matches( $ip, $entry ) ) {
+                $GLOBALS['sitefort_vpatch_gate']['skipped'] = 'allowlisted';
+                return;
+            }
+        }
+    }
+    $engine = (string) ( $vpatch['engine_file'] ?? '' );
+    if ( $engine === '' || ! is_file( $engine ) ) {
+        unset( $GLOBALS['sitefort_vpatch_gate'] );
+        return;
+    }
+
+    // Not yet defined when this runs before IP detection is validated.
+    if ( ! defined( 'SITEFORT_STANDALONE_BOOTSTRAP' ) ) {
+        define( 'SITEFORT_STANDALONE_BOOTSTRAP', true );
+    }
+    $GLOBALS['sitefort_vpatch_crash_reserve'] = str_repeat( ' ', 65536 );
+    $GLOBALS['sitefort_vpatch_running']       = true;
+    register_shutdown_function( 'sitefort_waf_vpatch_crash_check', $data_dir );
+    try {
+        require_once $engine;
+        $request = null;
+        if ( ! empty( $vpatch['phases'] ) ) {
+            // Every storage backend loads rule bodies only when a key reaches the compact index.
+            $request = \SiteFort\Modules\Firewall\ExploitProtection\ExploitRequest::from_globals( (array) ( $vpatch['site'] ?? [] ) );
+            $probe = [ 'index' => [ 'gate' => (array) ( $vpatch['index']['gate'] ?? [] ) ] ]
+                + ( isset( $vpatch['names']['gate'] ) ? [ 'names' => [ 'gate' => (array) $vpatch['names']['gate'] ] ] : [] )
+                + ( isset( $vpatch['any']['gate'] ) ? [ 'any' => [ 'gate' => (array) $vpatch['any']['gate'] ] ] : [] );
+            if ( ! \SiteFort\Modules\Firewall\ExploitProtection\ExploitEngine::reaches( 'gate', $probe, $request ) ) {
+                $GLOBALS['sitefort_vpatch_running'] = false;
+                return;
+            }
+        }
+        if ( ( $vpatch['backend'] ?? '' ) === 'mysqli' ) {
+            $set = function_exists( 'sitefort_waf_db_runtime_payload' ) ? sitefort_waf_db_runtime_payload( $config, $data_dir, 'vpatch_compiled', null ) : null;
+        } else {
+            $set = @include $data_dir . '/' . basename( (string) ( $vpatch['file'] ?? '' ) );
+        }
+        if ( ! is_array( $set ) || ( $set['generation'] ?? '' ) !== $generation ) {
+            throw new \RuntimeException( 'vpatch_set_unavailable' );
+        }
+        $request = $request ?? \SiteFort\Modules\Firewall\ExploitProtection\ExploitRequest::from_globals( (array) ( $set['site'] ?? [] ) );
+        $result  = \SiteFort\Modules\Firewall\ExploitProtection\ExploitEngine::run( 'gate', $set, [ 'request' => $request, 'blog' => 0 ] );
+    } catch ( \Throwable $e ) {
+        // Guard runs the Gate's rules inside WordPress instead.
+        $GLOBALS['sitefort_vpatch_running'] = false;
+        unset( $GLOBALS['sitefort_vpatch_gate'] );
+        return;
+    }
+    $GLOBALS['sitefort_vpatch_running'] = false;
+    $GLOBALS['sitefort_vpatch_gate']    = [ 'generation' => $generation, 'relink' => ! empty( $result['relink'] ), 'set' => $set, 'skipped' => '' ];
+    // Read only on a block, so a wp-config switch recovers a site no request can reach WordPress on.
+    if ( $result['action'] === 'block' && sitefort_waf_vpatch_wp_config_off( $data_dir ) ) {
+        $GLOBALS['sitefort_vpatch_gate']['skipped'] = 'config';
+        return;
+    }
+    if ( $result['events'] === [] ) {
+        return;
+    }
+
+    $events = [];
+    foreach ( $result['events'] as $event ) {
+        $events[] = [ (string) $event['rule_ref'], (string) $event['outcome'] ];
+    }
+    $unvalidated_ip = 2;
+    $auth_cookie    = 4;
+    $same_origin    = 8;
+    $flags = ( $ip_validated ? 0 : $unvalidated_ip )
+        | ( $request->has_auth_cookie() ? $auth_cookie : 0 )
+        | ( $request->same_origin() ? $same_origin : 0 );
+    $mysqli = function_exists( 'sitefort_waf_runtime_uses_mysqli' ) && sitefort_waf_runtime_uses_mysqli( $config );
+    if ( $mysqli || $result['action'] !== 'block' ) {
+        // Log-only matches are counted, never logged as rows.
+        if ( $mysqli ) {
+            if ( ! empty( $vpatch['counts'] ) && function_exists( 'sitefort_waf_db_vpatch_counts' ) ) {
+                sitefort_waf_db_vpatch_counts( $config, $data_dir, $events );
+            }
+        } else {
+            $line = json_encode( [ 'timestamp' => time(), 'reason' => '', 'vpatch' => $events ], JSON_UNESCAPED_SLASHES );
+            if ( is_string( $line ) ) {
+                sitefort_waf_append_log( $data_dir, $line );
+            }
+        }
+    }
+    if ( $result['action'] !== 'block' ) {
+        return;
+    }
+
+    $rule_ref = (string) $result['rule_ref'] . ( (string) $result['field'] !== '' ? '#' . $result['field'] : '' );
+    sitefort_waf_log( $data_dir, $ip, 'Exploit Protection', [ 'rule_ref' => $rule_ref, 'rule_flags' => $flags, 'rule_endpoint' => (string) ( $result['endpoint'] ?? '' ) ] + ( $mysqli ? [] : [ 'vpatch' => $events ] ) );
+    if ( ! \SiteFort\Modules\Firewall\ExploitProtection\ExploitResponse::send( $request ) ) {
+        sitefort_waf_block( 'This request matched a security rule and was blocked. If you administer this site, sign in and review Firewall Activity.', 403, $ip );
+    }
+    exit;
+}
+
+/** Literal SiteFort disable switches in wp-config.php. */
+function sitefort_waf_vpatch_wp_config_off( string $data_dir ): bool {
+    static $local = [];
+    $root    = dirname( dirname( $data_dir ) );
+    $primary = $root . '/wp-config.php';
+    $parent  = dirname( $root ) . '/wp-config.php';
+    $path    = is_file( $primary ) && is_readable( $primary )
+        ? $primary
+        : ( is_file( $parent ) && is_readable( $parent ) && ! is_file( dirname( $root ) . '/wp-settings.php' ) ? $parent : '' );
+    if ( $path === '' ) {
+        return false;
+    }
+    $mtime = (int) @filemtime( $path );
+    $size  = (int) @filesize( $path );
+    $key   = hash( 'sha256', $path . '|' . $mtime . '|' . $size );
+    if ( isset( $local[ $key ] ) ) {
+        return $local[ $key ];
+    }
+    $cache_key = 'sitefort_vpatch_config_' . $key;
+    if ( function_exists( 'apcu_fetch' ) ) {
+        $hit = false;
+        $cached = apcu_fetch( $cache_key, $hit );
+        if ( $hit && is_bool( $cached ) ) {
+            return $local[ $key ] = $cached;
+        }
+    }
+    $contents = @file_get_contents( $path );
+    if ( ! is_string( $contents ) || $contents === '' ) {
+        return $local[ $key ] = false;
+    }
+    $code = '';
+    foreach ( token_get_all( $contents ) as $token ) {
+        if ( is_array( $token ) && in_array( $token[0], [ T_COMMENT, T_DOC_COMMENT ], true ) ) {
+            continue;
+        }
+        $code .= is_array( $token ) ? $token[1] : $token;
+    }
+    $disabled = false;
+    foreach ( [ 'SITEFORT_DISABLE_FIREWALL', 'SITEFORT_DISABLE_MODULES' ] as $constant ) {
+        $pattern = '/\bdefine\s*\(\s*([\'\"])' . $constant . '\1\s*,\s*(?:true|1|([\'\"])1\2)\s*\)/i';
+        if ( preg_match( $pattern, $code ) === 1 ) {
+            $disabled = true;
+            break;
+        }
+    }
+    if ( function_exists( 'apcu_store' ) ) {
+        @apcu_store( $cache_key, $disabled, 3600 );
+    }
+    return $local[ $key ] = $disabled;
+}
+
+/** The off marker; `until=` makes it temporary. */
+function sitefort_waf_vpatch_off( string $data_dir ): bool {
+    $marker = $data_dir . '/vpatch-off';
+    if ( ! is_file( $marker ) ) {
+        return false;
+    }
+    $content = (string) @file_get_contents( $marker, false, null, 0, 1024 );
+    return ! preg_match( '/^until=(\d+)$/m', $content, $match ) || (int) $match[1] > time();
+}
+
+/** Intel's fleet halt also withdraws its scanner fingerprints before WordPress loads. */
+function sitefort_waf_intel_exploit_halted( string $data_dir ): bool {
+    return is_file( $data_dir . '/vpatch-intel-halt' );
+}
+
+/** Switches Exploit Protection off for ten minutes when a request dies inside the engine. */
+function sitefort_waf_vpatch_crash_check( string $data_dir ): void {
+    $GLOBALS['sitefort_vpatch_crash_reserve'] = null;
+    if ( empty( $GLOBALS['sitefort_vpatch_running'] ) || is_file( $data_dir . '/vpatch-off' ) ) {
+        return;
+    }
+    @file_put_contents( $data_dir . '/vpatch-off', "SiteFort Exploit Protection stays off while this file exists.\nby=crash\nuntil=" . ( time() + 600 ) . "\n", LOCK_EX );
 }
 
 function sitefort_waf_attack_type_from_reason( string $reason ): string {
@@ -1666,11 +1888,16 @@ if (
 unset( $sitefort_waf_loopback );
 
 $sitefort_waf_policy = is_array( $sitefort_waf_config['policy'] ?? null ) ? $sitefort_waf_config['policy'] : [];
+if ( sitefort_waf_intel_exploit_halted( $sitefort_waf_data_dir ) ) {
+    $sitefort_waf_policy['scanner_probe_patterns'] = [];
+    $sitefort_waf_policy['scanner_probe_patterns_expires_at'] = 0;
+}
 $sitefort_waf_admin_recovery_bypass = sitefort_waf_is_admin_recovery_request(
     $sitefort_waf_config,
     $sitefort_waf_ip
 );
 if ( $sitefort_waf_admin_recovery_bypass ) {
+    sitefort_waf_vpatch_gate( $sitefort_waf_config, $sitefort_waf_data_dir, $sitefort_waf_ip, true );
     return;
 }
 unset( $sitefort_waf_admin_recovery_bypass );
@@ -1842,6 +2069,8 @@ $sitefort_waf_decision = \SiteFort\Modules\Firewall\RuleEngine::evaluate(
 );
 
 if ( in_array( (string) ( $sitefort_waf_decision['action'] ?? '' ), [ 'allow_bypass', 'allow_safe_service' ], true ) ) {
+    // Trusted user agents and verified crawlers are still inspected; both can be spoofed or rented.
+    sitefort_waf_vpatch_gate( $sitefort_waf_config, $sitefort_waf_data_dir, $sitefort_waf_ip, true );
     return;
 }
 
@@ -1890,6 +2119,8 @@ if ( $sitefort_waf_spoofed_search_claim && ! $sitefort_waf_safe_service_exceptio
     sitefort_waf_log( $sitefort_waf_data_dir, $sitefort_waf_ip, 'Spoofed Crawler' );
     sitefort_waf_block( 'This request matched a security rule and was blocked.', 403, $sitefort_waf_ip );
 }
+
+sitefort_waf_vpatch_gate( $sitefort_waf_config, $sitefort_waf_data_dir, $sitefort_waf_ip, true );
 
 if ( ! empty( $sitefort_waf_policy['rate_limit_enabled'] ) ) {
     $sitefort_waf_rate_limit_path = sitefort_waf_request_uri_component(

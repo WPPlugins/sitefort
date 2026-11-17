@@ -21,6 +21,8 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
  */
 class IssueRepository {
 
+    private const STALE_CLEANUP_BATCH_SIZE = 250;
+
     /**
      * Ensure database tables exist.
      */
@@ -464,6 +466,150 @@ class IssueRepository {
         ];
     }
 
+    private static function delete_stale_issues(
+        string $scan_id,
+        string $where,
+        array $params
+    ): bool {
+        $issues_identifier = self::table_identifier( InstallationScope::table_prefix() . 'sitefort_issues' );
+        $file_states_identifier = self::table_identifier( InstallationScope::table_prefix() . 'sitefort_file_states' );
+        $issue_alias = 'active_issues';
+        $after = 0;
+
+        do {
+            $batch_params = array_merge( $params, [ $after, self::STALE_CLEANUP_BATCH_SIZE ] );
+            $rows = self::get_results_prepared_checked(
+                "SELECT {$issue_alias}.id, {$issue_alias}.type, {$issue_alias}.data
+                 FROM {$issues_identifier} {$issue_alias}
+                 WHERE {$where} AND {$issue_alias}.id > %d
+                 ORDER BY {$issue_alias}.id ASC
+                 LIMIT %d FOR UPDATE",
+                ...$batch_params
+            );
+            if ( null === $rows ) {
+                return false;
+            }
+            if ( ! $rows ) {
+                return true;
+            }
+
+            $issue_ids = [];
+            foreach ( $rows as $row ) {
+                $issue_id = (int) ( $row['id'] ?? 0 );
+                if ( $issue_id > 0 ) {
+                    $issue_ids[] = $issue_id;
+                    $after = max( $after, $issue_id );
+                }
+            }
+            if ( ! $issue_ids ) {
+                return false;
+            }
+
+            $id_placeholders = implode( ',', array_fill( 0, count( $issue_ids ), '%d' ) );
+            $state_params = array_merge( [ $scan_id ], $issue_ids );
+            $state_rows = self::get_results_prepared_checked(
+                "SELECT {$issue_alias}.id AS issue_id, file_state.scan_result,
+                        file_state.component_version, file_state.component_locale
+                 FROM {$issues_identifier} {$issue_alias}
+                 INNER JOIN {$file_states_identifier} file_state
+                    ON file_state.file_path = {$issue_alias}.file_path
+                    AND file_state.scan_id = %s
+                 WHERE {$issue_alias}.id IN ({$id_placeholders})",
+                ...$state_params
+            );
+            if ( null === $state_rows ) {
+                return false;
+            }
+
+            $states_by_issue = [];
+            foreach ( $state_rows as $state_row ) {
+                $issue_id = (int) ( $state_row['issue_id'] ?? 0 );
+                if ( $issue_id > 0 ) {
+                    $states_by_issue[ $issue_id ][] = $state_row;
+                }
+            }
+
+            $delete_ids = [];
+            foreach ( $rows as $row ) {
+                $issue_id = (int) ( $row['id'] ?? 0 );
+                if ( $issue_id > 0 && ! self::preserve_stale_issue( $row, $states_by_issue[ $issue_id ] ?? [] ) ) {
+                    $delete_ids[] = $issue_id;
+                }
+            }
+
+            if ( $delete_ids ) {
+                $delete_placeholders = implode( ',', array_fill( 0, count( $delete_ids ), '%d' ) );
+                $delete_params = array_merge( $delete_ids, [ $scan_id ] );
+                $deleted = self::query_prepared(
+                    "DELETE FROM {$issues_identifier}
+                     WHERE id IN ({$delete_placeholders})
+                     AND resolved_at = 0
+                     AND (scan_id != %s OR scan_id IS NULL)",
+                    ...$delete_params
+                );
+                if ( false === $deleted || (int) $deleted !== count( $delete_ids ) ) {
+                    return false;
+                }
+            }
+        } while ( count( $rows ) === self::STALE_CLEANUP_BATCH_SIZE );
+
+        return true;
+    }
+
+    // An unassessed file keeps its integrity finding unless a checksum mismatch's version or locale moved on.
+    private static function preserve_stale_issue( array $issue, array $file_states ): bool {
+        $type = (string) ( $issue['type'] ?? '' );
+        if ( ! in_array( $type, [ 'integrity', 'modified', 'core' ], true ) ) {
+            return false;
+        }
+
+        foreach ( $file_states as $file_state ) {
+            if (
+                self::json_text_field( $file_state['scan_result'] ?? null, 'integrity' ) === 'unassessed'
+                && false === self::issue_baseline_changed( $issue['data'] ?? null, $file_state )
+            ) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static function issue_baseline_changed( $issue_data, array $file_state ): ?bool {
+        $changed = false;
+        foreach ( [ 'version' => 'component_version', 'locale' => 'component_locale' ] as $data_key => $state_key ) {
+            $recorded = self::json_text_field( $issue_data, $data_key ) ?? '';
+            $current = isset( $file_state[ $state_key ] ) ? (string) $file_state[ $state_key ] : '';
+            if ( $recorded !== '' && $current !== '' && $recorded !== $current ) {
+                $changed = true;
+            }
+        }
+
+        if ( ! $changed ) {
+            return false;
+        }
+
+        // Null (no detection type) matches the old SQL, where NULL never preserved the finding.
+        $detection_type = self::json_text_field( $issue_data, 'detection_type' );
+        return null === $detection_type ? null : 'checksum_mismatch' === $detection_type;
+    }
+
+    public static function json_text_field( $encoded, string $field ): ?string {
+        if ( ! is_string( $encoded ) || $encoded === '' ) {
+            return null;
+        }
+        $decoded = json_decode( $encoded );
+        if ( JSON_ERROR_NONE !== json_last_error() || ! is_object( $decoded ) || ! property_exists( $decoded, $field ) ) {
+            return null;
+        }
+        $value = $decoded->{$field};
+        if ( is_string( $value ) ) {
+            return $value;
+        }
+        $normalized = wp_json_encode( $value, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE );
+        return false === $normalized ? null : $normalized;
+    }
+
     /**
      * Publish a staged scan.
      *
@@ -539,13 +685,11 @@ class IssueRepository {
         $where = "{$issue_alias}.resolved_at = 0 AND ({$issue_alias}.scan_id != %s OR {$issue_alias}.scan_id IS NULL)";
         $params = [ $scan_id ];
 
-        // Content safety without an exact match cannot indirectly resolve an integrity issue.
         $where .= " AND NOT EXISTS (
-            SELECT 1 FROM {$file_states_identifier} unassessed
-            WHERE unassessed.scan_id = %s AND unassessed.file_path = {$issue_alias}.file_path
-            AND (({$issue_alias}.type IN ('integrity','modified','core','malware','fake_image') AND unassessed.state IN ('error','scan_skipped')) OR
-                ({$issue_alias}.type IN ('integrity','modified','core') AND
-                JSON_UNQUOTE(JSON_EXTRACT(IF(JSON_VALID(unassessed.scan_result),unassessed.scan_result,'{}'),'$.integrity')) = 'unassessed'))
+            SELECT 1 FROM {$file_states_identifier} incomplete
+            WHERE incomplete.scan_id = %s AND incomplete.file_path = {$issue_alias}.file_path
+            AND {$issue_alias}.type IN ('integrity','modified','core','malware','fake_image')
+            AND incomplete.state IN ('error','scan_skipped')
         )";
         $params[] = $scan_id;
 
@@ -604,11 +748,7 @@ class IssueRepository {
             );
         }
 
-        $delete_result = self::query_prepared(
-            "DELETE {$issue_alias} FROM {$issues_identifier} {$issue_alias} WHERE {$where}",
-            ...$params
-        );
-        if ( $delete_result === false ) {
+        if ( ! self::delete_stale_issues( (string) $scan_id, $where, $params ) ) {
             // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Transaction control.
             $wpdb->query( 'ROLLBACK' );
             sitefort_log( sprintf(
@@ -1714,6 +1854,24 @@ class IssueRepository {
         // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared,WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,PluginCheck.Security.DirectDB.UnescapedDBParameter -- Prepared repository query.
         $results = $wpdb->get_results( $prepared, ARRAY_A );
         return is_array( $results ) ? $results : [];
+    }
+
+    private static function get_results_prepared_checked( string $sql, ...$params ): ?array {
+        global $wpdb;
+
+        // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared -- Bound with wpdb::prepare().
+        $prepared = empty( $params ) ? $sql : $wpdb->prepare( $sql, ...$params );
+        if ( ! is_string( $prepared ) || '' === $prepared ) {
+            return null;
+        }
+
+        // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared,WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,PluginCheck.Security.DirectDB.UnescapedDBParameter -- Prepared repository query.
+        $results = $wpdb->get_results( $prepared, ARRAY_A );
+        if ( ! is_array( $results ) || $wpdb->last_error !== '' ) {
+            return null;
+        }
+
+        return $results;
     }
 
     /**

@@ -10,6 +10,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 
 use SiteFort\Modules\Cloud\Service\CloudSettings;
 use SiteFort\Includes\InstallationScope;
+use SiteFort\Includes\SettingsStore;
 
 /**
  * Signed HTTP client for Console and Intel.
@@ -44,6 +45,13 @@ class SecureApi {
      * Prefix for route-scoped non-blocking API backoff transients.
      */
     private const BACKOFF_TRANSIENT_PREFIX = 'sitefort_api_backoff_';
+
+    /** Intel's signed clock correction for a request refused only for its timestamp. */
+    private const CLOCK_PREFIX     = "sitefort-clock-v1\n";
+    private const CLOCK_OFFSET_KEY = 'clock_offset';
+    private const MAX_CLOCK_OFFSET = 7 * DAY_IN_SECONDS;
+
+    private static ?int $clock_offset = null;
     
     private $site_token;
     private $site_secret;
@@ -71,6 +79,7 @@ class SecureApi {
         'services/intelligence/threat-blocklist'   => '/threats/blocklist',
         'services/intelligence/community-reports'  => '/threats/reports',
         'services/intelligence/threat-manifest'    => '/threats/intel/manifest',
+        'services/intelligence/exploit-manifest'   => '/threats/exploit/manifest',
         'services/ip-detect/init'                  => '/ip-detect/init',
     ];
 
@@ -486,6 +495,7 @@ class SecureApi {
             $args['limit_response_size'] = 1048576;
         }
         $attempts = 0;
+        $clock_retried = false;
         // Default retries stay GET-only; scanner workers pass an explicit attempt cap.
         $max_attempts = $this->normalize_max_attempts( $max_attempts_override, $method === 'GET' ? 3 : 1 );
 
@@ -502,6 +512,12 @@ class SecureApi {
 
                 if ( ! is_wp_error( $response ) ) {
                     $code = wp_remote_retrieve_response_code( $response );
+                    if ( $code === 403 && ! $clock_retried && $this->learn_clock_offset( $response, (string) $args['headers']['X-Request-Id'] ) ) {
+                        // Refused for this site's clock: sign again with Intel's time, once.
+                        $clock_retried = true;
+                        $attempts--;
+                        continue;
+                    }
                     $processed = $this->process_response( $response );
                     $error_data = is_wp_error( $processed ) ? (array) $processed->get_error_data() : [];
                     $retry_after = (int) ( $error_data['retry_after'] ?? 0 );
@@ -646,8 +662,44 @@ class SecureApi {
         return $this->get_signed_headers( $method, $url, $body );
     }
 
+    /** Seconds Intel's clock is ahead of this site's, learned from a signed correction; 0 when unknown. */
+    public static function clock_offset(): int {
+        if ( self::$clock_offset === null ) {
+            $stored = SettingsStore::get_field( SettingsStore::COL_STATE, self::CLOCK_OFFSET_KEY, [] );
+            $offset = is_array( $stored ) ? (int) ( $stored['offset'] ?? 0 ) : 0;
+            self::$clock_offset = abs( $offset ) <= self::MAX_CLOCK_OFFSET ? $offset : 0;
+        }
+        return self::$clock_offset;
+    }
+
+    /**
+     * Learns Intel's clock only from a refusal signed for this request, so nobody on the path can move it.
+     *
+     * @param array|\WP_Error $response
+     */
+    private function learn_clock_offset( $response, string $request_id ): bool {
+        $data = json_decode( (string) wp_remote_retrieve_body( $response ), true );
+        if ( ! is_array( $data ) || ( $data['code'] ?? '' ) !== 'clock_skew' || $this->site_secret === '' ) {
+            return false;
+        }
+        $server_time = trim( (string) wp_remote_retrieve_header( $response, 'x-sitefort-server-time' ) );
+        $signature   = strtolower( trim( (string) wp_remote_retrieve_header( $response, 'x-sitefort-clock-signature' ) ) );
+        if ( ! ctype_digit( $server_time ) || ! preg_match( '/^[a-f0-9]{64}$/D', $signature ) ) {
+            return false;
+        }
+        $expected = hash_hmac( 'sha256', self::CLOCK_PREFIX . $server_time . "\n" . $request_id, (string) $this->site_secret );
+        $offset   = (int) $server_time - time();
+        if ( ! hash_equals( $expected, $signature ) || abs( $offset ) > self::MAX_CLOCK_OFFSET ) {
+            return false;
+        }
+        SettingsStore::set_field( SettingsStore::COL_STATE, self::CLOCK_OFFSET_KEY, [ 'offset' => $offset, 'at' => time() ] );
+        self::$clock_offset = $offset;
+        sitefort_log( sprintf( 'SiteFort: the site clock differs from SiteFort Intelligence by %d seconds; requests are signed with the corrected time.', $offset ) );
+        return true;
+    }
+
     private function get_signed_headers( string $method, string $url, string $body ): array {
-        $timestamp = (string) time();
+        $timestamp = (string) ( time() + self::clock_offset() );
         $nonce = $this->generate_nonce();
         $request_id = $this->generate_request_id();
         $body_hash = hash( 'sha256', $body );

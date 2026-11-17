@@ -8,6 +8,8 @@ use SiteFort\Includes\DataDirectoryProtection;
 use SiteFort\Includes\FilesystemMutation;
 use SiteFort\Includes\SiteFortKeyManager;
 use SiteFort\Modules\Firewall\Blocklist\BlocklistService;
+use SiteFort\Modules\Firewall\ExploitProtection\ExploitFeed;
+use SiteFort\Modules\Firewall\ExploitProtection\ProbeCatalog;
 use SiteFort\Modules\Firewall\FirewallConfigService;
 use SiteFort\Modules\Firewall\FirewallSettings;
 use SiteFort\Modules\Firewall\IpBlocking;
@@ -30,6 +32,8 @@ class ConfigWriter {
         }
 
         $config = self::build_config( $settings, false, true );
+        // Before the write: a config left behind by a failed write then no longer matches.
+        ExploitFeed::record_probe_id( $config['probe_runtime'] );
         $policy_signature = (string) ( $config['policy_signature'] ?? '' );
         $runtime_storage_backend = (string) ( $config['runtime_storage_backend'] ?? 'filesystem' );
 
@@ -90,6 +94,9 @@ class ConfigWriter {
         $settings = is_array( $settings )
             ? FirewallSettings::sanitize( $settings )
             : ( $runtime_context ? FirewallConfigService::load_runtime_effective_settings() : FirewallConfigService::load_effective_settings() );
+        // Built from the stored probe runtime, never from the copy inside the config being replaced.
+        ProbeCatalog::reset();
+        $probe_runtime = ExploitFeed::probe_runtime() ?? ExploitFeed::NO_PROBE_RUNTIME;
         // The bootstrap mirrors this algorithm and needs identical inputs.
         $trusted_proxies = \SiteFort\Modules\Firewall\RuleEngine::normalize_ip_entries(
             \SiteFort\Includes\IpDetector::get_effective_trusted_proxies( $settings ),
@@ -170,6 +177,10 @@ class ConfigWriter {
                 'bot_policy_enabled' => $policy['bot_policy_enabled'],
                 'bot_policy_profile' => $policy['bot_policy_profile'],
                 'block_ai_training_crawlers' => $policy['block_ai_training_crawlers'],
+                'scanner_probe_enabled' => $policy['scanner_probe_enabled'],
+                'scanner_probe_patterns' => $policy['scanner_probe_patterns'],
+                'scanner_probe_patterns_expires_at' => $policy['scanner_probe_patterns_expires_at'],
+                'scanner_probe_allowed_user_agents' => $policy['scanner_probe_allowed_user_agents'],
                 'rate_limit_enabled' => $policy['rate_limit_enabled'],
                 'rate_limit_requests' => max( 1, (int) ( $settings['rate_limit_requests'] ?? 60 ) ),
                 // Sensitive paths are enforced in-WP so probes count toward the
@@ -182,6 +193,13 @@ class ConfigWriter {
                 'artifact_signature' => BlocklistService::get_waf_artifact_signature(),
             ],
             'admin_recovery' => self::build_admin_recovery_policy(),
+            // Only the admin's allowlist skips inspection; infrastructure is never exempt by IP.
+            'vpatch' => \SiteFort\Modules\Firewall\ExploitProtection\ExploitLinker::gate_config() + [
+                'allowlisted_ips' => \SiteFort\Modules\Firewall\RuleEngine::normalize_ip_entries( $ip_blocking->get_allowlisted_entries(), false ),
+            ],
+            // Read by in-WordPress scanner detection in place of the runtime row; the bootstrap never evaluates it.
+            'probe_runtime' => $probe_runtime,
+            'probe_runtime_id' => ExploitFeed::probe_runtime_id( $probe_runtime ),
             'search_exception' => $search_exception_scope,
             'verified_bot_ranges' => SafeNetworkRanges::get_search_engine_ranges_for_config(),
             'ip_detection'    => [
@@ -213,7 +231,7 @@ class ConfigWriter {
      * Build absolute URL paths that may use the temporary admin-IP recovery
      * bypass before WordPress authentication is available.
      *
-     * @return array{ips:array<int,string>,exact_paths:array<int,string>,prefix_paths:array<int,string>,site_prefixed:bool}
+     * @return array{ips:array<int,string>,exact_paths:array<int,string>,prefix_paths:array<int,string>,rest_routes:array<int,string>,site_prefixed:bool}
      */
     private static function build_admin_recovery_policy(): array {
         $base_path = trim( (string) wp_parse_url( home_url( '/' ), PHP_URL_PATH ), '/' );
@@ -246,8 +264,12 @@ class ConfigWriter {
             return '/' . trim( ( $base_path !== '' ? $base_path . '/' : '' ) . $relative, '/' );
         };
 
-        $exact_paths = array_map( $absolute, array_values( array_unique( $relative_exact ) ) );
+        $exact_paths  = array_map( $absolute, array_values( array_unique( $relative_exact ) ) );
         $prefix_paths = [ $absolute( 'wp-admin/' ) ];
+        $rest_prefix  = trim( (string) rest_get_url_prefix(), '/' );
+        if ( $rest_prefix !== '' ) {
+            $prefix_paths[] = $absolute( $rest_prefix . '/sitefort/v1/' );
+        }
 
         return [
             'ips' => \SiteFort\Modules\Firewall\RuleEngine::normalize_ip_entries(
@@ -256,6 +278,7 @@ class ConfigWriter {
             ),
             'exact_paths'  => $exact_paths,
             'prefix_paths' => $prefix_paths,
+            'rest_routes'  => [ '/sitefort/v1' ],
             // Subdirectory network sites prefix these paths with their own slug.
             'site_prefixed' => is_multisite() && ! is_subdomain_install(),
         ];
@@ -271,7 +294,8 @@ class ConfigWriter {
         }
 
         DataDirectoryProtection::record_runtime_ok();
-        InstallationScope::update_option( 'sitefort_waf_policy_signature', $policy_signature, false );
+        // Autoloaded: the firewall compares it with the loaded config on every request.
+        InstallationScope::update_option( 'sitefort_waf_policy_signature', $policy_signature, true );
 
         return true;
     }

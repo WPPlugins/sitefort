@@ -243,6 +243,19 @@ class WhiteLabel implements Module {
         return self::sanitize_branding( SettingsStore::get( SettingsStore::COL_BRANDING ) );
     }
 
+    /** Plugin name shown in wp-admin notices: the white-label name when active, otherwise SiteFort. */
+    public static function plugin_display_name(): string {
+        $name = (string) ( self::get_active_branding()['plugin_name'] ?? '' );
+        return $name !== '' ? sanitize_text_field( $name ) : 'SiteFort';
+    }
+
+    /** SiteFort shield mark (same shape as assets/images/menu-icon.svg), filled with currentColor. */
+    public static function brand_mark_svg( string $class ): string {
+        return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" fill="currentColor" class="' . esc_attr( $class ) . '" aria-hidden="true" focusable="false">'
+            . '<path fill-rule="evenodd" clip-rule="evenodd" d="M34 0H77.3846V28.8077H106.308V0H149.692V28.8077H178.615V0H222V133.121C222 186.761 190.662 227.725 128 256C65.3382 227.725 34 186.761 34 133.121V0ZM61.5637 121.886L110.371 170.513L194.494 86.7257L171.645 63.9676L110.371 124.997L84.4129 99.1274L61.5637 121.886Z"/>'
+            . '</svg>';
+    }
+
     /**
      * Synchronize persisted branding with license state.
      *

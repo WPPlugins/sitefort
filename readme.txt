@@ -4,48 +4,55 @@ Tags: security, malware scanner, firewall, 2fa, vulnerability
 Requires at least: 6.0
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 2.0.5
+Stable tag: 2.1.0
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
-Free WordPress security with dynamic bot detection, network threat intelligence, cloud-assisted malware scans, login security and vulnerability detection.
+Free WordPress security with dynamic bot detection, network threat intelligence, cloud-assisted malware scans, login security and exploit protection.
 
 == Description ==
 
-SiteFort is a WordPress security plugin that combines firewall protection, malware scanning, vulnerability detection, security hardening, login protection, and 2FA. Its firewall uses dynamic bot detection, rate limiting, and shared threat intelligence to identify and block abusive traffic. Supported firewall rules can also sync with Cloudflare to stop repeat offenders at the edge.
+SiteFort is a free WordPress security plugin with a layered firewall that combines dynamic bot detection, exploit protection, rate limiting, and shared threat intelligence to block malicious requests and abusive traffic. Supported firewall rules can also sync with Cloudflare to stop repeat offenders before they reach your server.
 
-SiteFort’s cloud-assisted malware scanner uses hash-based file integrity checks to recognize known files and sends unknown or suspicious files for deeper cloud analysis. This reduces server load, making comprehensive security scanning practical even on shared and resource-limited hosting.
-
-Core security features, including firewall protection, hardening, login security, 2FA, and vulnerability detection, are free forever.
-
+SiteFort strengthens WordPress security with site hardening, login protection, and two-factor authentication (2FA). Its malware and security scanner checks for malware, vulnerabilities, hidden administrator accounts, and other security risks, offloading resource-intensive file analysis to the cloud to reduce server load and help scans complete reliably, even on resource-limited hosting.
 
 **[Try the Live Demo](https://demo.securewp.net/)** | [Features](https://securewp.net/wordpress-security-plugin/) | [Try Online Scanner](https://securewp.net/security-checker/)
 
 ### Core WordPress Security Features
 
-* **WordPress Security Hardening:** Reduces common exposure through XML-RPC, user enumeration, sensitive files, direct PHP execution, REST access, security headers, and other WordPress security controls.
-* **Firewall & Bot Protection:** Blocks known malicious IPs using network threat intelligence, filters vulnerability probes and abusive bots, and limits excessive requests. Includes configurable firewall rules and optional Cloudflare edge protection.
-* **Login Security & 2FA:** Protects WordPress login, WooCommerce customer accounts, and membership account access with two-factor authentication, CAPTCHA, brute-force lockouts, a custom login URL, breached-password checks, and password policies.
-* **Vulnerability Scanner:** Checks WordPress core, plugins, and themes for known vulnerabilities, affected versions, severity, CVE references where available, and remediation guidance.
+* **Firewall & Bot Protection:** Blocks known exploit attempts, malicious scanners, abusive bots, and repeat offenders. Includes network threat intelligence, rate limiting, configurable firewall rules, and optional Cloudflare edge protection.
 * **Cloud-Assisted Malware Scanner:** Detects backdoors, web shells, injected code, malicious redirects, SEO spam, and suspicious file changes, with deep threat analysis in the cloud to reduce server load.
+* **Login Security & 2FA:** Protects WordPress login, WooCommerce customer accounts, and membership account access with two-factor authentication, CAPTCHA, brute-force lockouts, a custom login URL, breached-password checks, and password policies.
+* **WordPress Security Hardening:** Reduces common exposure through XML-RPC, user enumeration, sensitive files, direct PHP execution, REST access, security headers, and other WordPress security controls.
+* **Vulnerability Scanner:** Checks WordPress core, plugins, and themes for known vulnerabilities, affected versions, severity, CVE references where available, and remediation guidance.
 * **Compromise & Reputation Checks:** Detects suspicious administrator accounts, injected content, unsafe URLs, exposed sensitive files, malicious redirects, and domain or server reputation issues.
 
-### WordPress Security Hardening
+### WordPress Firewall
 
-SiteFort provides simple, toggle-based WordPress hardening controls to reduce common security exposure and shrink the attack surface.
+SiteFort filters malicious requests, exploit attempts, and abusive traffic using layered firewall protection, bot detection, network threat intelligence, rate limiting, and configurable firewall rules.
 
-* **Sensitive File Protection:** Blocks public access to WordPress configuration backups, database dumps, debug logs, backup files, installer files, and other sensitive resources, including exposed `.env` or `.git` data when present.
-* **PHP Execution Protection:** Blocks PHP execution in uploads and restricts direct access to PHP files in plugin and theme directories.
-* **XML-RPC Controls:** Disable XML-RPC, restrict authentication, or block pingback abuse.
-* **User Enumeration Blocking:** Reduces username exposure through author archives, REST endpoints, and common discovery paths.
-* **REST & Application Password Controls:** Restricts REST API access and controls WordPress Application Passwords based on site requirements.
-* **File Editor Protection:** Disables the built-in WordPress theme and plugin file editor.
-* **Directory Browsing Protection:** Disables directory listing to reduce file discovery and unintended information exposure.
-* **Security Headers:** Analyze and manage CSP, HSTS, X-Frame-Options, X-Content-Type-Options, Referrer-Policy, Permissions-Policy, and disclosure headers.
-* **Version & Metadata Cleanup:** Reduces exposed WordPress version, generator, and header information.
-* **Protection Verification:** Confirms supported hardening protections are active and identifies items that require manual hosting or server configuration.
+* **Exploit Protection:** Blocks attacks targeting selected known vulnerabilities in WordPress, plugins, and themes, along with common malicious exploit payloads.
+* **Malicious Scan Protection:** Blocks hacking tools and automated probes searching for vulnerable software, exposed configuration files, backups, and other sensitive resources.
+* **Repeat Offender Blocking:** Automatically blocks IP addresses after repeated threat detections within a configurable time window.
+* **Network Threat Protection:** Blocks known malicious IP addresses using regularly updated threat intelligence shared across the SiteFort network.
+* **Bot & Crawler Controls:** Provides Basic, Balanced, and Maximum filtering presets, with separate controls for AI training crawlers.
+* **Rate Limiting:** Limits excessive requests and repeated 404 activity to reduce abusive traffic.
+* **Custom Firewall Rules:** Block or allow IP addresses, CIDR ranges, countries, and selected user agents, including country allow-only rules.
+* **Cloudflare Protection:** Synchronizes supported firewall rules and blocks repeat attackers at Cloudflare's edge when enabled.
+* **Firewall Traffic Log:** Review blocked requests, detected threats, matched rules, and firewall activity, with controls for managing IP restrictions.
 
-### WordPress Malware Scanner
+### Bot Protection Policy
+
+SiteFort provides three bot protection presets for straightforward setup, with the option to allow or block specific bots and crawlers individually.
+
+* **Basic:** Filters automated scripts and requests without a user agent.
+* **Balanced:** Adds data scraping bot protection. Recommended for most WordPress sites.
+* **Maximum:** Extends filtering to unrecognized bots for websites requiring stricter automated traffic controls.
+* **AI Training Crawlers:** Optionally block training-focused crawlers such as GPTBot, ClaudeBot, CCBot, and Bytespider while supported AI assistants and AI search crawlers remain allowed.
+
+Supported search crawlers are verified using reverse DNS and published IP ranges and are allowed through bot protection, while bots impersonating known search engines are detected and blocked.
+
+### Malware & Security Scanner
 
 SiteFort combines hash-first file verification with cloud-assisted deep threat analysis to detect malware while reducing scan workload on the WordPress server.
 
@@ -68,29 +75,20 @@ SiteFort protects WordPress login and account access against brute-force attacks
 * **Custom Login URL:** Move the WordPress login page to a private URL and control requests to the default `wp-login.php` address.
 * **Password Security:** Detects weak and breached passwords, enforces password strength, prevents reuse, and supports optional expiration policies.
 
-### WordPress Firewall
+### WordPress Security Hardening
 
-SiteFort filters malicious and abusive traffic early, with clear controls for IPs, countries, rate limits, sensitive paths, bots, and optional Cloudflare edge enforcement.
+SiteFort provides simple, toggle-based WordPress hardening controls to reduce common security exposure and shrink the attack surface.
 
-* **IP, CIDR & Country Rules:** Block or allow individual IP addresses, CIDR ranges, and countries, including an allow-only mode.
-* **Sensitive Path Probe Protection:** Blocks requests probing for commonly targeted sensitive paths, including WordPress configuration backups, database dumps, debug logs, installer files, `.env`, and `.git`.
-* **Rate Limiting & 404 Controls:** Reduces abusive request bursts, repeated missing-page requests, and automated scanning activity.
-* **Bot & User-Agent Controls:** Block or allow selected bots, crawlers, scanners, and user agents with configurable firewall rules.
-* **Network Threat Protection:** Automatically blocks known malicious IPs using threat intelligence shared across the SiteFort network, including threats identified on other protected websites.
-* **Vulnerability Probe Protection:** Blocks automated requests searching for vulnerable plugins, themes, backup files, and configuration leaks.
-* **Cloudflare Sync:** Synchronizes supported IP, country, and user-agent rules to Cloudflare, with temporary edge blocks for repeat attackers where supported.
-* **Traffic Log:** Review firewall traffic, blocked requests, bot activity, rate-limit events, and rule matches from the firewall dashboard.
-
-### Bot Protection Policy
-
-SiteFort provides three bot protection presets for straightforward setup, with the option to allow or block specific bots and crawlers individually.
-
-* **Basic:** Blocks known hacking tools and bots probing for vulnerable files and common attack paths.
-* **Balanced:** Adds protection against scraping bots and automated scripts. Recommended for most WordPress sites.
-* **Maximum:** Extends filtering to unrecognized bot traffic for sites that require stricter automation controls.
-* **AI Training Crawlers:** Optionally block training-focused crawlers such as GPTBot, ClaudeBot, CCBot, and Bytespider while supported AI assistants and AI search crawlers remain allowed.
-
-Supported search crawlers are verified using reverse DNS and published IP ranges and are allowed through bot protection, while bots impersonating known search engines are detected and blocked.
+* **Sensitive File Protection:** Blocks public access to WordPress configuration backups, database dumps, debug logs, backup files, installer files, and other sensitive resources, including exposed `.env` or `.git` data when present.
+* **PHP Execution Protection:** Blocks PHP execution in uploads and restricts direct access to PHP files in plugin and theme directories.
+* **XML-RPC Controls:** Disable XML-RPC, restrict authentication, or block pingback abuse.
+* **User Enumeration Blocking:** Reduces username exposure through author archives, REST endpoints, and common discovery paths.
+* **REST & Application Password Controls:** Restricts REST API access and controls WordPress Application Passwords based on site requirements.
+* **File Editor Protection:** Disables the built-in WordPress theme and plugin file editor.
+* **Directory Browsing Protection:** Disables directory listing to reduce file discovery and unintended information exposure.
+* **Security Headers:** Analyze and manage CSP, HSTS, X-Frame-Options, X-Content-Type-Options, Referrer-Policy, Permissions-Policy, and disclosure headers.
+* **Version & Metadata Cleanup:** Reduces exposed WordPress version, generator, and header information.
+* **Protection Verification:** Confirms supported hardening protections are active and identifies items that require manual hosting or server configuration.
 
 ### Vulnerability Scanner
 
@@ -98,9 +96,6 @@ SiteFort checks installed WordPress core, plugins, and themes against vulnerabil
 
 * **Affected Components:** Identifies vulnerable WordPress core, plugins, and themes with installed versions, severity, and CVE references where available.
 * **Fix Guidance:** Shows fixed versions and recommended actions when remediation information is available.
-* **Vulnerability Probe Protection:** Firewall controls block automated discovery attempts targeting vulnerable plugins, themes, and known component paths while affected software is being updated, replaced, or removed.
-
-SiteFort does not virtually patch vulnerable code. Vulnerable components should be updated, replaced, or removed using the available remediation guidance.
 
 ### Malware Repair & Quarantine
 
@@ -141,7 +136,7 @@ SiteFort supports shared hosting, managed WordPress hosting, VPS, and dedicated 
 
 ### Free vs Pro
 
-**SiteFort Free** includes security hardening, firewall and bot protection, network threat protection, login security and 2FA, vulnerability scanning, activity logging, and 10,000 monthly cloud file-analysis credits. Pro removes the cloud analysis limit and adds automation, repair, monitoring, alerts, and reporting.
+**SiteFort Free** includes security hardening, firewall and bot protection, network threat protection, login security and 2FA, vulnerability scanning, activity logging, and 10,000 monthly cloud file-analysis credits. Pro removes the cloud analysis limit and adds automation, repair, monitoring, alerts, and reporting. Exploit Protection is available in both Free and Pro. New protection rules are delivered immediately to Pro users and become available to Free users after 30 days.
 
 **SiteFort Pro adds:**
 
@@ -201,7 +196,7 @@ Yes. SiteFort supports Cloudflare-proxied WordPress sites and can synchronize su
 Yes. Country rules support both block-selected and allow-only modes. Country detection can use Cloudflare country information on proxied sites or a locally installed MaxMind GeoLite2 database.
 
 = Does SiteFort virtually patch vulnerable plugins or themes? =
-No. SiteFort identifies known vulnerabilities and provides affected-version, severity, CVE, and remediation information where available. Firewall controls can reduce automated discovery attempts while vulnerable software is updated, replaced, or removed.
+Yes, for selected known vulnerabilities. SiteFort's Exploit Protection can block supported exploitation attempts without modifying the vulnerable software. Coverage is not comprehensive, so affected plugins and themes should still be updated, replaced, or removed to address the underlying vulnerabilities.
 
 = Can SiteFort help with an already compromised WordPress site? =
 Yes. SiteFort can identify malware, suspicious administrator accounts, injected content, exposed files, and other indicators of compromise. Free includes file quarantine, while Pro adds one-click repair and clean-file restore for supported files. Securewp expert cleanup is also available for incidents requiring hands-on investigation.
@@ -224,13 +219,13 @@ Open **SiteFort > Settings > License and Plan** and activate using the email add
 1. **Security Dashboard:** Site health, malware status, known vulnerabilities, blocked requests, and security issues that need attention.
 2. **WordPress Malware Scanner:** Security scan progress and findings across files, malware, accounts, content, reputation, vulnerabilities, and remediation actions.
 3. **Firewall Traffic Log:** Blocked requests overview, attack sources, matched firewall rules, and IP management actions.
-4. **Firewall & Bot Protection:** Bot protection presets, network threat protection, scanner detection, rate limiting and Cloudflare Sync.
+4. **Firewall & Bot Protection:** Exploit protection, malicious scanner blocking, bot filtering presets, network threat intelligence, rate limiting, and Cloudflare integration.
 5. **Login Security:** Custom login URL, login attempt limits, CAPTCHA protection, and password policies.
 6. **Two-Factor Authentication:** Role-based 2FA, authenticator app setup, email codes, trusted browsers and recovery codes.
 7. **WordPress Hardening:** User enumeration protection, REST API restrictions, Application Password controls, and file editor protection.
 8. **Server-Side Hardening:** Sensitive file protection, PHP execution restrictions, XML-RPC controls, and server-side security settings.
 9. **Vulnerability Scanner:** Vulnerable WordPress core, plugins, and themes with severity ratings, CVE details, and available fixes.
-10. **Firewall Rules:** IP and CIDR rules, country blocking, bot controls, and and user-agent blocking.
+10. **Firewall Rules:** IP and CIDR rules, country blocking, bot controls, and user-agent blocking.
 11. **Security Audit Log:** Login activity, account changes, plugin and theme events, and security settings changes.
 12. **SiteFort Console:** Manage connected WordPress sites, review scans and vulnerabilities, and monitor alerts, uptime, and SSL status.
 
@@ -273,6 +268,14 @@ Some SiteFort checks send loopback requests to the protected site's own public U
 
 == Changelog ==
 
+= 2.1.0 - 2026-11-17 =
+* Added Exploit Protection to block attacks targeting selected known WordPress, plugin, and theme vulnerabilities, along with common exploit payloads.
+* Consolidated malicious scanner detection and repeat-offender blocking under Exploit Protection.
+* Added a targeted allow action in Firewall Activity for incorrectly blocked requests.
+* Fixed scan results showing old "Modified file" findings after a plugin, theme or WordPress update.
+* Repair now stops if the plugin or theme was updated after the scan, so it can't restore a file from the older version.
+* Fixed scans failing to save results on sites with older database servers, which also prevented findings from being ignored.
+
 = 2.0.5 - 2026-11-04 =
 * Made license activation and email verification clearer and easier to use.
 * Updated the SiteFort logo in the admin menu, block pages and emails.
@@ -312,5 +315,5 @@ Some SiteFort checks send loopback requests to the protected site's own public U
 
 == Upgrade Notice ==
 
-= 2.0.5 =
-Clearer license activation and email verification, plus the new SiteFort logo.
+= 2.1.0 =
+Adds Exploit Protection and safer firewall controls, with more reliable scan results and repairs—including support for older database servers.

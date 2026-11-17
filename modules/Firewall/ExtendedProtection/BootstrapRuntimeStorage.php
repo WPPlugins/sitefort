@@ -35,9 +35,12 @@ if ( ! function_exists( 'sitefort_waf_runtime_uses_mysqli' ) ) {
 
 if ( ! function_exists( 'sitefort_waf_runtime_storage_backend' ) ) {
     function sitefort_waf_runtime_storage_backend( array $config ): string {
-        $backend = strtolower( trim( (string) ( $config['runtime_storage_backend'] ?? '' ) ) );
+        // A host-level selection is authoritative. This lets an immutable
+        // platform recover from an older filesystem config that still names
+        // the filesystem backend and move immediately to the current DB row.
+        $backend = sitefort_waf_runtime_storage_constant_backend();
         if ( $backend === '' ) {
-            $backend = sitefort_waf_runtime_storage_constant_backend();
+            $backend = strtolower( trim( (string) ( $config['runtime_storage_backend'] ?? '' ) ) );
         }
 
         return $backend === 'mysqli' ? 'mysqli' : 'filesystem';
@@ -169,6 +172,11 @@ if ( ! function_exists( 'sitefort_waf_db_credentials' ) ) {
      * @return array{database:string,user:string,password:string,host:string,charset:string,table_prefix:string}|null
      */
     function sitefort_waf_db_credentials( array $config, string $data_dir ): ?array {
+        $host_credentials = sitefort_waf_host_db_credentials();
+        if ( $host_credentials !== null ) {
+            return $host_credentials;
+        }
+
         $database = defined( 'DB_NAME' ) ? (string) constant( 'DB_NAME' ) : '';
         $user     = defined( 'DB_USER' ) ? (string) constant( 'DB_USER' ) : '';
         $password = defined( 'DB_PASSWORD' ) ? (string) constant( 'DB_PASSWORD' ) : '';
@@ -197,6 +205,68 @@ if ( ! function_exists( 'sitefort_waf_db_credentials' ) ) {
         }
 
         return null;
+    }
+}
+
+if ( ! function_exists( 'sitefort_waf_host_db_credentials' ) ) {
+    /**
+     * Read credentials supplied by an immutable host's prepend wrapper.
+     *
+     * Dedicated names avoid defining WordPress's DB_* constants before
+     * wp-config.php runs. The hosting integration may populate these from its
+     * normal secret provider and must supply the table prefix used by the
+     * installation owner's sitefort_waf_runtime table.
+     *
+     * @return array{database:string,user:string,password:string,host:string,charset:string,table_prefix:string}|null
+     */
+    function sitefort_waf_host_db_credentials(): ?array {
+        $names = [
+            'database'     => 'SITEFORT_WAF_DB_NAME',
+            'user'         => 'SITEFORT_WAF_DB_USER',
+            'password'     => 'SITEFORT_WAF_DB_PASSWORD',
+            'host'         => 'SITEFORT_WAF_DB_HOST',
+            'charset'      => 'SITEFORT_WAF_DB_CHARSET',
+            'table_prefix' => 'SITEFORT_WAF_DB_TABLE_PREFIX',
+        ];
+        $values = [];
+        $provided = false;
+
+        foreach ( $names as $field => $constant_name ) {
+            if ( ! defined( $constant_name ) ) {
+                $values[ $field ] = '';
+                continue;
+            }
+
+            $provided = true;
+            $raw = constant( $constant_name );
+            if ( ! is_scalar( $raw ) ) {
+                return null;
+            }
+
+            $values[ $field ] = str_replace( "\0", '', (string) $raw );
+        }
+
+        if ( ! $provided ) {
+            return null;
+        }
+
+        if (
+            $values['database'] === ''
+            || $values['user'] === ''
+            || $values['host'] === ''
+            || sitefort_waf_valid_table_prefix( $values['table_prefix'] ) === ''
+        ) {
+            return null;
+        }
+
+        return [
+            'database'     => $values['database'],
+            'user'         => $values['user'],
+            'password'     => $values['password'],
+            'host'         => $values['host'],
+            'charset'      => $values['charset'] !== '' ? $values['charset'] : 'utf8mb4',
+            'table_prefix' => $values['table_prefix'],
+        ];
     }
 }
 
@@ -881,7 +951,7 @@ if ( ! function_exists( 'sitefort_waf_db_rate_limit_exceeded' ) ) {
 }
 
 if ( ! function_exists( 'sitefort_waf_db_log_event' ) ) {
-    function sitefort_waf_db_log_event( array $config, string $data_dir, string $ip, string $attack_type, int $http_status = 403 ): bool {
+    function sitefort_waf_db_log_event( array $config, string $data_dir, string $ip, string $attack_type, int $http_status = 403, string $rule_ref = '', int $rule_flags = 0, string $rule_endpoint = '' ): bool {
         $context = sitefort_waf_db_context( $config, $data_dir );
         if ( $context === null ) {
             return false;
@@ -899,13 +969,20 @@ if ( ! function_exists( 'sitefort_waf_db_log_event' ) ) {
         $user_id     = 0;
         $blog_id     = $context['blog_id'];
 
+        $columns = 'event_time, ip_address, request_uri, http_method, http_status, attack_type, user_agent, user_id, blog_id';
+        $types   = 'isssissii';
+        $values  = [ $event_time, $ip, $request_uri, $http_method, $http_status, $attack_type, $user_agent, $user_id, $blog_id ];
+        // Passed only when the plugin's migration added the rule columns.
+        if ( $rule_ref !== '' ) {
+            $columns .= ', rule_ref, rule_flags, rule_endpoint';
+            $types   .= 'sis';
+            array_push( $values, substr( $rule_ref, 0, 100 ), max( 0, min( 255, $rule_flags ) ), substr( $rule_endpoint, 0, 220 ) );
+        }
         $stmt = sitefort_waf_db_prepare(
             $context['db'],
-            "INSERT INTO {$table}
-                (event_time, ip_address, request_uri, http_method, http_status, attack_type, user_agent, user_id, blog_id)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
-            'isssissii',
-            [ $event_time, $ip, $request_uri, $http_method, $http_status, $attack_type, $user_agent, $user_id, $blog_id ]
+            "INSERT INTO {$table} ({$columns}) VALUES (" . implode( ', ', array_fill( 0, count( $values ), '?' ) ) . ')',
+            $types,
+            $values
         );
 
         if ( ! $stmt instanceof \mysqli_stmt ) {
@@ -915,6 +992,38 @@ if ( ! function_exists( 'sitefort_waf_db_log_event' ) ) {
         $ok = $stmt->affected_rows === 1;
         $stmt->close();
 
+        return $ok;
+    }
+}
+
+if ( ! function_exists( 'sitefort_waf_db_vpatch_counts' ) ) {
+    /** @param array<int,array{0:string,1:string}> $events [rule_ref, outcome] pairs. */
+    function sitefort_waf_db_vpatch_counts( array $config, string $data_dir, array $events ): bool {
+        $context = sitefort_waf_db_context( $config, $data_dir );
+        $table   = $context === null ? '' : sitefort_waf_db_table_identifier( $context['table_prefix'], 'sitefort_vpatch_counts' );
+        if ( $table === '' ) {
+            return false;
+        }
+        $hour = intdiv( time(), 3600 ) * 3600;
+        $ok   = true;
+        foreach ( array_slice( $events, 0, 64 ) as $event ) {
+            $ref     = explode( '#', (string) ( $event[0] ?? '' ), 2 )[0];
+            $outcome = (string) ( $event[1] ?? '' );
+            if ( ! preg_match( '/^SFVP-\d{4}-\d{4,6}\.\d{1,9}$/D', $ref ) || ! preg_match( '/^[a-z_]{1,20}$/D', $outcome ) ) {
+                continue;
+            }
+            $stmt = sitefort_waf_db_prepare(
+                $context['db'],
+                "INSERT INTO {$table} (hour, rule_ref, outcome, n) VALUES (?, ?, ?, 1) ON DUPLICATE KEY UPDATE n = n + 1",
+                'iss',
+                [ $hour, $ref, $outcome ]
+            );
+            if ( $stmt instanceof \mysqli_stmt ) {
+                $stmt->close();
+            } else {
+                $ok = false;
+            }
+        }
         return $ok;
     }
 }

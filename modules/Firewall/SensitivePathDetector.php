@@ -12,6 +12,7 @@ use SiteFort\Includes\IpDetector;
 use SiteFort\Includes\SitePathResolver;
 use SiteFort\Includes\RequestInput;
 use SiteFort\Modules\Firewall\RateLimiter\SlidingWindowStore;
+use SiteFort\Modules\Firewall\ExploitProtection\ProbeCatalog;
 
 /**
  * Application-level sensitive path probe detector.
@@ -36,11 +37,15 @@ class SensitivePathDetector {
     public const SEVERITY_DENY  = 'deny';
 
     /**
-     * Path-independent probe signatures.
+     * Immutable local safety floor for direct access to sensitive files.
+     *
+     * Scanner identities and scanner-shaped 404 intelligence come only from
+     * IntelDB. These paths remain locally enforceable when no feed has ever
+     * been received because serving them can disclose credentials or config.
      *
      * @var string[]
      */
-    private const STATIC_PATTERNS = [
+    private const SENSITIVE_PATH_FLOOR = [
         // Dotfiles and VCS directories.
         '#/\.env($|\.)#i',
         '#/\.git(/|$)#i',
@@ -58,37 +63,6 @@ class SensitivePathDetector {
 
     // Visitor noise (stale links, broken themes); never counted.
     private const ASSET_404_PATTERN = '#\.(?:css|js|mjs|map|png|jpe?g|gif|webp|avif|svg|ico|bmp|tiff?|woff2?|ttf|otf|eot|mp3|m4a|mp4|m4v|webm|ogv|ogg|oga|wav|mov|avi|pdf)$#i';
-
-    // Paths that never exist on a real site; matched against 404s only.
-    private const STRONG_404_PATTERNS = [
-        // Dotfiles; .well-known excluded, browsers request it on their own.
-        '#/\.(?!well-known(?:/|$))[^/]+#i',
-        // Stacks WordPress never serves.
-        '#\.(?:asp|aspx|jsp|jspx|cgi|pl|cfm|sh|ya?ml)$#i',
-        // Database dumps, leftover configs, editor backups.
-        '#\.sql(?:\.(?:gz|bz2|zip))?$#i',
-        '#\.(?:log|ini|inc|bak|old|orig|save|swp|dist|conf|sqlite3?|db)$#i',
-        '#~$#',
-        // Nested-install discovery.
-        '#/(?:wp-admin|wp-includes)/#i',
-        '#/wlwmanifest\.xml$#i',
-        '#/setup-config\.php$#i',
-        // Known tool and webshell names.
-        '#/adminer[^/]*\.php$#i',
-        '#/(?:phpmyadmin[^/]*|pma\d*|myadmin|mysqladmin)(?:/|$)#i',
-        '#/(?:shell|wso|alfa|c99|r57|b374k|indoxploit|eval-stdin)[^/]*\.php$#i',
-        '#/vendor/phpunit/#i',
-        // Router/IoT and non-WP stack probes.
-        '#/(?:cgi-bin|hnap1|boaform|gponform|stalker_portal)(?:/|$)#i',
-        '#/(?:solr|actuator|telescope|_profiler|_ignition)/#i',
-        '#/etc/passwd#i',
-    ];
-
-    // Plausible as stale links; probe volume only, never the ban ladder.
-    private const WEAK_404_PATTERNS = [
-        '#\.php$#i',
-        '#\.(?:zip|tar|t?gz|rar|7z|bz2)$#i',
-    ];
 
     /**
      * Number of probes from one IP before the block action fires.
@@ -118,7 +92,7 @@ class SensitivePathDetector {
     private ?string $severity_cache = null;
 
     /**
-     * @param int $threshold    Probe count before escalating to an IP ban.
+     * @param int $threshold    Detection count before escalating to an IP ban.
      * @param int $window       Time window in seconds (default 300 = 5 minutes).
      * @param int $ban_duration Ban duration in days.
      */
@@ -147,6 +121,20 @@ class SensitivePathDetector {
 
         $matched_deny_only = false;
         $result            = null;
+
+        $remote = ProbeCatalog::indicators( 'request_path' );
+        if ( $remote !== null ) {
+            foreach ( $remote as $indicator ) {
+                if ( ! ProbeCatalog::matches( $uri, $indicator ) ) {
+                    continue;
+                }
+                if ( ! empty( $indicator['strike'] ) ) {
+                    $result = self::SEVERITY_PROBE;
+                    break;
+                }
+                $matched_deny_only = true;
+            }
+        }
 
         foreach ( $this->get_patterns() as $pattern => $severity ) {
             if ( preg_match( $pattern, $uri ) !== 1 ) {
@@ -197,6 +185,17 @@ class SensitivePathDetector {
         exit;
     }
 
+    /** An Exploit Protection block replayed from its recorded row. */
+    public function register_strike( string $ip, string $user_agent, string $uri ): void {
+        if ( $ip === '' ) {
+            return;
+        }
+        $count = $this->increment_probe_count( $ip );
+        if ( $count >= $this->threshold && $this->ban_ip( $ip, $count, $uri, 'virtual_patch', $user_agent ) ) {
+            $this->log_sensitive_path_event( $ip, $uri, 'Exploit Protection Escalation', 403 );
+        }
+    }
+
     /**
      * Count a scanner-shaped 404 toward the same ban threshold as direct
      * sensitive path hits. The response stays a 404; nothing is blocked here.
@@ -224,16 +223,18 @@ class SensitivePathDetector {
             return self::CLASS_ASSET;
         }
 
-        foreach ( self::STRONG_404_PATTERNS as $pattern ) {
-            if ( preg_match( $pattern, $path ) === 1 ) {
-                return self::CLASS_STRONG;
+        $remote = ProbeCatalog::indicators( 'not_found_path' );
+        if ( $remote !== null ) {
+            $weak = false;
+            foreach ( $remote as $indicator ) {
+                if ( ProbeCatalog::matches( $path, $indicator ) ) {
+                    if ( ! empty( $indicator['strike'] ) ) {
+                        return self::CLASS_STRONG;
+                    }
+                    $weak = true;
+                }
             }
-        }
-
-        foreach ( self::WEAK_404_PATTERNS as $pattern ) {
-            if ( preg_match( $pattern, $path ) === 1 ) {
-                return self::CLASS_WEAK;
-            }
+            return $weak ? self::CLASS_WEAK : null;
         }
 
         return null;
@@ -246,8 +247,10 @@ class SensitivePathDetector {
      */
     private function get_patterns(): array {
         $patterns = [];
-        foreach ( self::STATIC_PATTERNS as $pattern ) {
-            $patterns[ $pattern ] = self::SEVERITY_PROBE;
+        if ( ProbeCatalog::indicators( 'request_path' ) === null ) {
+            foreach ( self::SENSITIVE_PATH_FLOOR as $pattern ) {
+                $patterns[ $pattern ] = self::SEVERITY_PROBE;
+            }
         }
 
         $site_root    = preg_quote( SitePathResolver::get_site_root_path(), '#' );
@@ -327,12 +330,12 @@ class SensitivePathDetector {
     /**
      * Add the probing IP to the structured firewall lockout list.
      */
-    private function ban_ip( string $ip, int $count, string $uri ): bool {
+    private function ban_ip( string $ip, int $count, string $uri, string $source = 'sensitive_path', ?string $user_agent = null ): bool {
         if ( $ip === '' ) {
             return false;
         }
 
-        if ( ! \SiteFort\Modules\Firewall\SearchTrust\SearchTrustBanGate::allows_auto_ban( $ip ) ) {
+        if ( ! \SiteFort\Modules\Firewall\SearchTrust\SearchTrustBanGate::allows_auto_ban( $ip, $user_agent ) ) {
             return false;
         }
 
@@ -341,9 +344,11 @@ class SensitivePathDetector {
             $ip,
             'ban',
             [
-                'source'   => 'sensitive_path',
+                'source'   => $source,
                 'reason'   => sprintf(
-                    'Sensitive path probe threshold reached (%d requests within %d seconds). Last URI: %s',
+                    $source === 'virtual_patch'
+                        ? 'Exploit attempts reached the ban threshold (%d detections within %d seconds). Last URI: %s'
+                        : 'Scanner probes reached the ban threshold (%d detections within %d seconds). Last URI: %s',
                     $count,
                     $this->window,
                     substr( $uri, 0, 190 )

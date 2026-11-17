@@ -28,10 +28,11 @@ final class ProtectionStats {
         'XML-RPC Login Lockout'     => 'brute_force',
         'XML-RPC'                   => 'brute_force',
         'Spoofed Crawler'           => 'malicious_bot',
+        'Exploit Protection'        => 'virtual_patch',
     ];
     private const BAN_TYPES = [ 'IP Ban', 'XML-RPC IP Ban' ];
     // Exclude manual and rate-limit bans from threat statistics.
-    private const AUTO_BAN_SOURCES = [ 'sensitive_path' ];
+    private const AUTO_BAN_SOURCES = [ 'sensitive_path', 'virtual_patch' ];
 
     /**
      * @return array{0: array<int,array{hour:int,counts:array<string,int>}>, 1: int} Completed hours not yet reported, and the last of them.

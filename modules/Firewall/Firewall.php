@@ -13,6 +13,13 @@ use SiteFort\Includes\Capabilities;
 use SiteFort\Includes\IpDetector;
 use SiteFort\Modules\Firewall\RateLimiter\RateLimiter;
 use SiteFort\Modules\Firewall\Blocklist\BlocklistService;
+use SiteFort\Modules\Firewall\ExploitProtection\ExploitApi;
+use SiteFort\Modules\Firewall\ExploitProtection\ExploitFeed;
+use SiteFort\Modules\Firewall\ExploitProtection\ExploitFollowUp;
+use SiteFort\Modules\Firewall\ExploitProtection\ExploitInventory;
+use SiteFort\Modules\Firewall\ExploitProtection\ExploitLinker;
+use SiteFort\Modules\Firewall\ExploitProtection\ProbeCatalog;
+use SiteFort\Modules\Firewall\ExploitProtection\ProbeOverrides;
 use SiteFort\Modules\Firewall\GeoIP\GeoIPService;
 use SiteFort\Modules\Firewall\GeoIP\CountryBlocker;
 use SiteFort\Modules\Firewall\FirewallBypass;
@@ -109,9 +116,9 @@ class Firewall implements Module {
         $this->ip_blocking = new IpBlocking( $this->settings );
 
         // Sensitive path detector (application-level complement to .htaccess rules).
-        if ( ! empty( $this->settings['sensitive_path_enabled'] ?? true ) ) {
-            $threshold = (int) ( $this->settings['sensitive_path_threshold'] ?? 3 );
-            $window    = (int) ( $this->settings['sensitive_path_window'] ?? 600 );
+        if ( ! empty( $this->settings['scanner_probe_enabled'] ?? true ) ) {
+            $threshold = (int) ( $this->settings['attack_strike_threshold'] ?? 3 );
+            $window    = (int) ( $this->settings['attack_strike_window'] ?? 600 );
             $ban_days  = (int) ( $this->settings['ban_duration'] ?? 0 );
             $this->sensitive_path_detector = new SensitivePathDetector( $threshold, $window, $ban_days );
         }
@@ -137,6 +144,9 @@ class Firewall implements Module {
                 ReportBuffer::add( (string) $ip, 'sensitive_path' );
             } elseif ( $type === 'XML-RPC' ) {
                 ReportBuffer::add( (string) $ip, 'xmlrpc' );
+            } elseif ( $type === 'Exploit Protection' ) {
+                // Sent by the follow-up worker only for validated IPs without a login cookie.
+                ReportBuffer::add( (string) $ip, 'virtual_patch' );
             }
         } );
 
@@ -170,6 +180,20 @@ class Firewall implements Module {
 
         if ( ! empty( $this->settings['blocklist_enabled'] ) ) {
             $loader->add_action( BlocklistService::CRON_HOOK, $this, 'handle_blocklist_sync' );
+        }
+        $loader->add_action( ExploitFeed::CRON_HOOK, null, [ ExploitFeed::class, 'run_scheduled' ] );
+        $loader->add_action( ExploitLinker::CRON_HOOK, null, [ ExploitLinker::class, 'maintain' ] );
+        $loader->add_action( ExploitFollowUp::CRON_HOOK, null, [ ExploitFollowUp::class, 'run' ] );
+        $loader->add_action( 'rest_api_init', null, [ ExploitApi::class, 'register_routes' ] );
+        $loader->add_action( 'admin_notices', null, [ ExploitApi::class, 'admin_notice' ] );
+        $loader->add_action( 'network_admin_notices', null, [ ExploitApi::class, 'admin_notice' ] );
+        $loader->add_action( 'sitefort_settings_saved_firewall', null, [ ExploitFeed::class, 'reconcile' ], 20, 0 );
+        // Anything the compiled rules depend on relinks at the end of the request.
+        foreach ( [ 'activated_plugin', 'deactivated_plugin', 'deleted_plugin', 'switch_theme', 'upgrader_process_complete', '_core_updated_successfully', 'sitefort_settings_saved_firewall', 'sitefort_settings_saved_hardening' ] as $hook ) {
+            $loader->add_action( $hook, null, [ ExploitLinker::class, 'request' ], 99, 0 );
+        }
+        foreach ( ExploitInventory::OPTIONS as $option ) {
+            $loader->add_action( 'update_option_' . $option, null, [ ExploitLinker::class, 'request' ], 10, 0 );
         }
         $loader->add_action( 'sitefort_settings_saved_firewall', $this, 'on_firewall_settings_saved', 10, 1 );
         $loader->add_action( 'sitefort_settings_saved_hardening', $this, 'on_hardening_settings_saved', 10, 1 );
@@ -213,6 +237,10 @@ class Firewall implements Module {
         if ( $class === SensitivePathDetector::CLASS_ASSET ) {
             return;
         }
+        $reference = ProbeCatalog::reference( 'not_found_path', $path );
+        if ( ProbeOverrides::allows( (string) IpDetector::get_server_value( 'REQUEST_METHOD' ), $path, $reference['id'], $reference['rev'] ) ) {
+            return;
+        }
 
         $ip         = $this->get_visitor_ip();
         $user_agent = (string) IpDetector::get_server_value( 'HTTP_USER_AGENT' );
@@ -243,7 +271,11 @@ class Firewall implements Module {
 
         if ( ! empty( $this->settings['rate_limit_enabled'] ) ) {
             // Recognized, policy-allowed crawlers skip the weak-404 probe counter.
-            $bot_class = RuleEngine::classify_user_agent( $user_agent, [ 'trusted_user_agents' => $trusted_user_agents ] );
+            $bot_class = RuleEngine::classify_user_agent( $user_agent, [
+                'trusted_user_agents'   => $trusted_user_agents,
+                'scanner_probe_patterns' => ProbeCatalog::user_agent_patterns(),
+                'scanner_probe_patterns_expires_at' => ProbeCatalog::expires_at(),
+            ] );
             $recognized_crawler = RuleEngine::is_recognized_crawler_class( $bot_class )
                 && RuleEngine::get_bot_policy_source( $this->get_bot_policy_settings(), $bot_class ) === null;
 
@@ -709,6 +741,10 @@ class Firewall implements Module {
             'bot_policy_enabled' => ! empty( $this->settings['bot_policy_enabled'] ),
             'bot_policy_profile' => (string) ( $this->settings['bot_policy_profile'] ?? '' ),
             'block_ai_training_crawlers' => ! empty( $this->settings['block_ai_training_crawlers'] ),
+            'scanner_probe_enabled' => ! empty( $this->settings['scanner_probe_enabled'] ),
+            'scanner_probe_patterns' => ProbeCatalog::user_agent_patterns(),
+            'scanner_probe_patterns_expires_at' => ProbeCatalog::expires_at(),
+            'scanner_probe_allowed_user_agents' => ProbeOverrides::user_agents(),
         ];
     }
 
@@ -802,6 +838,8 @@ class Firewall implements Module {
             ( new BlocklistService( $this->settings ) )->unschedule_sync();
         }
 
+        ExploitFeed::reconcile();
+
         if ( $this->rate_limiter && ! InstallationScope::wp_next_scheduled( 'sitefort_rate_limit_cleanup' ) ) {
             InstallationScope::wp_schedule_event( time(), 'hourly', 'sitefort_rate_limit_cleanup' );
         }
@@ -820,7 +858,14 @@ class Firewall implements Module {
 
         $this->reconcile_geoip_update_schedule( $this->settings );
         $this->reconcile_safe_network_ranges_schedule();
-        InstallationScope::set_transient( self::BACKGROUND_RECONCILE_TRANSIENT, 1, self::BACKGROUND_RECONCILE_TTL );
+        // Bind the marker to the running release. An auto-update does not run the
+        // activation hook, so a marker written by the previous version must not
+        // postpone registration of newly introduced background jobs.
+        InstallationScope::set_transient(
+            self::BACKGROUND_RECONCILE_TRANSIENT,
+            self::background_reconcile_version(),
+            self::BACKGROUND_RECONCILE_TTL
+        );
     }
 
     private function reconcile_safe_network_ranges_schedule(): void {
@@ -1093,6 +1138,13 @@ class Firewall implements Module {
             return true;
         }
 
-        return ! InstallationScope::get_transient( self::BACKGROUND_RECONCILE_TRANSIENT );
+        $marker = InstallationScope::get_transient( self::BACKGROUND_RECONCILE_TRANSIENT );
+
+        return ! is_string( $marker )
+            || ! hash_equals( self::background_reconcile_version(), $marker );
+    }
+
+    private static function background_reconcile_version(): string {
+        return defined( 'SITEFORT_VERSION' ) ? (string) SITEFORT_VERSION : 'unknown';
     }
 }

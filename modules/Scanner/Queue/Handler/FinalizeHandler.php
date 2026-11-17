@@ -8,6 +8,8 @@ use SiteFort\Modules\Scanner\Queue\ScanOrchestrator;
 use SiteFort\Modules\Scanner\Queue\ScanQueue;
 use SiteFort\Modules\Scanner\Repository\IssueRepository;
 use SiteFort\Modules\Scanner\Repository\TaskQueueRepository;
+use SiteFort\Modules\Scanner\Service\ScanCachePolicy;
+use SiteFort\Modules\Scanner\Service\ScanLogger;
 
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;
@@ -18,23 +20,13 @@ if ( ! defined( 'ABSPATH' ) ) {
  */
 class FinalizeHandler {
 
-	/**
-	 * @param array<string,mixed> $task
-	 * @param string              $scan_id
-	 * @return TaskResult
-	 */
 	public function handle( array $task, string $scan_id ): TaskResult {
 		$queue = ScanQueue::get_job( $scan_id );
 		if ( ! is_array( $queue ) || ! in_array( (string) ( $queue['status'] ?? '' ), [ 'pending', 'running' ], true ) ) {
 			return TaskResult::completed( [ 'status' => 'idle' ] );
 		}
 
-		if ( ! class_exists( TaskQueueRepository::class ) ) {
-			require_once dirname( __DIR__, 2 ) . '/Repository/TaskQueueRepository.php';
-		}
-
-		$task_repo = new TaskQueueRepository();
-		$dead_tasks = $task_repo->get_dead_tasks( $scan_id );
+		$dead_tasks = ( new TaskQueueRepository() )->get_dead_tasks( $scan_id );
 		$orchestrator = new ScanOrchestrator( $scan_id );
 		if ( ! $orchestrator->is_ready_for_finalize() ) {
 			return TaskResult::completed(
@@ -46,8 +38,9 @@ class FinalizeHandler {
 		}
 
 		// Local hits are confirmed against the newest policy; requeued files hold finalize back.
-		if ( ! \SiteFort\Modules\Scanner\Service\ScanCachePolicy::revalidate_before_finalize( $scan_id ) ) {
-			return TaskResult::failed( 'Cached result revalidation is temporarily unavailable.' );
+		if ( ! ScanCachePolicy::revalidate_before_finalize( $scan_id ) ) {
+			$db_error = ScanCachePolicy::last_error();
+			return TaskResult::failed( 'Cached result revalidation failed' . ( '' !== $db_error ? ': ' . $db_error : '.' ) );
 		}
 		if ( ! $orchestrator->is_ready_for_finalize() ) {
 			return TaskResult::completed(
@@ -59,11 +52,8 @@ class FinalizeHandler {
 		}
 
 		$this->stage_dead_task_issues( $scan_id, $dead_tasks );
-		if ( ! class_exists( '\SiteFort\Modules\Scanner\Service\ScanLogger' ) ) {
-			require_once dirname( dirname( __DIR__ ) ) . '/Service/ScanLogger.php';
-		}
 		$orchestrator->log_deep_analysis_credit_summary_if_needed();
-		\SiteFort\Modules\Scanner\Service\ScanLogger::log_for_scan( $scan_id, 'Publishing final scan results...' );
+		ScanLogger::log_for_scan( $scan_id, 'Publishing final scan results...' );
 		if ( false === ScanQueue::complete( $scan_id ) ) {
 			return TaskResult::failed( 'Scan results could not be published.' );
 		}
@@ -75,17 +65,7 @@ class FinalizeHandler {
 		);
 	}
 
-	/**
-	 * Surface poison jobs in the final report.
-	 *
-	 * @param string $scan_id
-	 * @return void
-	 */
 	private function stage_dead_task_issues( string $scan_id, array $dead_tasks ): void {
-		if ( ! class_exists( IssueRepository::class ) ) {
-			require_once dirname( __DIR__, 2 ) . '/Repository/IssueRepository.php';
-		}
-
 		foreach ( $dead_tasks as $dead_task ) {
 			$task_type = sanitize_key( (string) ( $dead_task['task_type'] ?? 'task' ) );
 			$error_message = sanitize_text_field( (string) ( $dead_task['result']['error'] ?? 'Task failed repeatedly' ) );

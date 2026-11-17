@@ -2,6 +2,7 @@
 declare(strict_types=1);
 namespace SiteFort\Modules\Scanner\Service;
 use SiteFort\Core\Database\SchemaInspector;
+use SiteFort\Modules\Scanner\Repository\IssueRepository;
 use SiteFort\Modules\Scanner\Repository\VerdictCacheRepository;
 use SiteFort\Modules\Scanner\Security\VerdictReceipt;
 use SiteFort\Modules\Cloud\Service\CloudSettings;
@@ -10,7 +11,9 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 
 final class ScanCachePolicy {
     private const LOCAL_SOURCE = 'signed_local_cache';
+    private const DB_BATCH_SIZE = 250;
     private static $clock_anchor = null;
+    private static $last_error = '';
     private static function key( string $scan_id ): string { return 'sitefort_cache_policy_' . hash( 'sha256', $scan_id ); }
     private static function site_binding(): string { return hash( 'sha256', (string) ( CloudSettings::get_all()['site_token'] ?? '' ) ); }
 
@@ -24,39 +27,130 @@ final class ScanCachePolicy {
         global $wpdb;
         $table = self::file_states();
         if ( ! $table ) { return false; }
-        // phpcs:disable WordPress.DB.PreparedSQL.InterpolatedNotPrepared,PluginCheck.Security.DirectDB.UnescapedDBParameter,WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Fresh scan state cannot use an object-cache result; all values are bound below.
-        $hit = $wpdb->get_var( $wpdb->prepare(
-            "SELECT 1 FROM {$table} WHERE scan_id=%s AND state IN ('verified','safe')
-             AND JSON_UNQUOTE(JSON_EXTRACT(IF(JSON_VALID(scan_result),scan_result,'{}'),'$.source'))=%s LIMIT 1",
-            $scan_id, self::LOCAL_SOURCE
-        ) );
-        // phpcs:enable WordPress.DB.PreparedSQL.InterpolatedNotPrepared,PluginCheck.Security.DirectDB.UnescapedDBParameter,WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching
-        // An unreadable state table must not skip the pre-publication check.
-        return $wpdb->last_error !== '' || ! empty( $hit );
+        $after = 0;
+
+        do {
+            // phpcs:disable WordPress.DB.PreparedSQL.InterpolatedNotPrepared,WordPress.DB.PreparedSQL.NotPrepared,PluginCheck.Security.DirectDB.UnescapedDBParameter,WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Fresh scan state cannot use an object-cache result; the identifier is validated and all values are bound below.
+            $prepared = $wpdb->prepare(
+                "SELECT id, scan_result FROM {$table}
+                 WHERE scan_id=%s AND state IN ('verified','safe') AND scan_result LIKE %s AND id>%d
+                 ORDER BY id ASC LIMIT %d",
+                $scan_id,
+                self::local_source_pattern(),
+                $after,
+                self::DB_BATCH_SIZE
+            );
+            $rows = is_string( $prepared ) ? $wpdb->get_results( $prepared, ARRAY_A ) : null;
+            // phpcs:enable WordPress.DB.PreparedSQL.InterpolatedNotPrepared,WordPress.DB.PreparedSQL.NotPrepared,PluginCheck.Security.DirectDB.UnescapedDBParameter,WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching
+            // An unreadable state table must not skip the pre-publication check.
+            if ( ! is_array( $rows ) || $wpdb->last_error !== '' ) { return true; }
+
+            foreach ( $rows as $row ) {
+                $after = max( $after, (int) ( $row['id'] ?? 0 ) );
+                if ( IssueRepository::json_text_field( $row['scan_result'] ?? null, 'source' ) === self::LOCAL_SOURCE ) {
+                    return true;
+                }
+            }
+        } while ( count( $rows ) === self::DB_BATCH_SIZE );
+
+        return false;
     }
 
     /** Requeued files bypass local reuse. */
     private static function revalidate( string $scan_id, string $epoch, string $signature, bool $all ): int {
         global $wpdb;
+        self::$last_error = '';
         $table = self::file_states();
         if ( ! $table ) { return -1; }
-        // phpcs:disable WordPress.DB.PreparedSQL.InterpolatedNotPrepared,PluginCheck.Security.DirectDB.UnescapedDBParameter,WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Atomic scan-state mutation; all values are bound below.
-        $updated = $wpdb->query( $wpdb->prepare(
-            "UPDATE {$table} SET state='hash_complete', hash_status=NULL, scanned_with_signature=NULL, scan_result=NULL,
-                error_code=NULL, error_message=NULL, available_at=0, updated_at=%d
-             WHERE scan_id=%s AND state IN ('verified','safe')
-             AND JSON_UNQUOTE(JSON_EXTRACT(IF(JSON_VALID(scan_result),scan_result,'{}'),'$.source'))=%s
-             AND (%d=1 OR NOT (JSON_UNQUOTE(JSON_EXTRACT(IF(JSON_VALID(scan_result),scan_result,'{}'),'$.cache_epoch')) <=> %s)
-                OR (state='safe' AND NOT (JSON_UNQUOTE(JSON_EXTRACT(IF(JSON_VALID(scan_result),scan_result,'{}'),'$.cache_signature')) <=> %s)))",
-            time(), $scan_id, self::LOCAL_SOURCE, $all ? 1 : 0, $epoch, $signature
-        ) );
-        // phpcs:enable WordPress.DB.PreparedSQL.InterpolatedNotPrepared,PluginCheck.Security.DirectDB.UnescapedDBParameter,WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching
-        if ( false === $updated || $wpdb->last_error !== '' ) {
-            self::suspend( $scan_id );
-            return -1;
-        }
-        return (int) $updated;
+        $after = 0;
+        $updated_total = 0;
+
+        do {
+            // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Transaction control.
+            if ( false === $wpdb->query( 'START TRANSACTION' ) ) {
+                return self::revalidation_error( $scan_id, (string) $wpdb->last_error );
+            }
+
+            // phpcs:disable WordPress.DB.PreparedSQL.InterpolatedNotPrepared,WordPress.DB.PreparedSQL.NotPrepared,PluginCheck.Security.DirectDB.UnescapedDBParameter,WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Atomic scan-state mutation; the identifier is validated and all values are bound below.
+            $prepared = $wpdb->prepare(
+                "SELECT id, state, scan_result FROM {$table}
+                 WHERE scan_id=%s AND state IN ('verified','safe') AND scan_result LIKE %s AND id>%d
+                 ORDER BY id ASC LIMIT %d FOR UPDATE",
+                $scan_id,
+                self::local_source_pattern(),
+                $after,
+                self::DB_BATCH_SIZE
+            );
+            $rows = is_string( $prepared ) ? $wpdb->get_results( $prepared, ARRAY_A ) : null;
+            // phpcs:enable WordPress.DB.PreparedSQL.InterpolatedNotPrepared,WordPress.DB.PreparedSQL.NotPrepared,PluginCheck.Security.DirectDB.UnescapedDBParameter,WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching
+            if ( ! is_array( $rows ) || $wpdb->last_error !== '' ) {
+                $error = (string) $wpdb->last_error;
+                // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Transaction control.
+                $wpdb->query( 'ROLLBACK' );
+                return self::revalidation_error( $scan_id, $error );
+            }
+
+            $ids = [];
+            foreach ( $rows as $row ) {
+                $after = max( $after, (int) ( $row['id'] ?? 0 ) );
+                if ( IssueRepository::json_text_field( $row['scan_result'] ?? null, 'source' ) !== self::LOCAL_SOURCE ) {
+                    continue;
+                }
+
+                $epoch_changed = IssueRepository::json_text_field( $row['scan_result'] ?? null, 'cache_epoch' ) !== $epoch;
+                $signature_changed = 'safe' === (string) ( $row['state'] ?? '' )
+                    && IssueRepository::json_text_field( $row['scan_result'] ?? null, 'cache_signature' ) !== $signature;
+                if ( $all || $epoch_changed || $signature_changed ) {
+                    $ids[] = (int) $row['id'];
+                }
+            }
+
+            if ( $ids ) {
+                $placeholders = implode( ',', array_fill( 0, count( $ids ), '%d' ) );
+                $params = array_merge( [ time(), $scan_id ], $ids );
+                // phpcs:disable WordPress.DB.PreparedSQL.InterpolatedNotPrepared,WordPress.DB.PreparedSQL.NotPrepared,WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber,PluginCheck.Security.DirectDB.UnescapedDBParameter,WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- The row IDs came from the locked plugin-owned table; all values are bound.
+                $prepared_update = $wpdb->prepare(
+                    "UPDATE {$table} SET state='hash_complete', hash_status=NULL, scanned_with_signature=NULL, scan_result=NULL,
+                        error_code=NULL, error_message=NULL, available_at=0, updated_at=%d
+                     WHERE scan_id=%s AND state IN ('verified','safe') AND id IN ({$placeholders})",
+                    ...$params
+                );
+                $updated = is_string( $prepared_update ) ? $wpdb->query( $prepared_update ) : false;
+                // phpcs:enable WordPress.DB.PreparedSQL.InterpolatedNotPrepared,WordPress.DB.PreparedSQL.NotPrepared,WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber,PluginCheck.Security.DirectDB.UnescapedDBParameter,WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching
+                if ( false === $updated || $wpdb->last_error !== '' || (int) $updated !== count( $ids ) ) {
+                    $error = (string) $wpdb->last_error;
+                    // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Transaction control.
+                    $wpdb->query( 'ROLLBACK' );
+                    return self::revalidation_error( $scan_id, $error ?: 'Cached result rows changed during revalidation.' );
+                }
+                $updated_total += (int) $updated;
+            }
+
+            // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Transaction control.
+            if ( false === $wpdb->query( 'COMMIT' ) ) {
+                $error = (string) $wpdb->last_error;
+                // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Transaction control.
+                $wpdb->query( 'ROLLBACK' );
+                return self::revalidation_error( $scan_id, $error );
+            }
+        } while ( count( $rows ) === self::DB_BATCH_SIZE );
+
+        return $updated_total;
     }
+
+    // Narrows rows to HashService's encoded marker; the decoded field stays authoritative.
+    private static function local_source_pattern(): string {
+        global $wpdb;
+        return '%' . $wpdb->esc_like( '"source":"' . self::LOCAL_SOURCE . '"' ) . '%';
+    }
+
+    private static function revalidation_error( string $scan_id, string $error ): int {
+        self::$last_error = substr( $error !== '' ? $error : 'Database operation failed during cached result revalidation.', 0, 300 );
+        self::suspend( $scan_id );
+        return -1;
+    }
+
+    public static function last_error(): string { return self::$last_error; }
 
     public static function accept( string $scan_id, $encoded, string $nonce ): bool {
         $policy = is_string( $encoded ) ? VerdictReceipt::verify( $encoded ) : null;
