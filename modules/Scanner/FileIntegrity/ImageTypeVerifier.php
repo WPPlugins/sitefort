@@ -326,7 +326,9 @@ class ImageTypeVerifier {
 			return '';
 		}
 		$mime = @finfo_file( $finfo, $file_path );
-		@finfo_close( $finfo );
+		if ( PHP_VERSION_ID < 80100 ) {
+			finfo_close( $finfo );
+		}
 
 		return is_string( $mime ) ? strtolower( trim( $mime ) ) : '';
 	}

@@ -1,5 +1,11 @@
 == Changelog ==
 
+= 2.1.1 - 2026-11-18 =
+* Fixed custom login URLs showing a cached blocked-login page when the LiteSpeed Cache "Cache Login Page" option is enabled.
+* Prevented page caches from storing SiteFort block pages.
+* Fixed blocked requests returning the wrong HTTP status code. 404 flood limiting now returns 429 instead of 404, and the related PHP 8.5 warning no longer appears.
+* Fixed PHP 8.5 deprecation notices during malware scans.
+
 = 2.1.0 - 2026-11-17 =
 * Added Exploit Protection to block attacks targeting selected known WordPress, plugin, and theme vulnerabilities, along with common exploit payloads.
 * Consolidated malicious scanner detection and repeat-offender blocking under Exploit Protection.

@@ -277,6 +277,7 @@ class Hardening implements Module {
             flush_rewrite_rules();
 
 			\SiteFort\Modules\Login\Login::regenerate_access_token();
+			\SiteFort\Modules\Login\Login::purge_login_page_cache();
 
             // Fire the login-URL-changed event when the slug changes while the feature is on.
             if ( $slug_changed && ! empty( $new['rename_login_url_enabled'] ) && ! empty( $new['rename_login_url_slug'] ) ) {
@@ -3716,9 +3717,6 @@ class Hardening implements Module {
         return $login_user instanceof \WP_User ? $login_user : null;
     }
 
-    /**
-     * Render the shared SiteFort block page for login lockouts.
-     */
     private function render_login_lockout_page( int $time_remaining ): void {
         $time_remaining = max( 1, $time_remaining );
         $message        = sprintf(
@@ -3726,12 +3724,6 @@ class Hardening implements Module {
             __( 'Sign-ins are temporarily blocked. Try again in %s.', 'sitefort' ),
             human_time_diff( time(), time() + $time_remaining )
         );
-
-        if ( ! headers_sent() ) {
-            http_response_code( 403 );
-            header( 'Content-Type: text/html; charset=UTF-8' );
-            header( 'Cache-Control: no-store, no-cache, must-revalidate, max-age=0' );
-        }
 
         require_once dirname( __DIR__ ) . '/Firewall/block-page.php';
         sitefort_render_block_page( 403, $message, IpDetector::get_ip() );

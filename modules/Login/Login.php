@@ -51,6 +51,9 @@ class Login implements Module {
         // Early request interception - runs immediately after core/theme init work.
         $loader->add_action( 'init', $this, 'handle_request_interception', 11, 0 );
 
+        // Priority 0 runs before LiteSpeed Cache marks wp-login.php cacheable (priority 5).
+        $loader->add_action( 'login_init', $this, 'disable_login_page_cache', 0, 0 );
+
         // wp-login.php handoff validation - fires only when wp-login.php loads.
         $loader->add_action( 'login_init', $this, 'validate_login_access' );
 
@@ -207,10 +210,19 @@ class Login implements Module {
         }
     }
 
-    /**
-     * Validate access to wp-login.php. Fires on login_init (only when
-     * wp-login.php is actually being loaded).
-     */
+    public function disable_login_page_cache(): void {
+        if ( ! $this->feature_active() ) {
+            return;
+        }
+
+        if ( ! defined( 'DONOTCACHEPAGE' ) ) {
+            // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedConstantFound -- Shared page-cache opt-out read by cache plugins.
+            define( 'DONOTCACHEPAGE', true );
+        }
+        // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- LiteSpeed Cache API action.
+        do_action( 'litespeed_control_set_nocache', 'SiteFort protected login' );
+    }
+
     public function validate_login_access(): void {
         if ( ! $this->feature_active() ) {
             return;
@@ -1178,17 +1190,11 @@ class Login implements Module {
         return $secret;
     }
 
-    /**
-     * Establish a short-lived browser handoff and redirect to wp-login.php.
-     * No credential or reusable secret is placed in the URL.
-     *
-     * @param array $query_args Extra query args to forward.
-     */
     private function do_login_handoff( array $query_args = [] ): void {
+        self::purge_login_page_cache();
         $this->set_cookie();
 
-        // Disable URL filters to prevent infinite redirect loop.
-        // Flag stays true through wp_redirect() since exit follows immediately.
+        // Unfiltered URLs from here on; exit follows the redirect.
         $this->disable_filters = true;
 
         unset( $query_args[ self::LEGACY_TOKEN_VAR ] );
@@ -1200,10 +1206,6 @@ class Login implements Module {
         exit;
     }
 
-    /**
-     * Redirect to the public multisite registration processor without
-     * authorizing any login action.
-     */
     private function redirect_to_core_signup(): void {
         $this->set_registration_cookie();
         $this->disable_filters = true;
@@ -1214,15 +1216,6 @@ class Login implements Module {
         exit;
     }
 
-    /**
-     * Redirect to WordPress's public, registration-only action. This flow is
-     * deliberately not upgraded into private login access.
-     *
-     * @param array<string,mixed> $query_args
-     * @param bool                $authorize_registration Whether the request
-     *                                                    came through the
-     *                                                    custom register slug.
-     */
     private function redirect_to_core_registration( array $query_args = [], bool $authorize_registration = false ): void {
         if ( $authorize_registration ) {
             $this->set_registration_cookie();
@@ -1246,6 +1239,13 @@ class Login implements Module {
     private function get_redirect_status(): int {
         $request_method = strtoupper( self::read_server_route_scalar( 'REQUEST_METHOD' ) );
         return ( 'POST' === $request_method ) ? 307 : 302;
+    }
+
+    public static function purge_login_page_cache(): void {
+        if ( defined( 'LITESPEED_ON' ) && class_exists( 'LiteSpeed\API', false ) ) {
+            // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- LiteSpeed Cache API action.
+            do_action( 'litespeed_purge', \LiteSpeed\API::TYPE_LOGIN );
+        }
     }
 
     /**
@@ -1361,13 +1361,7 @@ class Login implements Module {
         return sanitize_title( (string) ( $parts[0] ?? '' ) );
     }
 
-    /**
-     * Hard-block with a 404 Not Found response.
-     *
-     * Renders the self-contained block page, not the theme's 404 template:
-     * this fires on `init`, before themes and front-end plugins (e.g.
-     * WooCommerce) finish booting, so a theme template would fatal here.
-     */
+    // Never the theme 404 template: it can fatal this early in init.
     private function block_access_not_found(): void {
         global $wp_query, $wp_the_query;
 
@@ -1380,7 +1374,6 @@ class Login implements Module {
         $wp_the_query = $wp_query;
 
         status_header( 404 );
-        nocache_headers();
 
         $this->render_block_page(
             404,
@@ -1889,18 +1882,6 @@ class Login implements Module {
         return false;
     }
 
-    /**
-     * Match the configured public slug across trusted server-route sources.
-     *
-     * PATH_INFO/ORIG_PATH_INFO are only trusted when the outer request path is
-     * already a canonical internal handoff like wp-login.php or index.php.
-     * This preserves compatibility with rewritten hosts without treating
-     * wp-login.php/<slug> as a valid public route.
-     *
-     * @param string   $target               Public slug to match.
-     * @param string[] $allowed_script_paths Canonical script paths that may
-     *                                       legally carry the slug via PATH_INFO.
-     */
     private function matches_public_route_slug( string $target, array $allowed_script_paths ): bool {
         $target = trim( $target, '/' );
         if ( $target === '' ) {
@@ -1916,13 +1897,6 @@ class Login implements Module {
         return false;
     }
 
-    /**
-     * Collect normalized public-route candidates from rewrite-aware server vars.
-     *
-     * @param string[] $allowed_script_paths Canonical script paths that may
-     *                                       safely pair with PATH_INFO.
-     * @return string[]
-     */
     private function get_public_route_candidates( array $allowed_script_paths ): array {
         $candidates = [];
 
@@ -1946,11 +1920,6 @@ class Login implements Module {
         return array_values( array_unique( $candidates ) );
     }
 
-    /**
-     * Normalize a server path value for public-route matching.
-     *
-     * index.php/<slug> is accepted as a front-controller equivalent of /<slug>.
-     */
     private function normalize_public_route_candidate( string $value ): string {
         $path = $this->normalize_request_path_value( $value );
         if ( $path === '' ) {
@@ -1968,9 +1937,6 @@ class Login implements Module {
         return $path;
     }
 
-    /**
-     * Normalize a raw path/URL value relative to the site base path.
-     */
     private function normalize_request_path_value( string $value ): string {
         if ( $value === '' ) {
             return '';

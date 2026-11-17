@@ -6,14 +6,14 @@
 msgid ""
 msgstr ""
 "Project-Id-Version: SiteFort Security – Firewall, Malware Scanner & "
-"Hardening 2.1.0\n"
-"Report-Msgid-Bugs-To: https://wordpress.org/support/plugin/source\n"
+"Hardening 2.1.1\n"
+"Report-Msgid-Bugs-To: https://wordpress.org/support/plugin/sitefort\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=utf-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"POT-Creation-Date: 2026-11-17T13:59:08+00:00\n"
+"POT-Creation-Date: 2026-11-17T18:46:39+00:00\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "X-Domain: sitefort\n"
 "Language: \n"
@@ -182,7 +182,7 @@ msgid ""
 "available for this environment."
 msgstr ""
 
-#: modules/Scanner/Cloud/CloudScanService.php:1497
+#: modules/Scanner/Cloud/CloudScanService.php:1499
 #: modules/Scanner/Repository/IssueDisplayContractBuilder.php:394
 #. translators: %s: installed component version.
 #, php-format
@@ -429,7 +429,7 @@ msgstr ""
 msgid "%1$s Detected in %2$s"
 msgstr ""
 
-#: modules/Scanner/Cloud/CloudScanService.php:1402
+#: modules/Scanner/Cloud/CloudScanService.php:1404
 #. translators: 1: component type, 2: finding description.
 #, php-format
 msgid "%1$s File Modified: %2$s"
@@ -2459,7 +2459,7 @@ msgid ""
 "better is required."
 msgstr ""
 
-#: modules/Hardening/Hardening.php:3235
+#: modules/Hardening/Hardening.php:3236
 #: modules/Hardening/Tweaks/WordPressTweaks.php:428
 #. translators: %s: human-readable time remaining until the account lockout expires.
 #, php-format
@@ -2468,7 +2468,7 @@ msgid ""
 "again in %s."
 msgstr ""
 
-#: modules/Hardening/Hardening.php:3227
+#: modules/Hardening/Hardening.php:3228
 #: modules/Hardening/Tweaks/WordPressTweaks.php:421
 #. translators: %s: human-readable time remaining until the IP lockout expires.
 #, php-format
@@ -2610,7 +2610,7 @@ msgid ""
 "early-loader fallback."
 msgstr ""
 
-#: modules/Scanner/Cloud/CloudScanService.php:1625
+#: modules/Scanner/Cloud/CloudScanService.php:1627
 #. translators: %s: plugin name.
 #, php-format
 msgid ""
@@ -2905,7 +2905,7 @@ msgid ""
 msgstr ""
 
 #: modules/Firewall/block-page.php:18
-#: modules/Login/Login.php:1400
+#: modules/Login/Login.php:1393
 msgid "Access restricted"
 msgstr ""
 
@@ -2919,7 +2919,7 @@ msgstr ""
 msgid "Access to a sensitive file was denied. Current IP block threshold: %s."
 msgstr ""
 
-#: modules/Login/Login.php:1399
+#: modules/Login/Login.php:1392
 msgid "Access to this page is restricted."
 msgstr ""
 
@@ -4604,7 +4604,7 @@ msgstr ""
 msgid "Blacklist & Link Safety"
 msgstr ""
 
-#: modules/Scanner/Cloud/CloudScanService.php:1231
+#: modules/Scanner/Cloud/CloudScanService.php:1233
 msgid "Blacklist hit: malicious hash"
 msgstr ""
 
@@ -7178,7 +7178,7 @@ msgstr ""
 msgid "Copy user agent"
 msgstr ""
 
-#: modules/Scanner/Cloud/CloudScanService.php:1776
+#: modules/Scanner/Cloud/CloudScanService.php:1778
 #: admin/app/src/services/IssueClassifier.ts:644
 msgid "Core"
 msgstr ""
@@ -7789,7 +7789,7 @@ msgstr ""
 msgid "Custom login URL is off. The default WordPress login page is active."
 msgstr ""
 
-#: modules/Hardening/Hardening.php:1291
+#: modules/Hardening/Hardening.php:1292
 #. translators: Keep these technical names/identifiers unchanged: WordPress.
 msgid ""
 "Custom login URL protection requires the WordPress Address and Site Address "
@@ -7808,14 +7808,14 @@ msgstr ""
 msgid "Custom login and registration forms"
 msgstr ""
 
-#: modules/Hardening/Hardening.php:1287
+#: modules/Hardening/Hardening.php:1288
 #. translators: Keep these technical names/identifiers unchanged: WordPress.
 msgid ""
 "Custom login slug conflicts with a protected WordPress endpoint. Choose a "
 "different slug."
 msgstr ""
 
-#: modules/Hardening/Hardening.php:1281
+#: modules/Hardening/Hardening.php:1282
 msgid "Custom login slug is required when login URL renaming is enabled."
 msgstr ""
 
@@ -10212,8 +10212,8 @@ msgstr ""
 msgid "Failed to read local file content."
 msgstr ""
 
-#: modules/Scanner/Cloud/CloudScanService.php:802
-#: modules/Scanner/Cloud/CloudScanService.php:854
+#: modules/Scanner/Cloud/CloudScanService.php:804
+#: modules/Scanner/Cloud/CloudScanService.php:856
 msgid "Failed to read upload file"
 msgstr ""
 
@@ -10512,7 +10512,7 @@ msgstr ""
 msgid "Feature Permissions"
 msgstr ""
 
-#: modules/Scanner/Cloud/CloudScanService.php:1778
+#: modules/Scanner/Cloud/CloudScanService.php:1780
 #: modules/Scanner/Repository/IssueDisplayContractBuilder.php:137
 #: admin/app/src/components/scanner/RemediationModal.tsx:149
 #: admin/app/src/components/scanner/layouts/MalwareIssueLayout.tsx:59
@@ -10651,7 +10651,7 @@ msgstr ""
 msgid "File extension does not match parsed image format"
 msgstr ""
 
-#: modules/Scanner/Cloud/CloudScanService.php:1561
+#: modules/Scanner/Cloud/CloudScanService.php:1563
 #: modules/Scanner/Repository/IssueDisplayContractBuilder.php:1269
 #. translators: Keep these technical names/identifiers unchanged: WordPress.
 msgid "File from an Older WordPress Version"
@@ -12496,7 +12496,7 @@ msgstr ""
 msgid "Invalid jobs endpoint path."
 msgstr ""
 
-#: modules/Hardening/Hardening.php:1299
+#: modules/Hardening/Hardening.php:1300
 msgid "Invalid login URL configuration."
 msgstr ""
 
@@ -13506,7 +13506,7 @@ msgstr ""
 msgid "Malware Detected: %1$s"
 msgstr ""
 
-#: modules/Scanner/Cloud/CloudScanService.php:1262
+#: modules/Scanner/Cloud/CloudScanService.php:1264
 #. translators: %s: malware threat type.
 #, php-format
 msgid "Malware Detected: %s"
@@ -13870,7 +13870,7 @@ msgstr ""
 msgid "Mode"
 msgstr ""
 
-#: modules/Scanner/Cloud/CloudScanService.php:1404
+#: modules/Scanner/Cloud/CloudScanService.php:1406
 #. translators: %s: component type, such as Plugin, Theme or Core.
 #, php-format
 msgid "Modified %s File Detected"
@@ -13990,7 +13990,7 @@ msgstr ""
 msgid "Must start with a letter or underscore"
 msgstr ""
 
-#: modules/Hardening/Hardening.php:3994
+#: modules/Hardening/Hardening.php:3986
 msgid "Must-Use Plugins Directory"
 msgstr ""
 
@@ -14222,7 +14222,7 @@ msgstr ""
 msgid "Next, verify sign-in with SiteFort 2FA before disabling Wordfence 2FA."
 msgstr ""
 
-#: modules/Hardening/Hardening.php:4028
+#: modules/Hardening/Hardening.php:4020
 #. translators: Keep these technical names/identifiers unchanged: Nginx.
 msgid "Nginx Rules File"
 msgstr ""
@@ -14942,7 +14942,7 @@ msgstr ""
 msgid "Nothing was blocked in this range."
 msgstr ""
 
-#: modules/Hardening/Hardening.php:4112
+#: modules/Hardening/Hardening.php:4104
 msgid "Notice"
 msgstr ""
 
@@ -15498,7 +15498,7 @@ msgid "Page %s"
 msgstr ""
 
 #: modules/Firewall/block-page.php:18
-#: modules/Login/Login.php:1388
+#: modules/Login/Login.php:1381
 msgid "Page not found"
 msgstr ""
 
@@ -15771,7 +15771,7 @@ msgid ""
 "encrypted backup and cannot be undone."
 msgstr ""
 
-#: modules/Hardening/Hardening.php:4079
+#: modules/Hardening/Hardening.php:4071
 msgid ""
 "Permission metadata could not be read for this path. Review ownership and "
 "local filesystem access."
@@ -15785,21 +15785,21 @@ msgstr ""
 msgid "Permissions"
 msgstr ""
 
-#: modules/Hardening/Hardening.php:4199
+#: modules/Hardening/Hardening.php:4191
 msgid "Permissions are more permissive than the compatible baseline for this path."
 msgstr ""
 
-#: modules/Hardening/Hardening.php:4215
+#: modules/Hardening/Hardening.php:4207
 msgid ""
 "Permissions are stricter than the compatible baseline and appear "
 "intentionally hardened."
 msgstr ""
 
-#: modules/Hardening/Hardening.php:4222
+#: modules/Hardening/Hardening.php:4214
 msgid "Permissions could not be classified cleanly. Review this path manually."
 msgstr ""
 
-#: modules/Hardening/Hardening.php:4207
+#: modules/Hardening/Hardening.php:4199
 msgid "Permissions match the compatible baseline for this path."
 msgstr ""
 
@@ -15851,7 +15851,7 @@ msgstr ""
 msgid "Plan: %1$s"
 msgstr ""
 
-#: modules/Hardening/Hardening.php:2536
+#: modules/Hardening/Hardening.php:2537
 msgid "Please choose a stronger password."
 msgstr ""
 
@@ -15878,7 +15878,7 @@ msgid "Please try again."
 msgstr ""
 
 #: modules/Notifications/templates/vuln-alert.php:23
-#: modules/Scanner/Cloud/CloudScanService.php:1770
+#: modules/Scanner/Cloud/CloudScanService.php:1772
 #: modules/Scanner/Repository/IssueDisplayContractBuilder.php:322
 #: modules/Vulnerability/Vulnerability.php:131
 #: admin/app/src/components/scanner/layouts/VulnerabilityGroupLayout.tsx:111
@@ -15982,7 +15982,7 @@ msgstr ""
 msgid "Plugin updated successfully."
 msgstr ""
 
-#: modules/Hardening/Hardening.php:3952
+#: modules/Hardening/Hardening.php:3944
 msgid "Plugins Directory"
 msgstr ""
 
@@ -16626,7 +16626,7 @@ msgstr ""
 msgid "Read-only warning"
 msgstr ""
 
-#: modules/Hardening/Hardening.php:4183
+#: modules/Hardening/Hardening.php:4175
 msgid ""
 "Readable by all local accounts. Fine on hosts with account isolation, but "
 "640 or 600 is recommended when the site still operates normally."
@@ -16807,20 +16807,20 @@ msgstr ""
 msgid "Redirect URL"
 msgstr ""
 
-#: modules/Hardening/Hardening.php:1297
+#: modules/Hardening/Hardening.php:1298
 #. translators: Keep these technical names/identifiers unchanged: WordPress.
 msgid ""
 "Redirect URL conflicts with a protected WordPress endpoint. Choose a "
 "different destination."
 msgstr ""
 
-#: modules/Hardening/Hardening.php:1295
+#: modules/Hardening/Hardening.php:1296
 msgid ""
 "Redirect URL conflicts with your protected login/register routes. Choose a "
 "different destination."
 msgstr ""
 
-#: modules/Hardening/Hardening.php:1293
+#: modules/Hardening/Hardening.php:1294
 msgid ""
 "Redirect URL must be a valid site-relative path (for example, / for "
 "homepage) or a URL on this site."
@@ -16906,18 +16906,18 @@ msgstr ""
 msgid "Regional Access Restricted"
 msgstr ""
 
-#: modules/Hardening/Hardening.php:1289
+#: modules/Hardening/Hardening.php:1290
 #. translators: Keep these technical names/identifiers unchanged: WordPress.
 msgid ""
 "Register slug conflicts with a protected WordPress endpoint. Choose a "
 "different slug."
 msgstr ""
 
-#: modules/Hardening/Hardening.php:1283
+#: modules/Hardening/Hardening.php:1284
 msgid "Register slug must be \"wp-signup.php\" or a valid custom slug."
 msgstr ""
 
-#: modules/Hardening/Hardening.php:1285
+#: modules/Hardening/Hardening.php:1286
 msgid "Register slug must be different from the custom login slug."
 msgstr ""
 
@@ -17949,7 +17949,7 @@ msgstr ""
 msgid "Review malware findings"
 msgstr ""
 
-#: modules/Hardening/Hardening.php:3902
+#: modules/Hardening/Hardening.php:3894
 msgid ""
 "Review paths marked warning or critical. They are more permissive than the "
 "compatible baseline for this host."
@@ -20476,7 +20476,7 @@ msgstr ""
 msgid "Sign-in request details"
 msgstr ""
 
-#: modules/Hardening/Hardening.php:3726
+#: modules/Hardening/Hardening.php:3724
 #. translators: %s: human-readable time remaining until login access is restored.
 #, php-format
 msgid "Sign-ins are temporarily blocked. Try again in %s."
@@ -21198,63 +21198,63 @@ msgstr ""
 msgid "SiteFort could not read the file for encryption."
 msgstr ""
 
-#: modules/Hardening/Hardening.php:2035
+#: modules/Hardening/Hardening.php:2036
 #. translators: Keep these technical names/identifiers unchanged: SiteFort, wp-config.php.
 msgid ""
 "SiteFort could not remove the managed wp-config.php rule because creating a "
 "backup failed."
 msgstr ""
 
-#: modules/Hardening/Hardening.php:2055
+#: modules/Hardening/Hardening.php:2056
 #. translators: Keep these technical names/identifiers unchanged: SiteFort, wp-config.php.
 msgid ""
 "SiteFort could not remove the managed wp-config.php rule because post-write "
 "verification failed. The original file was restored."
 msgstr ""
 
-#: modules/Hardening/Hardening.php:2047
+#: modules/Hardening/Hardening.php:2048
 #. translators: Keep these technical names/identifiers unchanged: SiteFort, wp-config.php.
 msgid ""
 "SiteFort could not remove the managed wp-config.php rule because replacing "
 "the live file failed."
 msgstr ""
 
-#: modules/Hardening/Hardening.php:2067
+#: modules/Hardening/Hardening.php:2068
 #. translators: Keep these technical names/identifiers unchanged: SiteFort, wp-config.php.
 msgid ""
 "SiteFort could not remove the managed wp-config.php rule because the "
 "current wp-config.php file could not be read."
 msgstr ""
 
-#: modules/Hardening/Hardening.php:2039
+#: modules/Hardening/Hardening.php:2040
 #. translators: Keep these technical names/identifiers unchanged: SiteFort, wp-config.php.
 msgid ""
 "SiteFort could not remove the managed wp-config.php rule because the "
 "temporary file could not be created."
 msgstr ""
 
-#: modules/Hardening/Hardening.php:2063
+#: modules/Hardening/Hardening.php:2064
 #. translators: Keep these technical names/identifiers unchanged: SiteFort, wp-config.php.
 msgid ""
 "SiteFort could not remove the managed wp-config.php rule because the "
 "updated configuration could not be composed safely."
 msgstr ""
 
-#: modules/Hardening/Hardening.php:2043
+#: modules/Hardening/Hardening.php:2044
 #. translators: Keep these technical names/identifiers unchanged: SiteFort, wp-config.php.
 msgid ""
 "SiteFort could not remove the managed wp-config.php rule because writing "
 "the updated file failed."
 msgstr ""
 
-#: modules/Hardening/Hardening.php:2051
+#: modules/Hardening/Hardening.php:2052
 #. translators: Keep these technical names/identifiers unchanged: SiteFort, wp-config.php.
 msgid ""
 "SiteFort could not remove the managed wp-config.php rule, and restoring "
 "wp-config.php from backup also failed. Review the file immediately."
 msgstr ""
 
-#: modules/Hardening/Hardening.php:2059
+#: modules/Hardening/Hardening.php:2060
 #. translators: Keep these technical names/identifiers unchanged: SiteFort, wp-config.php.
 msgid ""
 "SiteFort could not remove the managed wp-config.php rule, verification "
@@ -21262,7 +21262,7 @@ msgid ""
 "file immediately."
 msgstr ""
 
-#: modules/Hardening/Hardening.php:2071
+#: modules/Hardening/Hardening.php:2072
 #. translators: Keep these technical names/identifiers unchanged: SiteFort, wp-config.php.
 msgid ""
 "SiteFort could not remove the managed wp-config.php rule. Review "
@@ -21390,63 +21390,63 @@ msgstr ""
 msgid "SiteFort could not write the encrypted quarantine payload."
 msgstr ""
 
-#: modules/Hardening/Hardening.php:2036
+#: modules/Hardening/Hardening.php:2037
 #. translators: Keep these technical names/identifiers unchanged: SiteFort, wp-config.php.
 msgid ""
 "SiteFort could not write the managed wp-config.php rule because creating a "
 "backup failed."
 msgstr ""
 
-#: modules/Hardening/Hardening.php:2056
+#: modules/Hardening/Hardening.php:2057
 #. translators: Keep these technical names/identifiers unchanged: SiteFort, wp-config.php.
 msgid ""
 "SiteFort could not write the managed wp-config.php rule because post-write "
 "verification failed. The original file was restored."
 msgstr ""
 
-#: modules/Hardening/Hardening.php:2048
+#: modules/Hardening/Hardening.php:2049
 #. translators: Keep these technical names/identifiers unchanged: SiteFort, wp-config.php.
 msgid ""
 "SiteFort could not write the managed wp-config.php rule because replacing "
 "the live file failed."
 msgstr ""
 
-#: modules/Hardening/Hardening.php:2068
+#: modules/Hardening/Hardening.php:2069
 #. translators: Keep these technical names/identifiers unchanged: SiteFort, wp-config.php.
 msgid ""
 "SiteFort could not write the managed wp-config.php rule because the current "
 "wp-config.php file could not be read."
 msgstr ""
 
-#: modules/Hardening/Hardening.php:2040
+#: modules/Hardening/Hardening.php:2041
 #. translators: Keep these technical names/identifiers unchanged: SiteFort, wp-config.php.
 msgid ""
 "SiteFort could not write the managed wp-config.php rule because the "
 "temporary file could not be created."
 msgstr ""
 
-#: modules/Hardening/Hardening.php:2064
+#: modules/Hardening/Hardening.php:2065
 #. translators: Keep these technical names/identifiers unchanged: SiteFort, wp-config.php.
 msgid ""
 "SiteFort could not write the managed wp-config.php rule because the updated "
 "configuration could not be composed safely."
 msgstr ""
 
-#: modules/Hardening/Hardening.php:2044
+#: modules/Hardening/Hardening.php:2045
 #. translators: Keep these technical names/identifiers unchanged: SiteFort, wp-config.php.
 msgid ""
 "SiteFort could not write the managed wp-config.php rule because writing the "
 "updated file failed."
 msgstr ""
 
-#: modules/Hardening/Hardening.php:2052
+#: modules/Hardening/Hardening.php:2053
 #. translators: Keep these technical names/identifiers unchanged: SiteFort, wp-config.php.
 msgid ""
 "SiteFort could not write the managed wp-config.php rule, and restoring "
 "wp-config.php from backup also failed. Review the file immediately."
 msgstr ""
 
-#: modules/Hardening/Hardening.php:2060
+#: modules/Hardening/Hardening.php:2061
 #. translators: Keep these technical names/identifiers unchanged: SiteFort, wp-config.php.
 msgid ""
 "SiteFort could not write the managed wp-config.php rule, verification "
@@ -21454,7 +21454,7 @@ msgid ""
 "file immediately."
 msgstr ""
 
-#: modules/Hardening/Hardening.php:2072
+#: modules/Hardening/Hardening.php:2073
 #. translators: Keep these technical names/identifiers unchanged: SiteFort, wp-config.php.
 msgid ""
 "SiteFort could not write the managed wp-config.php rule. Review "
@@ -21795,7 +21795,7 @@ msgstr ""
 msgid "SiteFort will not restore outside the WordPress root."
 msgstr ""
 
-#: modules/Hardening/Hardening.php:1941
+#: modules/Hardening/Hardening.php:1942
 #. translators: Keep these technical names/identifiers unchanged: SiteFort, wp-config.php.
 msgid "SiteFort will remove its managed wp-config.php rule on the next sync."
 msgstr ""
@@ -21807,7 +21807,7 @@ msgid ""
 "file."
 msgstr ""
 
-#: modules/Hardening/Hardening.php:1919
+#: modules/Hardening/Hardening.php:1920
 #. translators: Keep these technical names/identifiers unchanged: SiteFort, wp-config.php.
 msgid "SiteFort will write this rule to wp-config.php on the next sync."
 msgstr ""
@@ -23220,7 +23220,7 @@ msgid ""
 "was not inspected."
 msgstr ""
 
-#: modules/Login/Login.php:1387
+#: modules/Login/Login.php:1380
 msgid "The page you requested is unavailable."
 msgstr ""
 
@@ -23874,7 +23874,7 @@ msgid ""
 msgstr ""
 
 #: modules/Notifications/templates/vuln-alert.php:24
-#: modules/Scanner/Cloud/CloudScanService.php:1773
+#: modules/Scanner/Cloud/CloudScanService.php:1775
 #: modules/Scanner/Repository/IssueDisplayContractBuilder.php:324
 #: modules/Vulnerability/Vulnerability.php:131
 #: admin/app/src/components/scanner/layouts/VulnerabilityGroupLayout.tsx:111
@@ -23937,7 +23937,7 @@ msgstr ""
 msgid "Theme update failed for: %s"
 msgstr ""
 
-#: modules/Hardening/Hardening.php:3962
+#: modules/Hardening/Hardening.php:3954
 msgid "Themes Directory"
 msgstr ""
 
@@ -23955,7 +23955,7 @@ msgid ""
 "report access problems or you notice unusual patterns."
 msgstr ""
 
-#: modules/Scanner/Cloud/CloudScanService.php:1526
+#: modules/Scanner/Cloud/CloudScanService.php:1528
 #. translators: %s: component type, such as Plugin, Theme or Core.
 #, php-format
 msgid ""
@@ -24056,34 +24056,34 @@ msgstr ""
 msgid "This account has security-relevant profile or permission anomalies."
 msgstr ""
 
-#: modules/Hardening/Hardening.php:2724
+#: modules/Hardening/Hardening.php:2725
 msgid ""
 "This account must update its password before API authentication can "
 "continue. Sign in through the website and update the password."
 msgstr ""
 
-#: modules/Hardening/Hardening.php:2720
+#: modules/Hardening/Hardening.php:2721
 msgid ""
 "This account must use a new password before API authentication can continue "
 "because the current password has expired. Sign in through the website and "
 "update the password."
 msgstr ""
 
-#: modules/Hardening/Hardening.php:2716
+#: modules/Hardening/Hardening.php:2717
 msgid ""
 "This account must use a new password before API authentication can continue "
 "because the current password was found in a data breach. Sign in through "
 "the website and update the password."
 msgstr ""
 
-#: modules/Hardening/Hardening.php:2718
+#: modules/Hardening/Hardening.php:2719
 msgid ""
 "This account must use a new password before API authentication can "
 "continue. Sign in through the website and update the password."
 msgstr ""
 
-#: modules/Hardening/Hardening.php:2659
-#: modules/Hardening/Hardening.php:2722
+#: modules/Hardening/Hardening.php:2660
+#: modules/Hardening/Hardening.php:2723
 msgid ""
 "This account must use a stronger password before API authentication can "
 "continue. Sign in through the website and update the password."
@@ -24275,7 +24275,7 @@ msgid ""
 "IP, and rate-limit protections remain enforced."
 msgstr ""
 
-#: modules/Scanner/Cloud/CloudScanService.php:1564
+#: modules/Scanner/Cloud/CloudScanService.php:1566
 #: modules/Scanner/Repository/IssueDisplayContractBuilder.php:1271
 #. translators: Keep these technical names/identifiers unchanged: WordPress.
 msgid ""
@@ -24316,15 +24316,15 @@ msgid ""
 "FTP/SSH client."
 msgstr ""
 
-#: modules/Hardening/Hardening.php:4176
+#: modules/Hardening/Hardening.php:4168
 #. translators: Keep these technical names/identifiers unchanged: SITEFORT_MASTER_KEY.
 msgid ""
 "This file defines SITEFORT_MASTER_KEY and is readable by every local "
 "account. Tighten it to 640 or 600 if the site still operates normally."
 msgstr ""
 
-#: modules/Scanner/Cloud/CloudScanService.php:1503
-#: modules/Scanner/Cloud/CloudScanService.php:1512
+#: modules/Scanner/Cloud/CloudScanService.php:1505
+#: modules/Scanner/Cloud/CloudScanService.php:1514
 #. translators: 1: reference file description, 2: optional installed-version clause, including its leading space.
 #, php-format
 msgid ""
@@ -24334,7 +24334,7 @@ msgid ""
 "before marking it safe."
 msgstr ""
 
-#: modules/Scanner/Cloud/CloudScanService.php:1520
+#: modules/Scanner/Cloud/CloudScanService.php:1522
 #. translators: %s: optional installed-version clause, including its leading space.
 #. translators: Keep these technical names/identifiers unchanged: WordPress.
 #, php-format
@@ -24382,7 +24382,7 @@ msgid ""
 "file manager, SFTP, or SSH if it is not expected."
 msgstr ""
 
-#: modules/Hardening/Hardening.php:4167
+#: modules/Hardening/Hardening.php:4159
 msgid ""
 "This file has executable permission bits set. Review whether that is "
 "required on this host."
@@ -24408,7 +24408,7 @@ msgid ""
 "through the hosting file manager, SFTP, or SSH if it is not expected."
 msgstr ""
 
-#: modules/Scanner/Cloud/CloudScanService.php:1571
+#: modules/Scanner/Cloud/CloudScanService.php:1573
 #. translators: Keep these technical names/identifiers unchanged: WordPress.
 msgid ""
 "This file is in a WordPress system directory but is not included in the "
@@ -24417,7 +24417,7 @@ msgid ""
 "removing it or marking it as fixed."
 msgstr ""
 
-#: modules/Scanner/Cloud/CloudScanService.php:1567
+#: modules/Scanner/Cloud/CloudScanService.php:1569
 #. translators: %s: WordPress version.
 #. translators: Keep these technical names/identifiers unchanged: WordPress.
 #, php-format
@@ -24618,7 +24618,7 @@ msgid ""
 "password."
 msgstr ""
 
-#: modules/Hardening/Hardening.php:2544
+#: modules/Hardening/Hardening.php:2545
 msgid "This password has appeared in a data breach. Please choose another password."
 msgstr ""
 
@@ -24628,17 +24628,17 @@ msgid ""
 "password."
 msgstr ""
 
-#: modules/Hardening/Hardening.php:4060
+#: modules/Hardening/Hardening.php:4052
 msgid "This path is not available on the current filesystem."
 msgstr ""
 
-#: modules/Hardening/Hardening.php:4143
+#: modules/Hardening/Hardening.php:4135
 msgid ""
 "This path is writable by any local account. Restrict write access "
 "immediately."
 msgstr ""
 
-#: modules/Hardening/Hardening.php:4159
+#: modules/Hardening/Hardening.php:4151
 msgid ""
 "This path is writable outside the owner account. Review whether group write "
 "access is intentional on this host."
@@ -24732,7 +24732,7 @@ msgstr ""
 msgid "This security rule does not allow an exception. The request remains blocked."
 msgstr ""
 
-#: modules/Hardening/Hardening.php:4151
+#: modules/Hardening/Hardening.php:4143
 msgid ""
 "This sensitive configuration path is writable outside the owner account. "
 "Tighten it if the site can still operate normally."
@@ -26121,7 +26121,7 @@ msgstr ""
 msgid "Unauthorized worker request"
 msgstr ""
 
-#: modules/Hardening/Hardening.php:4119
+#: modules/Hardening/Hardening.php:4111
 #: modules/Notifications/templates/login-lockout.php:31
 #: modules/Tools/ToolsApi.php:724
 #: modules/Tools/ToolsApi.php:731
@@ -26168,7 +26168,7 @@ msgstr ""
 msgid "Unexpected Administrator Privilege Change"
 msgstr ""
 
-#: modules/Scanner/Cloud/CloudScanService.php:1562
+#: modules/Scanner/Cloud/CloudScanService.php:1564
 #: modules/Scanner/Repository/IssueDisplayContractBuilder.php:1273
 #. translators: Keep these technical names/identifiers unchanged: WordPress.
 msgid "Unexpected File in WordPress Core"
@@ -26270,7 +26270,7 @@ msgstr ""
 msgid "Unknown Component"
 msgstr ""
 
-#: modules/Scanner/Cloud/CloudScanService.php:1623
+#: modules/Scanner/Cloud/CloudScanService.php:1625
 #. translators: %s: plugin name.
 #, php-format
 msgid "Unknown File in Plugin: %s"
@@ -26311,7 +26311,7 @@ msgstr ""
 msgid "Unknown component"
 msgstr ""
 
-#: modules/Scanner/Cloud/CloudScanService.php:1077
+#: modules/Scanner/Cloud/CloudScanService.php:1079
 #: modules/Scanner/Scanner.php:2006
 #: admin/app/src/components/Scanner.tsx:1426
 #: admin/app/src/components/Vulnerability.tsx:150
@@ -26671,7 +26671,7 @@ msgstr ""
 msgid "Uploads"
 msgstr ""
 
-#: modules/Hardening/Hardening.php:3973
+#: modules/Hardening/Hardening.php:3965
 msgid "Uploads Directory"
 msgstr ""
 
@@ -27725,7 +27725,7 @@ msgstr ""
 msgid "Waiting for first update"
 msgstr ""
 
-#: modules/Hardening/Hardening.php:4108
+#: modules/Hardening/Hardening.php:4100
 #: admin/app/src/components/AuditLog.tsx:315
 #: admin/app/src/components/AuditLog.tsx:647
 #: admin/app/src/components/Dashboard.tsx:290
@@ -27949,7 +27949,7 @@ msgstr ""
 msgid "WordPress Exposure"
 msgstr ""
 
-#: modules/Hardening/Hardening.php:3920
+#: modules/Hardening/Hardening.php:3912
 #. translators: Keep these technical names/identifiers unchanged: WordPress.
 msgid "WordPress Root"
 msgstr ""
@@ -28134,7 +28134,7 @@ msgid ""
 "copied."
 msgstr ""
 
-#: modules/Hardening/Hardening.php:1089
+#: modules/Hardening/Hardening.php:1090
 #. translators: Keep these technical names/identifiers unchanged: CAPTCHA.
 msgid ""
 "Wordfence CAPTCHA is also enabled. Disable one CAPTCHA integration to "
@@ -28183,7 +28183,7 @@ msgstr ""
 msgid "Writable for managed updates."
 msgstr ""
 
-#: modules/Hardening/Hardening.php:1908
+#: modules/Hardening/Hardening.php:1909
 #. translators: Keep these technical names/identifiers unchanged: SiteFort, wp-config.php.
 msgid ""
 "Write to Files is disabled and wp-config.php contains a stale managed "
@@ -28220,7 +28220,7 @@ msgid ""
 "SITEFORT_MASTER_KEY automatically, or update wp-config.php manually."
 msgstr ""
 
-#: modules/Hardening/Hardening.php:1948
+#: modules/Hardening/Hardening.php:1949
 #. translators: Keep these technical names/identifiers unchanged: SiteFort, wp-config.php.
 msgid ""
 "Write to Files is disabled, but wp-config.php still contains the managed "
@@ -28228,7 +28228,7 @@ msgid ""
 "editor."
 msgstr ""
 
-#: modules/Hardening/Hardening.php:1929
+#: modules/Hardening/Hardening.php:1930
 #. translators: Keep these technical names/identifiers unchanged: SiteFort.
 msgid "Write to Files is disabled, so SiteFort is enforcing this rule at runtime."
 msgstr ""
@@ -28391,7 +28391,7 @@ msgstr[1] ""
 msgid "You have logged in successfully."
 msgstr ""
 
-#: modules/Login/Login.php:683
+#: modules/Login/Login.php:695
 #. translators: %s: login URL
 #, php-format
 msgid "You must be <a href=\"%s\">logged in</a> to post a comment."
@@ -28971,24 +28971,24 @@ msgstr ""
 msgid "the connection"
 msgstr ""
 
-#: modules/Scanner/Cloud/CloudScanService.php:1501
+#: modules/Scanner/Cloud/CloudScanService.php:1503
 #. translators: %s: plugin name.
 #, php-format
 msgid "the official %s plugin files"
 msgstr ""
 
-#: modules/Scanner/Cloud/CloudScanService.php:1510
+#: modules/Scanner/Cloud/CloudScanService.php:1512
 #. translators: %s: theme name.
 #, php-format
 msgid "the official %s theme files"
 msgstr ""
 
-#: modules/Scanner/Cloud/CloudScanService.php:1501
+#: modules/Scanner/Cloud/CloudScanService.php:1503
 #. translators: %s: plugin name.
 msgid "the official plugin files"
 msgstr ""
 
-#: modules/Scanner/Cloud/CloudScanService.php:1510
+#: modules/Scanner/Cloud/CloudScanService.php:1512
 #. translators: %s: theme name.
 msgid "the official theme files"
 msgstr ""
@@ -29066,7 +29066,7 @@ msgstr ""
 msgid "wp-config.php Rules"
 msgstr ""
 
-#: modules/Hardening/Hardening.php:1905
+#: modules/Hardening/Hardening.php:1906
 #. translators: Keep these technical names/identifiers unchanged: SiteFort, wp-config.php.
 msgid ""
 "wp-config.php contains a stale managed SiteFort rule and is not writable. "
@@ -29074,14 +29074,14 @@ msgid ""
 "be repaired until write access returns."
 msgstr ""
 
-#: modules/Hardening/Hardening.php:1901
+#: modules/Hardening/Hardening.php:1902
 #. translators: Keep these technical names/identifiers unchanged: SiteFort, wp-config.php.
 msgid ""
 "wp-config.php contains an out-of-date managed SiteFort rule. SiteFort will "
 "reconcile it on the next sync."
 msgstr ""
 
-#: modules/Hardening/Hardening.php:1923
+#: modules/Hardening/Hardening.php:1924
 #. translators: Keep these technical names/identifiers unchanged: SiteFort, wp-config.php.
 msgid ""
 "wp-config.php could not be located, so SiteFort is enforcing this rule at "
@@ -29095,7 +29095,7 @@ msgid ""
 "atomic replacement."
 msgstr ""
 
-#: modules/Hardening/Hardening.php:1926
+#: modules/Hardening/Hardening.php:1927
 #. translators: Keep these technical names/identifiers unchanged: SiteFort, wp-config.php.
 msgid ""
 "wp-config.php is not writable, so SiteFort is enforcing this rule at "
@@ -29122,7 +29122,7 @@ msgid ""
 "write)."
 msgstr ""
 
-#: modules/Hardening/Hardening.php:1945
+#: modules/Hardening/Hardening.php:1946
 #. translators: Keep these technical names/identifiers unchanged: SiteFort, wp-config.php.
 msgid ""
 "wp-config.php still contains the managed SiteFort rule. Restore write "

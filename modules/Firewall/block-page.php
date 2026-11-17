@@ -64,9 +64,12 @@ if ( ! function_exists( 'sitefort_render_block_page' ) ) {
         $code = in_array( $code, [ 403, 404, 429, 503 ], true ) ? $code : 403;
 
         // Set the status and disable caching even when the caller does not.
+        if ( ! defined( 'DONOTCACHEPAGE' ) ) {
+            // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedConstantFound -- Shared page-cache opt-out read by cache plugins.
+            define( 'DONOTCACHEPAGE', true );
+        }
         if ( ! headers_sent() ) {
-            http_response_code( $code );
-            header( 'Content-Type: text/html; charset=UTF-8' );
+            header( 'Content-Type: text/html; charset=UTF-8', true, $code );
             header( 'Cache-Control: no-store, no-cache, must-revalidate, max-age=0' );
             header( 'Pragma: no-cache' );
             header( 'Expires: 0' );
