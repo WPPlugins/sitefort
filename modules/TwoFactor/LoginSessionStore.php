@@ -6,6 +6,7 @@ namespace SiteFort\Modules\TwoFactor;
 
 use SiteFort\Core\Database\SchemaInspector;
 use SiteFort\Includes\InstallationScope;
+use SiteFort\Includes\RequestInput;
 
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;
@@ -17,7 +18,7 @@ final class LoginSessionStore {
 	public const TABLE_NAME = 'sitefort_two_factor_sessions';
 	// Matches the email code lifetime so a delivered code never outlives its session.
 	private const SESSION_TTL = 600;
-	private const BROWSER_COOKIE_PREFIX = 'sitefort_auth_';
+	private const BROWSER_COOKIE_PREFIX = RequestInput::COOKIE_PREFIX . 'auth_';
 	private const AUTH_STEPS = [ 'captcha_email', 'two_factor', 'two_factor_setup', 'two_factor_reset', 'password_change' ];
 
 	private static function session_lock_name( string $token_hash ): string {

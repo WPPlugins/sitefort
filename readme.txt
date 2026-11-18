@@ -4,7 +4,7 @@ Tags: security, malware scanner, firewall, 2fa, vulnerability
 Requires at least: 6.0
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 2.1.1
+Stable tag: 2.1.2
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -268,6 +268,10 @@ Some SiteFort checks send loopback requests to the protected site's own public U
 
 == Changelog ==
 
+= 2.1.2 - 2026-11-18 =
+* Fixed custom login URLs and two-factor sign-in on Pantheon and similar hosts.
+* Devices remembered for two-factor sign-in will ask for a code once after this update.
+
 = 2.1.1 - 2026-11-18 =
 * Fixed custom login URLs showing a cached blocked-login page when the LiteSpeed Cache "Cache Login Page" option is enabled.
 * Prevented page caches from storing SiteFort block pages.
@@ -321,5 +325,5 @@ Some SiteFort checks send loopback requests to the protected site's own public U
 
 == Upgrade Notice ==
 
-= 2.1.1 =
-Fixes custom login URLs on sites using LiteSpeed Cache login page caching, and corrects HTTP status codes on blocked requests.
+= 2.1.2 =
+Fixes custom login URLs and two-factor sign-in on Pantheon and similar hosts. Remembered two-factor devices will ask for a code once.

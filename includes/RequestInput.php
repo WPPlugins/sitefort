@@ -17,6 +17,9 @@ if ( ! defined( 'ABSPATH' ) ) {
  */
 final class RequestInput {
 
+	// Pantheon forwards wp-[A-Za-z0-9_]+ cookies to PHP: no further hyphens.
+	public const COOKIE_PREFIX = 'wp-sitefort_';
+
 	/**
 	 * Remove control bytes without altering URL, token or path characters.
 	 *

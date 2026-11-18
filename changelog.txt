@@ -1,5 +1,9 @@
 == Changelog ==
 
+= 2.1.2 - 2026-11-18 =
+* Fixed custom login URLs and two-factor sign-in on Pantheon and similar hosts.
+* Devices remembered for two-factor sign-in will ask for a code once after this update.
+
 = 2.1.1 - 2026-11-18 =
 * Fixed custom login URLs showing a cached blocked-login page when the LiteSpeed Cache "Cache Login Page" option is enabled.
 * Prevented page caches from storing SiteFort block pages.

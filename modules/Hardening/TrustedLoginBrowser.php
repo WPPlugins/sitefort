@@ -14,7 +14,7 @@ use SiteFort\Includes\RequestInput;
  * Completed logins grant a revocable cookie for bypassing password-attempt lockouts.
  */
 final class TrustedLoginBrowser {
-	private const COOKIE_PREFIX = 'sitefort_trusted_login_';
+	private const COOKIE_PREFIX = RequestInput::COOKIE_PREFIX . 'trusted_login_';
 	private const MAC_PREFIX    = 'sitefort-trusted-login.v2.';
 	private const TTL           = 2592000; // 30 days.
 	// Bound cookie size when a browser signs in to multiple accounts.

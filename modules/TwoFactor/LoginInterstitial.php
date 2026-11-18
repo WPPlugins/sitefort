@@ -20,7 +20,7 @@ class LoginInterstitial {
 
 	private const MAX_FAIL_COUNT = 5;
 
-	private const REMEMBER_COOKIE = 'sitefort_2fa_remember';
+	private const REMEMBER_COOKIE = RequestInput::COOKIE_PREFIX . '2fa_remember';
 
 	private const HMAC_ALGO = 'sha256';
 

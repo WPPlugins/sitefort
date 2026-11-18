@@ -51,7 +51,7 @@ class Login implements Module {
         // Early request interception - runs immediately after core/theme init work.
         $loader->add_action( 'init', $this, 'handle_request_interception', 11, 0 );
 
-        // Priority 0 runs before LiteSpeed Cache marks wp-login.php cacheable (priority 5).
+        // Before LiteSpeed Cache's priority-5 login cache check.
         $loader->add_action( 'login_init', $this, 'disable_login_page_cache', 0, 0 );
 
         // wp-login.php handoff validation - fires only when wp-login.php loads.
@@ -872,10 +872,6 @@ class Login implements Module {
         return hash_equals( $expected, $mac );
     }
 
-    /**
-     * Set the authorization cookie with SameSite=Lax (PHP 7.3+).
-     * Uses both WordPress cookie paths and a host-only scope.
-     */
     private function set_cookie(): void {
         $this->set_signed_handoff_cookie(
             $this->get_access_cookie_name(),
@@ -903,9 +899,7 @@ class Login implements Module {
         $mac         = hash_hmac( 'sha256', $payload, $this->get_access_secret() );
         $value       = 'v2.' . $expires . '.' . $nonce . '.' . $mac;
 
-        // Handoff cookies are host-only. This prevents sibling subdomains from
-        // injecting/overwriting them; configuration validation requires the
-        // public entry and canonical processor to share a hostname.
+        // Host-only, so sibling subdomains cannot plant or overwrite a handoff.
         $paths = [ COOKIEPATH ?: '/' ];
         if ( defined( 'SITECOOKIEPATH' ) && SITECOOKIEPATH && SITECOOKIEPATH !== COOKIEPATH ) {
             $paths[] = SITECOOKIEPATH;
@@ -925,12 +919,16 @@ class Login implements Module {
 
     private function get_access_cookie_name(): string {
         $blog_id = function_exists( 'get_current_blog_id' ) ? (int) get_current_blog_id() : 1;
-        return 'sitefort_login_auth_' . COOKIEHASH . '_' . max( 1, $blog_id );
+        return RequestInput::COOKIE_PREFIX . 'login_auth_' . COOKIEHASH . '_' . max( 1, $blog_id );
     }
 
     private function get_registration_cookie_name(): string {
         $blog_id = function_exists( 'get_current_blog_id' ) ? (int) get_current_blog_id() : 1;
-        return 'sitefort_registration_auth_' . COOKIEHASH . '_' . max( 1, $blog_id );
+        return RequestInput::COOKIE_PREFIX . 'registration_auth_' . COOKIEHASH . '_' . max( 1, $blog_id );
+    }
+
+    private function get_known_admin_cookie_name(): string {
+        return RequestInput::COOKIE_PREFIX . 'known_admin_' . COOKIEHASH;
     }
 
     /**
@@ -1029,13 +1027,7 @@ class Login implements Module {
         $this->set_known_admin_cookie( $remembered );
     }
 
-    /**
-     * Whether this browser previously held a wp-admin session.
-     *
-     * Intentionally survives logout; all it grants is a route to the login
-     * page instead of the block page. Rotating the secret revokes every
-     * device at once.
-     */
+    // Survives logout on purpose: it only routes the browser to the login page.
     private function is_known_admin_browser(): bool {
         if ( ! $this->known_admin_feature_active() ) {
             return false;
@@ -1053,7 +1045,7 @@ class Login implements Module {
      * @return array{expires: int, remembered: bool}|null Null when missing, invalid, or expired.
      */
     private function parse_known_admin_cookie(): ?array {
-        $raw = self::read_cookie_text_scalar( 'sitefort_known_admin_' . COOKIEHASH );
+        $raw = self::read_cookie_text_scalar( $this->get_known_admin_cookie_name() );
         if ( '' === $raw || 3 !== substr_count( $raw, '.' ) ) {
             return null;
         }
@@ -1092,15 +1084,14 @@ class Login implements Module {
             }
         }
 
-        // wp-admin lives under the site path, which can diverge from the home
-        // path (WordPress in its own directory). Set on both, like core does.
+        // Site and home paths differ when WordPress has its own directory; set both, like core.
         $paths = [ COOKIEPATH ?: '/' ];
         if ( defined( 'SITECOOKIEPATH' ) && SITECOOKIEPATH && SITECOOKIEPATH !== COOKIEPATH ) {
             $paths[] = SITECOOKIEPATH;
         }
 
         foreach ( $paths as $path ) {
-            setcookie( 'sitefort_known_admin_' . COOKIEHASH, $value, [
+            setcookie( $this->get_known_admin_cookie_name(), $value, [
                 'expires'  => $expires,
                 'path'     => $path,
                 'domain'   => $cookie_domain,
