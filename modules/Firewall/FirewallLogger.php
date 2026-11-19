@@ -525,6 +525,11 @@ class FirewallLogger {
         return 'warning';
     }
 
+    /** Hours before this are complete; Gate rows are imported late with their own time. */
+    public static function settled_before(): int {
+        return intdiv( time(), HOUR_IN_SECONDS ) * HOUR_IN_SECONDS - HOUR_IN_SECONDS;
+    }
+
     /**
      * Ingest WAF bootstrap block log entries into the firewall_events table.
      *

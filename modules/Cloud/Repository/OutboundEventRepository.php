@@ -426,22 +426,23 @@ final class OutboundEventRepository {
 		return false === $result ? 0 : (int) $result;
 	}
 
-	public function has_ready( string $destination ): bool {
+	public function next_available_at( string $destination ): ?int {
 		if ( ! self::is_valid_destination( $destination ) || ! $this->ensure_storage() ) {
-			return false;
+			return null;
 		}
 
 		$table = $this->table_identifier();
 		// phpcs:disable WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- SchemaInspector returns a validated, quoted table identifier.
 		$sql   = $this->wpdb->prepare(
-			"SELECT id FROM {$table} WHERE destination = %s AND status = %s AND available_at <= %d LIMIT 1",
+			"SELECT MIN(available_at) FROM {$table} WHERE destination = %s AND status = %s",
 			$destination,
-			self::STATUS_PENDING,
-			time()
+			self::STATUS_PENDING
 		);
 		// phpcs:enable WordPress.DB.PreparedSQL.InterpolatedNotPrepared
-		// phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared,WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,PluginCheck.Security.DirectDB.UnescapedDBParameter -- Prepared readiness probe on a validated plugin-owned table.
-		return (int) $this->wpdb->get_var( $sql ) > 0;
+		// phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared,WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,PluginCheck.Security.DirectDB.UnescapedDBParameter -- Prepared schedule probe on a validated plugin-owned table.
+		$next = $this->wpdb->get_var( $sql );
+
+		return null === $next ? null : (int) $next;
 	}
 
 	public function prune( int $batch_size = 500 ): int {

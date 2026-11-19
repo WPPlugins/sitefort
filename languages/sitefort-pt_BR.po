@@ -209,7 +209,7 @@ msgstr ""
 " para as regras gerenciadas existentes, mas não há um destino de "
 "configuração automática do servidor disponível neste ambiente."
 
-#: modules/Scanner/Cloud/CloudScanService.php:1497
+#: modules/Scanner/Cloud/CloudScanService.php:1499
 #: modules/Scanner/Repository/IssueDisplayContractBuilder.php:394
 #. translators: %s: installed component version.
 #, php-format
@@ -478,7 +478,7 @@ msgstr "%1$s detectado"
 msgid "%1$s Detected in %2$s"
 msgstr "%1$s em %2$s"
 
-#: modules/Scanner/Cloud/CloudScanService.php:1402
+#: modules/Scanner/Cloud/CloudScanService.php:1404
 #. translators: 1: component type, 2: finding description.
 #, php-format
 msgid "%1$s File Modified: %2$s"
@@ -2251,7 +2251,7 @@ msgstr ""
 "%s foi bloqueado quando uma falha de autenticação por XML-RPC atingiu o "
 "limite configurado."
 
-#: admin/app/src/components/TwoFactor.tsx:302
+#: admin/app/src/components/TwoFactor.tsx:343
 #. translators: %s: method being removed from the policy.
 #, javascript-format
 msgid ""
@@ -2389,8 +2389,8 @@ msgstr "24 h"
 msgid "2FA"
 msgstr "2FA"
 
-#: admin/app/src/components/TwoFactor.tsx:148
-#: admin/app/src/components/TwoFactor.tsx:350
+#: admin/app/src/components/TwoFactor.tsx:192
+#: admin/app/src/components/TwoFactor.tsx:385
 msgid "2FA Policy"
 msgstr "Política de 2FA"
 
@@ -2625,7 +2625,7 @@ msgstr ""
 "<strong>ERRO</strong>: A força da senha é “%1$s”, mas é necessário “%2$s” "
 "ou superior."
 
-#: modules/Hardening/Hardening.php:3235
+#: modules/Hardening/Hardening.php:3236
 #: modules/Hardening/Tweaks/WordPressTweaks.php:428
 #. translators: %s: human-readable time remaining until the account lockout expires.
 #, php-format
@@ -2636,7 +2636,7 @@ msgstr ""
 "<strong>ERRO</strong>: Esta conta teve muitas falhas de acesso. Tente "
 "novamente em %s."
 
-#: modules/Hardening/Hardening.php:3227
+#: modules/Hardening/Hardening.php:3228
 #: modules/Hardening/Tweaks/WordPressTweaks.php:421
 #. translators: %s: human-readable time remaining until the IP lockout expires.
 #, php-format
@@ -2815,7 +2815,7 @@ msgstr ""
 "Outro mu-plugin já controla %s. Renomeie-o antes de ativar o early-loader "
 "do SiteFort como mecanismo de contingência."
 
-#: modules/Scanner/Cloud/CloudScanService.php:1625
+#: modules/Scanner/Cloud/CloudScanService.php:1627
 #. translators: %s: plugin name.
 #, php-format
 msgid ""
@@ -2933,7 +2933,7 @@ msgstr ""
 "Um código de redefinição acabou de ser solicitado. Aguarde um minuto antes "
 "de solicitar outro."
 
-#: admin/app/src/components/TwoFactor.tsx:218
+#: admin/app/src/components/TwoFactor.tsx:263
 msgid ""
 "A role held on any site in the network applies. Super admins follow the "
 "Administrator setting."
@@ -3148,13 +3148,13 @@ msgstr "Aceite os Termos de serviço e a Política de privacidade para continuar
 msgid "Accepted identifier"
 msgstr "Identificador aceito"
 
-#: modules/Firewall/Firewall.php:651
+#: modules/Firewall/Firewall.php:650
 msgid "Access from this IP address is restricted by this site's security settings."
 msgstr ""
 "O acesso a partir deste endereço IP está restrito pelas configurações de "
 "segurança deste site."
 
-#: modules/Firewall/Firewall.php:655
+#: modules/Firewall/Firewall.php:654
 msgid ""
 "Access from your detected region is restricted by this site's security "
 "settings."
@@ -3163,7 +3163,7 @@ msgstr ""
 "de segurança deste site."
 
 #: modules/Firewall/block-page.php:18
-#: modules/Login/Login.php:1400
+#: modules/Login/Login.php:1384
 msgid "Access restricted"
 msgstr "Acesso restrito"
 
@@ -3179,7 +3179,7 @@ msgstr ""
 "O acesso a um arquivo confidencial foi negado. Limiar atual para bloqueio "
 "do IP: %s."
 
-#: modules/Login/Login.php:1399
+#: modules/Login/Login.php:1383
 msgid "Access to this page is restricted."
 msgstr "O acesso a esta página está restrito."
 
@@ -3220,7 +3220,7 @@ msgstr "A quantidade de contas não corresponde ao banco de dados"
 msgid "Account ID"
 msgstr "ID da conta"
 
-#: admin/app/src/components/TwoFactor.tsx:263
+#: admin/app/src/components/TwoFactor.tsx:311
 msgid "Account Page Integration"
 msgstr "Integração com a página da conta"
 
@@ -3478,8 +3478,8 @@ msgstr "Os dados da sessão de ativação não conferem."
 #: modules/Cloud/Cloud.php:1265
 #: modules/Cloud/Cloud.php:1430
 #: modules/Cloud/Cloud.php:1459
-#: modules/Cloud/License/LicenseManager.php:918
-#: modules/Cloud/License/LicenseManager.php:1003
+#: modules/Cloud/License/LicenseManager.php:919
+#: modules/Cloud/License/LicenseManager.php:1004
 msgid "Activation session token is required."
 msgstr "O token da sessão de ativação é obrigatório."
 
@@ -3912,7 +3912,7 @@ msgstr ""
 "Após a importação, teste o acesso com a 2FA do SiteFort antes de desativar "
 "a 2FA do Wordfence."
 
-#: admin/app/src/components/TwoFactor.tsx:232
+#: admin/app/src/components/TwoFactor.tsx:277
 msgid ""
 "After the deadline, users must finish setup before continuing. Set to 0 to "
 "require immediate setup."
@@ -4222,7 +4222,7 @@ msgstr ""
 "IPs permitidos ignoram todas as regras do firewall. Use esta opção para seu "
 "próprio IP, parceiros confiáveis ou serviços de monitoramento."
 
-#: admin/app/src/components/TwoFactor.tsx:181
+#: admin/app/src/components/TwoFactor.tsx:228
 msgid "Allowed Verification Methods"
 msgstr "Métodos de verificação permitidos"
 
@@ -5041,7 +5041,7 @@ msgstr "Bitmask dos recursos disponíveis na compilação do cURL."
 msgid "Blacklist & Link Safety"
 msgstr "Listas de bloqueios e segurança de links"
 
-#: modules/Scanner/Cloud/CloudScanService.php:1231
+#: modules/Scanner/Cloud/CloudScanService.php:1233
 msgid "Blacklist hit: malicious hash"
 msgstr "Correspondência na lista de bloqueios: hash malicioso"
 
@@ -5521,11 +5521,11 @@ msgstr "Bots"
 msgid "Botswana"
 msgstr "Botsuana"
 
-#: modules/Cloud/Services/CommandExecutor.php:1099
+#: modules/Cloud/Services/CommandExecutor.php:1103
 msgid "Branding payload contains an unsupported field."
 msgstr "Os dados de identidade visual contêm um campo não compatível."
 
-#: modules/Cloud/Services/CommandExecutor.php:1077
+#: modules/Cloud/Services/CommandExecutor.php:1081
 msgid "Branding payload must be an object."
 msgstr "Os dados de identidade visual devem ser um objeto."
 
@@ -5675,7 +5675,7 @@ msgstr "Chaves de CAPTCHA verificadas."
 msgid "CAPTCHA protection"
 msgstr "Proteção por CAPTCHA"
 
-#: modules/Cloud/Services/CommandExecutor.php:125
+#: modules/Cloud/Services/CommandExecutor.php:127
 #. translators: Keep these technical names/identifiers unchanged: CAPTCHA.
 msgid "CAPTCHA secrets must use one-time encrypted delivery."
 msgstr ""
@@ -5794,7 +5794,7 @@ msgstr ""
 "servidor web tem permissão de gravação em %2$s ou use SITEFORT_MASTER_KEY "
 "em wp-config.php."
 
-#: modules/Cloud/License/LicenseManager.php:292
+#: modules/Cloud/License/LicenseManager.php:293
 msgid "Cannot create the encryption key file. Check directory write permissions."
 msgstr ""
 "Não é possível criar o arquivo da chave de criptografia. Confira as "
@@ -5944,7 +5944,7 @@ msgstr ""
 msgid "Changes pending"
 msgstr "Alterações pendentes"
 
-#: admin/app/src/components/TwoFactor.tsx:327
+#: admin/app/src/components/TwoFactor.tsx:294
 msgid ""
 "Changing the trust period or allowed methods revokes trust for all "
 "browsers. Users must verify again at their next sign-in."
@@ -6121,7 +6121,7 @@ msgstr "Escolha um nome de usuário diferente de admin"
 msgid "Choose a verification method"
 msgstr "Escolha um método de verificação"
 
-#: admin/app/src/components/TwoFactor.tsx:182
+#: admin/app/src/components/TwoFactor.tsx:229
 msgid "Choose the methods users can set up. Select at least one."
 msgstr ""
 "Escolha os métodos que os usuários podem configurar. Selecione pelo menos "
@@ -6478,9 +6478,9 @@ msgstr ""
 "Não foi possível codificar as configurações da nuvem em JSON para "
 "armazená-las no banco de dados."
 
-#: modules/Cloud/License/LicenseManager.php:605
-#: modules/Cloud/License/LicenseManager.php:1236
-#: modules/Cloud/License/LicenseManager.php:1332
+#: modules/Cloud/License/LicenseManager.php:606
+#: modules/Cloud/License/LicenseManager.php:1237
+#: modules/Cloud/License/LicenseManager.php:1333
 #. translators: %1$s: credential persistence error message.
 msgid "Cloud settings could not be persisted to the database."
 msgstr "Não foi possível armazenar as configurações da nuvem no banco de dados."
@@ -7092,11 +7092,11 @@ msgstr "O código expira em 10 minutos."
 msgid "Code from the email"
 msgstr "Código do e-mail"
 
-#: admin/app/src/components/TwoFactor.tsx:25
+#: admin/app/src/components/TwoFactor.tsx:24
 msgid "Codes generated in an authenticator app. Works offline."
 msgstr "Códigos gerados em um aplicativo autenticador. Funciona sem conexão."
 
-#: admin/app/src/components/TwoFactor.tsx:26
+#: admin/app/src/components/TwoFactor.tsx:25
 msgid "Codes sent by email. Requires working site email delivery."
 msgstr "Códigos enviados por e-mail. Exige que o envio de e-mails do site funcione."
 
@@ -7190,7 +7190,7 @@ msgstr ""
 "Compare wp-config.php com uma configuração confiável e remova as alterações "
 "maliciosas. Não exclua o arquivo de configuração."
 
-#: admin/app/src/components/TwoFactor.tsx:175
+#: admin/app/src/components/TwoFactor.tsx:222
 msgid "Compatibility warning:"
 msgstr "Alerta de compatibilidade:"
 
@@ -7809,7 +7809,7 @@ msgstr "Copiado para a área de transferência."
 #: admin/app/src/components/Hardening.tsx:1838
 #: admin/app/src/components/Hardening.tsx:1866
 #: admin/app/src/components/Tools.tsx:1036
-#: admin/app/src/components/TwoFactor.tsx:275
+#: admin/app/src/components/TwoFactor.tsx:323
 #: admin/app/src/components/twoFactor/RecoveryCodesPanel.tsx:74
 msgid "Copy"
 msgstr "Copiar"
@@ -7850,7 +7850,7 @@ msgstr "Copiar URI da solicitação"
 msgid "Copy setup key"
 msgstr "Copiar chave de configuração"
 
-#: admin/app/src/components/TwoFactor.tsx:273
+#: admin/app/src/components/TwoFactor.tsx:321
 msgid "Copy shortcode"
 msgstr "Copiar shortcode"
 
@@ -7858,7 +7858,7 @@ msgstr "Copiar shortcode"
 msgid "Copy user agent"
 msgstr "Copiar User-Agent"
 
-#: modules/Scanner/Cloud/CloudScanService.php:1776
+#: modules/Scanner/Cloud/CloudScanService.php:1778
 #: admin/app/src/services/IssueClassifier.ts:644
 msgid "Core"
 msgstr "Arquivos básicos do WordPress"
@@ -8237,7 +8237,7 @@ msgstr "Bloqueio por país"
 msgid "Country blocking needs a way to tell where visitors are from"
 msgstr "O bloqueio por país precisa identificar a localização dos visitantes"
 
-#: modules/Firewall/FirewallSettings.php:456
+#: modules/Firewall/FirewallSettings.php:455
 #. translators: Keep these technical names/identifiers unchanged: Cloudflare, MaxMind GeoIP.
 msgid ""
 "Country blocking requires Cloudflare edge enforcement, verified Cloudflare "
@@ -8372,12 +8372,12 @@ msgstr ""
 "As credenciais foram salvas, mas a verificação falhou. Confira as "
 "permissões do token, o ID da zona e a disponibilidade do Cloudflare."
 
-#: modules/Cloud/License/LicenseManager.php:608
-#: modules/Cloud/License/LicenseManager.php:621
+#: modules/Cloud/License/LicenseManager.php:609
+#: modules/Cloud/License/LicenseManager.php:622
 msgid "Credentials could not be saved."
 msgstr "Não foi possível salvar as credenciais."
 
-#: modules/Cloud/License/LicenseManager.php:625
+#: modules/Cloud/License/LicenseManager.php:626
 #. translators: Keep these technical names/identifiers unchanged: SiteFort.
 msgid ""
 "Credentials could not be saved. The encryption key may be missing or "
@@ -8387,8 +8387,8 @@ msgstr ""
 "ausente ou ilegível. Verifique o status da chave na página de configurações "
 "do SiteFort."
 
-#: modules/Cloud/License/LicenseManager.php:605
-#: modules/Cloud/License/LicenseManager.php:619
+#: modules/Cloud/License/LicenseManager.php:606
+#: modules/Cloud/License/LicenseManager.php:620
 #. translators: %1$s: credential persistence error message.
 #. translators: %1$s: credential encryption error message.
 #, php-format
@@ -8532,7 +8532,7 @@ msgstr ""
 "A URL de acesso personalizada está desativada. A página de acesso padrão do "
 "WordPress está ativa."
 
-#: modules/Hardening/Hardening.php:1291
+#: modules/Hardening/Hardening.php:1292
 #. translators: Keep these technical names/identifiers unchanged: WordPress.
 msgid ""
 "Custom login URL protection requires the WordPress Address and Site Address "
@@ -8555,7 +8555,7 @@ msgstr ""
 msgid "Custom login and registration forms"
 msgstr "Formulários personalizados de acesso e cadastro"
 
-#: modules/Hardening/Hardening.php:1287
+#: modules/Hardening/Hardening.php:1288
 #. translators: Keep these technical names/identifiers unchanged: WordPress.
 msgid ""
 "Custom login slug conflicts with a protected WordPress endpoint. Choose a "
@@ -8564,7 +8564,7 @@ msgstr ""
 "O slug de acesso personalizado entra em conflito com um endpoint protegido "
 "do WordPress. Escolha outro slug."
 
-#: modules/Hardening/Hardening.php:1281
+#: modules/Hardening/Hardening.php:1282
 msgid "Custom login slug is required when login URL renaming is enabled."
 msgstr ""
 "O slug de acesso personalizado é obrigatório quando a renomeação do URL de "
@@ -9583,9 +9583,9 @@ msgstr "Os códigos por e-mail permanecem ativos até você verificar o aplicati
 #: modules/Cloud/Cloud.php:275
 #: modules/Cloud/Cloud.php:1053
 #: modules/Cloud/Cloud.php:1125
-#: modules/Cloud/License/LicenseManager.php:801
-#: modules/Cloud/License/LicenseManager.php:863
-#: modules/Cloud/License/LicenseManager.php:915
+#: modules/Cloud/License/LicenseManager.php:802
+#: modules/Cloud/License/LicenseManager.php:864
+#: modules/Cloud/License/LicenseManager.php:916
 msgid "Email is required."
 msgstr "O e-mail é obrigatório."
 
@@ -9738,7 +9738,7 @@ msgstr ""
 "Ative o reforço de segurança para ocultar informações confidenciais, "
 "bloquear o editor de arquivos e restringir recursos desnecessários."
 
-#: admin/app/src/components/TwoFactor.tsx:153
+#: admin/app/src/components/TwoFactor.tsx:197
 msgid "Enable two-factor authentication"
 msgstr "Ativar autenticação de dois fatores"
 
@@ -9885,7 +9885,7 @@ msgstr ""
 "Foi detectado um problema com a chave de criptografia. Acesse Configurações "
 "para resolver."
 
-#: modules/Cloud/License/LicenseManager.php:296
+#: modules/Cloud/License/LicenseManager.php:297
 #. translators: Keep these technical names/identifiers unchanged: SiteFort.
 msgid "Encryption key issue. Go to SiteFort Settings to resolve."
 msgstr ""
@@ -11051,7 +11051,7 @@ msgstr "Não foi possível importar as configurações."
 msgid "Failed to install extended protection."
 msgstr "Não foi possível instalar a proteção estendida."
 
-#: admin/app/src/components/TwoFactor.tsx:55
+#: admin/app/src/components/TwoFactor.tsx:148
 msgid "Failed to load 2FA overview."
 msgstr "Não foi possível carregar a visão geral da autenticação de dois fatores."
 
@@ -11136,7 +11136,7 @@ msgstr "Não foi possível carregar os dados de vulnerabilidades."
 msgid "Failed to load wp-config rule state"
 msgstr "Não foi possível carregar o estado das regras de wp-config"
 
-#: modules/Cloud/License/LicenseManager.php:582
+#: modules/Cloud/License/LicenseManager.php:583
 msgid "Failed to obtain site credentials from cloud."
 msgstr "Não foi possível obter as credenciais do site na nuvem."
 
@@ -11174,8 +11174,8 @@ msgstr "Não foi possível remover as entradas expiradas."
 msgid "Failed to read local file content."
 msgstr "Não foi possível ler o conteúdo do arquivo local."
 
-#: modules/Scanner/Cloud/CloudScanService.php:802
-#: modules/Scanner/Cloud/CloudScanService.php:854
+#: modules/Scanner/Cloud/CloudScanService.php:804
+#: modules/Scanner/Cloud/CloudScanService.php:856
 msgid "Failed to read upload file"
 msgstr "Não foi possível ler o arquivo enviado"
 
@@ -11380,7 +11380,7 @@ msgstr "Não foi possível salvar as configurações"
 #: admin/app/src/components/Firewall.tsx:486
 #: admin/app/src/components/Headers.tsx:417
 #: admin/app/src/components/Headers.tsx:430
-#: admin/app/src/components/TwoFactor.tsx:91
+#: admin/app/src/components/TwoFactor.tsx:120
 msgid "Failed to save settings."
 msgstr "Não foi possível salvar as configurações."
 
@@ -11494,7 +11494,7 @@ msgstr "Verificação rápida de integridade com varredura direcionada de malwar
 msgid "Feature Permissions"
 msgstr "Permissões de recursos"
 
-#: modules/Scanner/Cloud/CloudScanService.php:1778
+#: modules/Scanner/Cloud/CloudScanService.php:1780
 #: modules/Scanner/Repository/IssueDisplayContractBuilder.php:137
 #: admin/app/src/components/scanner/RemediationModal.tsx:149
 #: admin/app/src/components/scanner/layouts/MalwareIssueLayout.tsx:59
@@ -11645,7 +11645,7 @@ msgstr "A extensão do arquivo não corresponde à assinatura do arquivo"
 msgid "File extension does not match parsed image format"
 msgstr "A extensão do arquivo não corresponde ao formato de imagem identificado"
 
-#: modules/Scanner/Cloud/CloudScanService.php:1561
+#: modules/Scanner/Cloud/CloudScanService.php:1563
 #: modules/Scanner/Repository/IssueDisplayContractBuilder.php:1269
 #. translators: Keep these technical names/identifiers unchanged: WordPress.
 msgid "File from an Older WordPress Version"
@@ -12102,7 +12102,7 @@ msgstr "Corrigida na versão %s"
 msgid "Fonts"
 msgstr "Fontes"
 
-#: admin/app/src/components/TwoFactor.tsx:270
+#: admin/app/src/components/TwoFactor.tsx:318
 msgid ""
 "For a custom account page, add this shortcode to display the signed-in "
 "user’s 2FA settings."
@@ -12404,7 +12404,7 @@ msgstr ""
 "esta é uma chave do site do reCAPTCHA v3 e se o nome de host atual é "
 "permitido."
 
-#: admin/app/src/components/TwoFactor.tsx:236
+#: admin/app/src/components/TwoFactor.tsx:281
 msgid "Grace period"
 msgstr "Prazo de configuração"
 
@@ -13362,7 +13362,7 @@ msgstr[1] "Importar %s contas"
 msgid "Import 2FA from Wordfence"
 msgstr "Importar 2FA do Wordfence"
 
-#: admin/app/src/components/TwoFactor.tsx:165
+#: admin/app/src/components/TwoFactor.tsx:212
 msgid "Import existing setups"
 msgstr "Importar configurações de 2FA existentes"
 
@@ -13574,7 +13574,7 @@ msgid "Installing..."
 msgstr "Instalando…"
 
 #: admin/app/src/components/Hardening.tsx:2546
-#: admin/app/src/components/TwoFactor.tsx:278
+#: admin/app/src/components/TwoFactor.tsx:326
 msgid "Integration guide"
 msgstr "Guia de integração"
 
@@ -13666,10 +13666,10 @@ msgstr "Ação inválida."
 msgid "Invalid asset type: %s"
 msgstr "Tipo de recurso inválido: %s"
 
-#: modules/Cloud/Services/CommandExecutor.php:1106
-#: modules/Cloud/Services/CommandExecutor.php:1113
-#: modules/Cloud/Services/CommandExecutor.php:1127
-#: modules/Cloud/Services/CommandExecutor.php:1134
+#: modules/Cloud/Services/CommandExecutor.php:1110
+#: modules/Cloud/Services/CommandExecutor.php:1117
+#: modules/Cloud/Services/CommandExecutor.php:1131
+#: modules/Cloud/Services/CommandExecutor.php:1138
 #. translators: %s: branding field name.
 #, php-format
 msgid "Invalid branding field: %s."
@@ -13701,7 +13701,7 @@ msgstr ""
 msgid "Invalid jobs endpoint path."
 msgstr "Caminho do endpoint de trabalhos inválido."
 
-#: modules/Hardening/Hardening.php:1299
+#: modules/Hardening/Hardening.php:1300
 msgid "Invalid login URL configuration."
 msgstr "Configuração inválida do URL de acesso."
 
@@ -13759,8 +13759,8 @@ msgstr "ID da solicitação inválido."
 msgid "Invalid request signature."
 msgstr "Assinatura da solicitação inválida."
 
-#: modules/Cloud/License/LicenseManager.php:1050
-#: modules/Cloud/License/LicenseManager.php:1072
+#: modules/Cloud/License/LicenseManager.php:1051
+#: modules/Cloud/License/LicenseManager.php:1073
 msgid "Invalid return URL."
 msgstr "URL de retorno inválido."
 
@@ -14209,7 +14209,7 @@ msgstr "Deixado em um diretório de sistema do WordPress"
 msgid "Less than a minute remaining"
 msgstr "Resta menos de um minuto"
 
-#: admin/app/src/components/TwoFactor.tsx:154
+#: admin/app/src/components/TwoFactor.tsx:198
 msgid ""
 "Let users add a verification step at sign-in. Require setup for the roles "
 "selected below."
@@ -14279,10 +14279,10 @@ msgstr "A chave de licença é inválida."
 #: modules/Cloud/Cloud.php:1101
 #: modules/Cloud/Cloud.php:1219
 #: modules/Cloud/Cloud.php:1257
-#: modules/Cloud/License/LicenseManager.php:818
-#: modules/Cloud/License/LicenseManager.php:837
-#: modules/Cloud/License/LicenseManager.php:956
-#: modules/Cloud/License/LicenseManager.php:999
+#: modules/Cloud/License/LicenseManager.php:819
+#: modules/Cloud/License/LicenseManager.php:838
+#: modules/Cloud/License/LicenseManager.php:957
+#: modules/Cloud/License/LicenseManager.php:1000
 msgid "License key is required."
 msgstr "A chave de licença é obrigatória."
 
@@ -14766,7 +14766,7 @@ msgstr "Malware detectado na configuração do WordPress"
 msgid "Malware Detected: %1$s"
 msgstr "Malware detectado: %1$s"
 
-#: modules/Scanner/Cloud/CloudScanService.php:1262
+#: modules/Scanner/Cloud/CloudScanService.php:1264
 #. translators: %s: malware threat type.
 #, php-format
 msgid "Malware Detected: %s"
@@ -14926,12 +14926,13 @@ msgstr "Conteúdo correspondente"
 msgid ""
 "Matches the User-Agent header (partial, case-insensitive). Use %1$s for "
 "unwanted crawlers and scanners. Use %2$s only for traffic you explicitly "
-"want to bypass all firewall checks."
+"want to bypass firewall rules. Exploit Protection still inspects it."
 msgstr ""
 "Compara o cabeçalho User-Agent, aceitando correspondências parciais e "
 "ignorando diferenças entre maiúsculas e minúsculas. Use %1$s para "
 "rastreadores e scanners indesejados. Use %2$s apenas para tráfego que você "
-"queira liberar de todas as verificações do firewall."
+"queira liberar das regras do firewall. A Proteção contra exploits continua "
+"inspecionando esse tráfego."
 
 #: admin/app/src/components/firewall/FirewallBuilderTab.tsx:166
 msgid "Mauritania"
@@ -15103,9 +15104,9 @@ msgstr "Contexto de conteúdo na nuvem ausente."
 #: modules/Cloud/Cloud.php:1349
 #: modules/Cloud/Cloud.php:1378
 #: modules/Cloud/Cloud.php:1407
-#: modules/Cloud/License/LicenseManager.php:1101
-#: modules/Cloud/License/LicenseManager.php:1130
-#: modules/Cloud/License/LicenseManager.php:1170
+#: modules/Cloud/License/LicenseManager.php:1102
+#: modules/Cloud/License/LicenseManager.php:1131
+#: modules/Cloud/License/LicenseManager.php:1171
 msgid "Missing exchange code."
 msgstr "Código de troca ausente."
 
@@ -15151,7 +15152,7 @@ msgstr "Ausentes: %1$s"
 msgid "Mode"
 msgstr "Modo"
 
-#: modules/Scanner/Cloud/CloudScanService.php:1404
+#: modules/Scanner/Cloud/CloudScanService.php:1406
 #. translators: %s: component type, such as Plugin, Theme or Core.
 #, php-format
 msgid "Modified %s File Detected"
@@ -15292,11 +15293,11 @@ msgstr "Deve terminar com sublinhado (por exemplo, sp_)"
 msgid "Must start with a letter or underscore"
 msgstr "Deve começar com uma letra ou sublinhado"
 
-#: modules/Hardening/Hardening.php:3994
+#: modules/Hardening/Hardening.php:3986
 msgid "Must-Use Plugins Directory"
 msgstr "Diretório de plugins obrigatórios"
 
-#: admin/app/src/components/TwoFactor.tsx:352
+#: admin/app/src/components/TwoFactor.tsx:387
 msgid "My 2FA"
 msgstr "Minha 2FA"
 
@@ -15543,7 +15544,7 @@ msgstr ""
 "Em seguida, teste o acesso com a 2FA do SiteFort antes de desativar a 2FA "
 "do Wordfence."
 
-#: modules/Hardening/Hardening.php:4028
+#: modules/Hardening/Hardening.php:4020
 #. translators: Keep these technical names/identifiers unchanged: Nginx.
 msgid "Nginx Rules File"
 msgstr "Arquivo de regras do Nginx"
@@ -15673,8 +15674,8 @@ msgstr "Nenhuma vulnerabilidade conhecida"
 msgid "No Pro Subscription Found"
 msgstr "Nenhuma assinatura Pro encontrada"
 
-#: modules/Cloud/License/LicenseManager.php:1263
-#: modules/Cloud/License/LicenseManager.php:1268
+#: modules/Cloud/License/LicenseManager.php:1264
+#: modules/Cloud/License/LicenseManager.php:1269
 msgid "No Pro license found for your account. Visit the pricing page to get one."
 msgstr ""
 "Nenhuma licença Pro encontrada para sua conta. Acesse a página de preços "
@@ -16318,7 +16319,7 @@ msgstr "Nada muda até você confirmar."
 msgid "Nothing was blocked in this range."
 msgstr "Nada foi bloqueado neste período."
 
-#: modules/Hardening/Hardening.php:4112
+#: modules/Hardening/Hardening.php:4104
 msgid "Notice"
 msgstr "Aviso"
 
@@ -16332,8 +16333,8 @@ msgstr "Configurações de notificação salvas."
 msgid "Notifications"
 msgstr "Notificações"
 
-#: modules/Cloud/License/LicenseManager.php:961
-#: modules/Cloud/License/LicenseManager.php:1008
+#: modules/Cloud/License/LicenseManager.php:962
+#: modules/Cloud/License/LicenseManager.php:1009
 msgid "OTP is required to activate a license key."
 msgstr "O OTP é obrigatório para ativar uma chave de licença."
 
@@ -16341,12 +16342,12 @@ msgstr "O OTP é obrigatório para ativar uma chave de licença."
 #: modules/Cloud/Cloud.php:354
 #: modules/Cloud/Cloud.php:1223
 #: modules/Cloud/Cloud.php:1261
-#: modules/Cloud/License/LicenseManager.php:921
+#: modules/Cloud/License/LicenseManager.php:922
 msgid "OTP is required."
 msgstr "O OTP é obrigatório."
 
-#: modules/Cloud/License/LicenseManager.php:964
-#: modules/Cloud/License/LicenseManager.php:1011
+#: modules/Cloud/License/LicenseManager.php:965
+#: modules/Cloud/License/LicenseManager.php:1012
 msgid "OTP must be a valid 6-digit code."
 msgstr "O OTP deve ser um código válido de 6 dígitos."
 
@@ -16923,7 +16924,7 @@ msgid "Page %s"
 msgstr "Página %s"
 
 #: modules/Firewall/block-page.php:18
-#: modules/Login/Login.php:1388
+#: modules/Login/Login.php:1372
 msgid "Page not found"
 msgstr "Página não encontrada"
 
@@ -17209,7 +17210,7 @@ msgstr ""
 "Excluir permanentemente este item da quarentena? O backup criptografado "
 "será excluído. Esta ação não pode ser desfeita."
 
-#: modules/Hardening/Hardening.php:4079
+#: modules/Hardening/Hardening.php:4071
 msgid ""
 "Permission metadata could not be read for this path. Review ownership and "
 "local filesystem access."
@@ -17225,13 +17226,13 @@ msgstr "Registro de permissões atualizado"
 msgid "Permissions"
 msgstr "Permissões"
 
-#: modules/Hardening/Hardening.php:4199
+#: modules/Hardening/Hardening.php:4191
 msgid "Permissions are more permissive than the compatible baseline for this path."
 msgstr ""
 "As permissões permitem mais acesso do que o padrão compatível com este "
 "caminho."
 
-#: modules/Hardening/Hardening.php:4215
+#: modules/Hardening/Hardening.php:4207
 msgid ""
 "Permissions are stricter than the compatible baseline and appear "
 "intentionally hardened."
@@ -17239,13 +17240,13 @@ msgstr ""
 "As permissões são mais restritivas que o padrão compatível e parecem ter "
 "sido reforçadas de propósito."
 
-#: modules/Hardening/Hardening.php:4222
+#: modules/Hardening/Hardening.php:4214
 msgid "Permissions could not be classified cleanly. Review this path manually."
 msgstr ""
 "Não foi possível classificar as permissões com segurança. Revise este "
 "caminho manualmente."
 
-#: modules/Hardening/Hardening.php:4207
+#: modules/Hardening/Hardening.php:4199
 msgid "Permissions match the compatible baseline for this path."
 msgstr "As permissões seguem o padrão compatível com este caminho."
 
@@ -17299,7 +17300,7 @@ msgstr "Plano atualizado para %1$s."
 msgid "Plan: %1$s"
 msgstr "Plano: %1$s"
 
-#: modules/Hardening/Hardening.php:2536
+#: modules/Hardening/Hardening.php:2537
 msgid "Please choose a stronger password."
 msgstr "Escolha uma senha mais forte."
 
@@ -17326,7 +17327,7 @@ msgid "Please try again."
 msgstr "Tente novamente."
 
 #: modules/Notifications/templates/vuln-alert.php:23
-#: modules/Scanner/Cloud/CloudScanService.php:1770
+#: modules/Scanner/Cloud/CloudScanService.php:1772
 #: modules/Scanner/Repository/IssueDisplayContractBuilder.php:322
 #: modules/Vulnerability/Vulnerability.php:131
 #: admin/app/src/components/scanner/layouts/VulnerabilityGroupLayout.tsx:111
@@ -17432,7 +17433,7 @@ msgstr "Falha ao atualizar o plugin: %s"
 msgid "Plugin updated successfully."
 msgstr "Plugin atualizado."
 
-#: modules/Hardening/Hardening.php:3952
+#: modules/Hardening/Hardening.php:3944
 msgid "Plugins Directory"
 msgstr "Diretório de plugins"
 
@@ -18123,7 +18124,7 @@ msgstr "Alertas somente leitura"
 msgid "Read-only warning"
 msgstr "Alerta somente leitura"
 
-#: modules/Hardening/Hardening.php:4183
+#: modules/Hardening/Hardening.php:4175
 msgid ""
 "Readable by all local accounts. Fine on hosts with account isolation, but "
 "640 or 600 is recommended when the site still operates normally."
@@ -18315,7 +18316,7 @@ msgstr "Redirecionar"
 msgid "Redirect URL"
 msgstr "URL de redirecionamento"
 
-#: modules/Hardening/Hardening.php:1297
+#: modules/Hardening/Hardening.php:1298
 #. translators: Keep these technical names/identifiers unchanged: WordPress.
 msgid ""
 "Redirect URL conflicts with a protected WordPress endpoint. Choose a "
@@ -18324,7 +18325,7 @@ msgstr ""
 "O URL de redirecionamento entra em conflito com um endpoint protegido do "
 "WordPress. Escolha outro destino."
 
-#: modules/Hardening/Hardening.php:1295
+#: modules/Hardening/Hardening.php:1296
 msgid ""
 "Redirect URL conflicts with your protected login/register routes. Choose a "
 "different destination."
@@ -18332,7 +18333,7 @@ msgstr ""
 "O URL de redirecionamento entra em conflito com suas rotas protegidas de "
 "acesso e cadastro. Escolha outro destino."
 
-#: modules/Hardening/Hardening.php:1293
+#: modules/Hardening/Hardening.php:1294
 msgid ""
 "Redirect URL must be a valid site-relative path (for example, / for "
 "homepage) or a URL on this site."
@@ -18422,7 +18423,7 @@ msgstr "Gerado novamente"
 msgid "Regional Access Restricted"
 msgstr "Acesso regional restrito"
 
-#: modules/Hardening/Hardening.php:1289
+#: modules/Hardening/Hardening.php:1290
 #. translators: Keep these technical names/identifiers unchanged: WordPress.
 msgid ""
 "Register slug conflicts with a protected WordPress endpoint. Choose a "
@@ -18431,11 +18432,11 @@ msgstr ""
 "O slug de cadastro entra em conflito com um endpoint protegido do "
 "WordPress. Escolha outro slug."
 
-#: modules/Hardening/Hardening.php:1283
+#: modules/Hardening/Hardening.php:1284
 msgid "Register slug must be \"wp-signup.php\" or a valid custom slug."
 msgstr "O slug de cadastro deve ser “wp-signup.php” ou um slug personalizado válido."
 
-#: modules/Hardening/Hardening.php:1285
+#: modules/Hardening/Hardening.php:1286
 msgid "Register slug must be different from the custom login slug."
 msgstr "O slug de cadastro deve ser diferente do slug de acesso personalizado."
 
@@ -18644,7 +18645,7 @@ msgstr ""
 "de bots também será desativada. A seleção de formulários e os dados de "
 "diagnóstico serão mantidos."
 
-#: admin/app/src/components/TwoFactor.tsx:298
+#: admin/app/src/components/TwoFactor.tsx:339
 msgid "Remove this verification method?"
 msgstr "Remover este método de verificação?"
 
@@ -18989,7 +18990,7 @@ msgstr ""
 msgid "Requests without a user agent"
 msgstr "Solicitações sem User-Agent"
 
-#: admin/app/src/components/TwoFactor.tsx:216
+#: admin/app/src/components/TwoFactor.tsx:261
 msgid "Require 2FA for These Roles"
 msgstr "Exigir 2FA para estas funções"
 
@@ -19612,7 +19613,7 @@ msgstr "Revisar integração"
 msgid "Review malware findings"
 msgstr "Revisar ocorrências de malware"
 
-#: modules/Hardening/Hardening.php:3902
+#: modules/Hardening/Hardening.php:3894
 msgid ""
 "Review paths marked warning or critical. They are more permissive than the "
 "compatible baseline for this host."
@@ -19753,12 +19754,12 @@ msgstr "Revisando contas de 2FA do Wordfence…"
 msgid "Reviewing Wordfence 2FA accounts: %1$s of %2$s"
 msgstr "Revisando contas de 2FA do Wordfence: %1$s de %2$s"
 
-#: admin/app/src/components/TwoFactor.tsx:258
-#: admin/app/src/components/TwoFactor.tsx:338
+#: admin/app/src/components/TwoFactor.tsx:306
+#: admin/app/src/components/TwoFactor.tsx:373
 msgid "Revoke all trusted devices"
 msgstr "Revogar confiança de todos os dispositivos"
 
-#: admin/app/src/components/TwoFactor.tsx:336
+#: admin/app/src/components/TwoFactor.tsx:371
 msgid "Revoke all trusted devices?"
 msgstr "Revogar a confiança de todos os dispositivos?"
 
@@ -20017,7 +20018,7 @@ msgstr ""
 msgid "Safe network range feed timestamp is invalid."
 msgstr "O timestamp do feed de intervalos de rede seguros é inválido."
 
-#: modules/Firewall/Firewall.php:356
+#: modules/Firewall/Firewall.php:355
 #. translators: Keep these technical names/identifiers unchanged: WAF.
 msgid ""
 "Safe network ranges were refreshed, but the WAF runtime configuration could "
@@ -20093,23 +20094,17 @@ msgstr ""
 "Salve um URL de webhook para o provedor ativo antes de ativar as "
 "notificações por webhook."
 
-#: admin/app/src/components/TwoFactor.tsx:306
+#: admin/app/src/components/TwoFactor.tsx:347
 msgid "Save and remove"
 msgstr "Salvar e remover"
 
-#: admin/app/src/components/TwoFactor.tsx:317
+#: admin/app/src/components/TwoFactor.tsx:360
 msgid "Save and turn off 2FA"
 msgstr "Salvar e desativar a 2FA"
 
-#: admin/app/src/components/TwoFactor.tsx:290
-#: admin/app/src/components/TwoFactor.tsx:328
 #: admin/app/src/components/settings/ScannerTab.tsx:83
 msgid "Save changes"
 msgstr "Salvar alterações"
-
-#: admin/app/src/components/TwoFactor.tsx:326
-msgid "Save changes and revoke browser trust?"
-msgstr "Salvar alterações e revogar a confiança dos navegadores?"
 
 #: admin/app/src/components/twoFactor/UserActionDialogs.tsx:104
 msgid "Save deadline"
@@ -20165,7 +20160,7 @@ msgstr ""
 "Salva uma cópia criptografada na quarentena antes de remover o arquivo. A "
 "restauração fica disponível por %1$s dias."
 
-#: admin/app/src/components/TwoFactor.tsx:304
+#: admin/app/src/components/TwoFactor.tsx:345
 msgid ""
 "Saving also revokes trust for all browsers. Users must verify again at "
 "their next sign-in."
@@ -22129,7 +22124,7 @@ msgid "Settings saved, but activation needs attention for %1$s: %2$s"
 msgstr "Configurações salvas, mas a ativação de %1$s precisa de atenção: %2$s"
 
 #: admin/app/src/components/Headers.tsx:428
-#: admin/app/src/components/TwoFactor.tsx:89
+#: admin/app/src/components/TwoFactor.tsx:117
 msgid "Settings saved."
 msgstr "Configurações salvas."
 
@@ -22168,7 +22163,7 @@ msgstr "Configuração"
 msgid "Setup Deadline"
 msgstr "Prazo de configuração"
 
-#: admin/app/src/components/TwoFactor.tsx:229
+#: admin/app/src/components/TwoFactor.tsx:274
 msgid "Setup Grace Period"
 msgstr "Prazo para configurar"
 
@@ -22244,7 +22239,7 @@ msgstr "Período de configuração ou última verificação"
 msgid "Severity"
 msgstr "Gravidade"
 
-#: admin/app/src/components/TwoFactor.tsx:134
+#: admin/app/src/components/TwoFactor.tsx:178
 msgid "Shortcode copied."
 msgstr "Shortcode copiado."
 
@@ -22412,7 +22407,7 @@ msgstr "Método de acesso alterado."
 msgid "Sign-in request details"
 msgstr "Detalhes da solicitação de acesso"
 
-#: modules/Hardening/Hardening.php:3726
+#: modules/Hardening/Hardening.php:3724
 #. translators: %s: human-readable time remaining until login access is restored.
 #, php-format
 msgid "Sign-ins are temporarily blocked. Try again in %s."
@@ -22548,13 +22543,13 @@ msgstr "Site ativado."
 msgid "Site connected successfully."
 msgstr "Site conectado."
 
-#: modules/Cloud/License/LicenseManager.php:1221
-#: modules/Cloud/License/LicenseManager.php:1306
+#: modules/Cloud/License/LicenseManager.php:1222
+#: modules/Cloud/License/LicenseManager.php:1307
 msgid "Site credentials are no longer valid. Reconnect this site from Console."
 msgstr "As credenciais do site não são mais válidas. Reconecte o site pelo Console."
 
-#: modules/Cloud/License/LicenseManager.php:1228
-#: modules/Cloud/License/LicenseManager.php:1314
+#: modules/Cloud/License/LicenseManager.php:1229
+#: modules/Cloud/License/LicenseManager.php:1315
 msgid "Site has been unlinked from your subscription."
 msgstr "O site foi desvinculado da sua assinatura."
 
@@ -22567,8 +22562,8 @@ msgstr "O site já está ativado."
 msgid "Site is not connected to SiteFort Console."
 msgstr "O site não está conectado ao SiteFort Console."
 
-#: modules/Cloud/License/LicenseManager.php:1208
-#: modules/Cloud/License/LicenseManager.php:1295
+#: modules/Cloud/License/LicenseManager.php:1209
+#: modules/Cloud/License/LicenseManager.php:1296
 msgid "Site is not connected."
 msgstr "O site não está conectado."
 
@@ -22588,13 +22583,13 @@ msgstr "Chave do site"
 msgid "Site key is required."
 msgstr "É necessário informar uma chave do site."
 
-#: modules/Cloud/License/LicenseManager.php:327
-#: modules/Cloud/License/LicenseManager.php:842
-#: modules/Cloud/License/LicenseManager.php:868
-#: modules/Cloud/License/LicenseManager.php:926
-#: modules/Cloud/License/LicenseManager.php:1017
-#: modules/Cloud/License/LicenseManager.php:1077
-#: modules/Cloud/License/LicenseManager.php:1135
+#: modules/Cloud/License/LicenseManager.php:328
+#: modules/Cloud/License/LicenseManager.php:843
+#: modules/Cloud/License/LicenseManager.php:869
+#: modules/Cloud/License/LicenseManager.php:927
+#: modules/Cloud/License/LicenseManager.php:1018
+#: modules/Cloud/License/LicenseManager.php:1078
+#: modules/Cloud/License/LicenseManager.php:1136
 msgid "Site key is unavailable on this server."
 msgstr "A chave do site não está disponível neste servidor."
 
@@ -22751,7 +22746,7 @@ msgstr ""
 msgid "SiteFort Security – Firewall, Malware Scanner & Hardening"
 msgstr "SiteFort Security – Firewall, varredura de malware e reforço de segurança"
 
-#: modules/Cloud/License/LicenseManager.php:1254
+#: modules/Cloud/License/LicenseManager.php:1255
 #. translators: Keep these technical names/identifiers unchanged: SiteFort.
 msgid "SiteFort activated successfully."
 msgstr "SiteFort ativado."
@@ -23268,7 +23263,7 @@ msgstr "O SiteFort não conseguiu ler o tamanho do frame criptografado da quaren
 msgid "SiteFort could not read the file for encryption."
 msgstr "O SiteFort não conseguiu ler o arquivo para criptografia."
 
-#: modules/Hardening/Hardening.php:2035
+#: modules/Hardening/Hardening.php:2036
 #. translators: Keep these technical names/identifiers unchanged: SiteFort, wp-config.php.
 msgid ""
 "SiteFort could not remove the managed wp-config.php rule because creating a "
@@ -23277,7 +23272,7 @@ msgstr ""
 "O SiteFort não conseguiu remover a regra gerenciada de wp-config.php porque "
 "a criação do backup falhou."
 
-#: modules/Hardening/Hardening.php:2055
+#: modules/Hardening/Hardening.php:2056
 #. translators: Keep these technical names/identifiers unchanged: SiteFort, wp-config.php.
 msgid ""
 "SiteFort could not remove the managed wp-config.php rule because post-write "
@@ -23286,7 +23281,7 @@ msgstr ""
 "O SiteFort não conseguiu remover a regra gerenciada de wp-config.php porque "
 "a verificação após a gravação falhou. O arquivo original foi restaurado."
 
-#: modules/Hardening/Hardening.php:2047
+#: modules/Hardening/Hardening.php:2048
 #. translators: Keep these technical names/identifiers unchanged: SiteFort, wp-config.php.
 msgid ""
 "SiteFort could not remove the managed wp-config.php rule because replacing "
@@ -23295,7 +23290,7 @@ msgstr ""
 "O SiteFort não conseguiu remover a regra gerenciada de wp-config.php porque "
 "a substituição do arquivo ativo falhou."
 
-#: modules/Hardening/Hardening.php:2067
+#: modules/Hardening/Hardening.php:2068
 #. translators: Keep these technical names/identifiers unchanged: SiteFort, wp-config.php.
 msgid ""
 "SiteFort could not remove the managed wp-config.php rule because the "
@@ -23304,7 +23299,7 @@ msgstr ""
 "O SiteFort não conseguiu remover a regra gerenciada de wp-config.php porque "
 "não foi possível ler o arquivo wp-config.php atual."
 
-#: modules/Hardening/Hardening.php:2039
+#: modules/Hardening/Hardening.php:2040
 #. translators: Keep these technical names/identifiers unchanged: SiteFort, wp-config.php.
 msgid ""
 "SiteFort could not remove the managed wp-config.php rule because the "
@@ -23313,7 +23308,7 @@ msgstr ""
 "O SiteFort não conseguiu remover a regra gerenciada de wp-config.php porque "
 "não foi possível criar o arquivo temporário."
 
-#: modules/Hardening/Hardening.php:2063
+#: modules/Hardening/Hardening.php:2064
 #. translators: Keep these technical names/identifiers unchanged: SiteFort, wp-config.php.
 msgid ""
 "SiteFort could not remove the managed wp-config.php rule because the "
@@ -23322,7 +23317,7 @@ msgstr ""
 "O SiteFort não conseguiu remover a regra gerenciada de wp-config.php porque "
 "não foi possível compor a configuração atualizada com segurança."
 
-#: modules/Hardening/Hardening.php:2043
+#: modules/Hardening/Hardening.php:2044
 #. translators: Keep these technical names/identifiers unchanged: SiteFort, wp-config.php.
 msgid ""
 "SiteFort could not remove the managed wp-config.php rule because writing "
@@ -23331,7 +23326,7 @@ msgstr ""
 "O SiteFort não conseguiu remover a regra gerenciada de wp-config.php porque "
 "a gravação do arquivo atualizado falhou."
 
-#: modules/Hardening/Hardening.php:2051
+#: modules/Hardening/Hardening.php:2052
 #. translators: Keep these technical names/identifiers unchanged: SiteFort, wp-config.php.
 msgid ""
 "SiteFort could not remove the managed wp-config.php rule, and restoring "
@@ -23341,7 +23336,7 @@ msgstr ""
 "restauração de wp-config.php pelo backup também falhou. Revise o arquivo "
 "imediatamente."
 
-#: modules/Hardening/Hardening.php:2059
+#: modules/Hardening/Hardening.php:2060
 #. translators: Keep these technical names/identifiers unchanged: SiteFort, wp-config.php.
 msgid ""
 "SiteFort could not remove the managed wp-config.php rule, verification "
@@ -23352,7 +23347,7 @@ msgstr ""
 "verificação falhou e a restauração de wp-config.php pelo backup também "
 "falhou. Revise o arquivo imediatamente."
 
-#: modules/Hardening/Hardening.php:2071
+#: modules/Hardening/Hardening.php:2072
 #. translators: Keep these technical names/identifiers unchanged: SiteFort, wp-config.php.
 msgid ""
 "SiteFort could not remove the managed wp-config.php rule. Review "
@@ -23504,7 +23499,7 @@ msgstr "O SiteFort não conseguiu gravar o cabeçalho criptografado da quarenten
 msgid "SiteFort could not write the encrypted quarantine payload."
 msgstr "O SiteFort não conseguiu gravar os dados criptografados da quarentena."
 
-#: modules/Hardening/Hardening.php:2036
+#: modules/Hardening/Hardening.php:2037
 #. translators: Keep these technical names/identifiers unchanged: SiteFort, wp-config.php.
 msgid ""
 "SiteFort could not write the managed wp-config.php rule because creating a "
@@ -23513,7 +23508,7 @@ msgstr ""
 "O SiteFort não conseguiu gravar a regra gerenciada de wp-config.php porque "
 "a criação do backup falhou."
 
-#: modules/Hardening/Hardening.php:2056
+#: modules/Hardening/Hardening.php:2057
 #. translators: Keep these technical names/identifiers unchanged: SiteFort, wp-config.php.
 msgid ""
 "SiteFort could not write the managed wp-config.php rule because post-write "
@@ -23522,7 +23517,7 @@ msgstr ""
 "O SiteFort não conseguiu gravar a regra gerenciada de wp-config.php porque "
 "a verificação após a gravação falhou. O arquivo original foi restaurado."
 
-#: modules/Hardening/Hardening.php:2048
+#: modules/Hardening/Hardening.php:2049
 #. translators: Keep these technical names/identifiers unchanged: SiteFort, wp-config.php.
 msgid ""
 "SiteFort could not write the managed wp-config.php rule because replacing "
@@ -23531,7 +23526,7 @@ msgstr ""
 "O SiteFort não conseguiu gravar a regra gerenciada de wp-config.php porque "
 "a substituição do arquivo ativo falhou."
 
-#: modules/Hardening/Hardening.php:2068
+#: modules/Hardening/Hardening.php:2069
 #. translators: Keep these technical names/identifiers unchanged: SiteFort, wp-config.php.
 msgid ""
 "SiteFort could not write the managed wp-config.php rule because the current "
@@ -23540,7 +23535,7 @@ msgstr ""
 "O SiteFort não conseguiu gravar a regra gerenciada de wp-config.php porque "
 "não foi possível ler o arquivo wp-config.php atual."
 
-#: modules/Hardening/Hardening.php:2040
+#: modules/Hardening/Hardening.php:2041
 #. translators: Keep these technical names/identifiers unchanged: SiteFort, wp-config.php.
 msgid ""
 "SiteFort could not write the managed wp-config.php rule because the "
@@ -23549,7 +23544,7 @@ msgstr ""
 "O SiteFort não conseguiu gravar a regra gerenciada de wp-config.php porque "
 "não foi possível criar o arquivo temporário."
 
-#: modules/Hardening/Hardening.php:2064
+#: modules/Hardening/Hardening.php:2065
 #. translators: Keep these technical names/identifiers unchanged: SiteFort, wp-config.php.
 msgid ""
 "SiteFort could not write the managed wp-config.php rule because the updated "
@@ -23558,7 +23553,7 @@ msgstr ""
 "O SiteFort não conseguiu gravar a regra gerenciada de wp-config.php porque "
 "não foi possível compor a configuração atualizada com segurança."
 
-#: modules/Hardening/Hardening.php:2044
+#: modules/Hardening/Hardening.php:2045
 #. translators: Keep these technical names/identifiers unchanged: SiteFort, wp-config.php.
 msgid ""
 "SiteFort could not write the managed wp-config.php rule because writing the "
@@ -23567,7 +23562,7 @@ msgstr ""
 "O SiteFort não conseguiu gravar a regra gerenciada de wp-config.php porque "
 "a gravação do arquivo atualizado falhou."
 
-#: modules/Hardening/Hardening.php:2052
+#: modules/Hardening/Hardening.php:2053
 #. translators: Keep these technical names/identifiers unchanged: SiteFort, wp-config.php.
 msgid ""
 "SiteFort could not write the managed wp-config.php rule, and restoring "
@@ -23577,7 +23572,7 @@ msgstr ""
 "restauração de wp-config.php pelo backup também falhou. Revise o arquivo "
 "imediatamente."
 
-#: modules/Hardening/Hardening.php:2060
+#: modules/Hardening/Hardening.php:2061
 #. translators: Keep these technical names/identifiers unchanged: SiteFort, wp-config.php.
 msgid ""
 "SiteFort could not write the managed wp-config.php rule, verification "
@@ -23588,7 +23583,7 @@ msgstr ""
 "verificação falhou e a restauração de wp-config.php pelo backup também "
 "falhou. Revise o arquivo imediatamente."
 
-#: modules/Hardening/Hardening.php:2072
+#: modules/Hardening/Hardening.php:2073
 #. translators: Keep these technical names/identifiers unchanged: SiteFort, wp-config.php.
 msgid ""
 "SiteFort could not write the managed wp-config.php rule. Review "
@@ -24026,7 +24021,7 @@ msgstr "O SiteFort não restaura arquivos em um diretório que seja link simból
 msgid "SiteFort will not restore outside the WordPress root."
 msgstr "O SiteFort não restaura arquivos fora da raiz do WordPress."
 
-#: modules/Hardening/Hardening.php:1941
+#: modules/Hardening/Hardening.php:1942
 #. translators: Keep these technical names/identifiers unchanged: SiteFort, wp-config.php.
 msgid "SiteFort will remove its managed wp-config.php rule on the next sync."
 msgstr ""
@@ -24042,7 +24037,7 @@ msgstr ""
 "O SiteFort salvará uma cópia criptografada em quarentena antes de excluir "
 "este arquivo básico."
 
-#: modules/Hardening/Hardening.php:1919
+#: modules/Hardening/Hardening.php:1920
 #. translators: Keep these technical names/identifiers unchanged: SiteFort, wp-config.php.
 msgid "SiteFort will write this rule to wp-config.php on the next sync."
 msgstr "O SiteFort gravará esta regra em wp-config.php na próxima sincronização."
@@ -24317,7 +24312,7 @@ msgstr "Interrompido"
 msgid "Stopped after an engine error and will restart automatically."
 msgstr "Interrompida após um erro do mecanismo e será reiniciada automaticamente."
 
-#: modules/Cloud/Services/CommandExecutor.php:321
+#: modules/Cloud/Services/CommandExecutor.php:325
 msgid "Stopped by Console command"
 msgstr "Interrompido por comando do Console"
 
@@ -24950,7 +24945,7 @@ msgstr ""
 "SiteFort não consegue descriptografar os dados sigilosos armazenados nem os "
 "dados do aplicativo autenticador."
 
-#: modules/Cloud/License/LicenseManager.php:293
+#: modules/Cloud/License/LicenseManager.php:294
 #. translators: Keep these technical names/identifiers unchanged: SITEFORT_MASTER_KEY, wp-config.php.
 msgid "The SITEFORT_MASTER_KEY constant in wp-config.php is invalid."
 msgstr "A constante SITEFORT_MASTER_KEY em wp-config.php é inválida."
@@ -25667,7 +25662,7 @@ msgstr ""
 "O limite de extração de um milhão de referências foi atingido; o conteúdo "
 "restante não foi inspecionado."
 
-#: modules/Login/Login.php:1387
+#: modules/Login/Login.php:1371
 msgid "The page you requested is unavailable."
 msgstr "A página solicitada está indisponível."
 
@@ -25833,7 +25828,7 @@ msgstr ""
 "O feed de intervalos de rede seguros precisa ser atualizado com uma "
 "resposta assinada."
 
-#: modules/Firewall/FirewallSettings.php:543
+#: modules/Firewall/FirewallSettings.php:542
 msgid ""
 "The same IP or network cannot exist in both the allowlist and the block "
 "list."
@@ -25841,7 +25836,7 @@ msgstr ""
 "O mesmo IP ou rede não pode estar tanto na lista de permissões quanto na "
 "lista de bloqueios."
 
-#: modules/Firewall/FirewallSettings.php:558
+#: modules/Firewall/FirewallSettings.php:557
 msgid "The same user-agent pattern cannot exist in both trusted and blocked rules."
 msgstr ""
 "O mesmo padrão de User-Agent não pode estar ao mesmo tempo nas regras "
@@ -26180,7 +26175,7 @@ msgstr ""
 "O período de configuração começa no próximo acesso à conta ou a uma página "
 "protegida."
 
-#: admin/app/src/components/TwoFactor.tsx:136
+#: admin/app/src/components/TwoFactor.tsx:180
 msgid "The shortcode could not be copied."
 msgstr "Não foi possível copiar o shortcode."
 
@@ -26509,7 +26504,7 @@ msgstr ""
 "servidor."
 
 #: modules/Notifications/templates/vuln-alert.php:24
-#: modules/Scanner/Cloud/CloudScanService.php:1773
+#: modules/Scanner/Cloud/CloudScanService.php:1775
 #: modules/Scanner/Repository/IssueDisplayContractBuilder.php:324
 #: modules/Vulnerability/Vulnerability.php:131
 #: admin/app/src/components/scanner/layouts/VulnerabilityGroupLayout.tsx:111
@@ -26572,7 +26567,7 @@ msgstr "O slug do tema é obrigatório."
 msgid "Theme update failed for: %s"
 msgstr "Falha ao atualizar o tema: %s"
 
-#: modules/Hardening/Hardening.php:3962
+#: modules/Hardening/Hardening.php:3954
 msgid "Themes Directory"
 msgstr "Diretório de temas"
 
@@ -26593,7 +26588,7 @@ msgstr ""
 "os usuários relatarem problemas de acesso ou se você perceber padrões "
 "incomuns."
 
-#: modules/Scanner/Cloud/CloudScanService.php:1526
+#: modules/Scanner/Cloud/CloudScanService.php:1528
 #. translators: %s: component type, such as Plugin, Theme or Core.
 #, php-format
 msgid ""
@@ -26715,7 +26710,7 @@ msgstr ""
 "Esta conta apresenta anomalias relevantes de segurança no perfil ou nas "
 "permissões."
 
-#: modules/Hardening/Hardening.php:2724
+#: modules/Hardening/Hardening.php:2725
 msgid ""
 "This account must update its password before API authentication can "
 "continue. Sign in through the website and update the password."
@@ -26723,7 +26718,7 @@ msgstr ""
 "Esta conta precisa atualizar a senha antes que a autenticação por API possa "
 "continuar. Acesse pelo site e atualize a senha."
 
-#: modules/Hardening/Hardening.php:2720
+#: modules/Hardening/Hardening.php:2721
 msgid ""
 "This account must use a new password before API authentication can continue "
 "because the current password has expired. Sign in through the website and "
@@ -26733,7 +26728,7 @@ msgstr ""
 "possa continuar porque a senha atual expirou. Acesse pelo site e atualize a "
 "senha."
 
-#: modules/Hardening/Hardening.php:2716
+#: modules/Hardening/Hardening.php:2717
 msgid ""
 "This account must use a new password before API authentication can continue "
 "because the current password was found in a data breach. Sign in through "
@@ -26743,7 +26738,7 @@ msgstr ""
 "possa continuar porque a senha atual foi encontrada em um vazamento de "
 "dados. Acesse pelo site e atualize a senha."
 
-#: modules/Hardening/Hardening.php:2718
+#: modules/Hardening/Hardening.php:2719
 msgid ""
 "This account must use a new password before API authentication can "
 "continue. Sign in through the website and update the password."
@@ -26751,8 +26746,8 @@ msgstr ""
 "Esta conta precisa usar uma nova senha antes que a autenticação por API "
 "possa continuar. Acesse pelo site e atualize a senha."
 
-#: modules/Hardening/Hardening.php:2659
-#: modules/Hardening/Hardening.php:2722
+#: modules/Hardening/Hardening.php:2660
+#: modules/Hardening/Hardening.php:2723
 msgid ""
 "This account must use a stronger password before API authentication can "
 "continue. Sign in through the website and update the password."
@@ -26991,7 +26986,7 @@ msgstr ""
 "Esta exceção se aplica somente ao User-Agent mostrado acima. As proteções "
 "de exploit, caminho, IP e limite de taxa continuam em vigor."
 
-#: modules/Scanner/Cloud/CloudScanService.php:1564
+#: modules/Scanner/Cloud/CloudScanService.php:1566
 #: modules/Scanner/Repository/IssueDisplayContractBuilder.php:1271
 #. translators: Keep these technical names/identifiers unchanged: WordPress.
 msgid ""
@@ -27047,7 +27042,7 @@ msgstr ""
 "automaticamente. Edite-o manualmente pelo gerenciador de arquivos da "
 "hospedagem ou por um cliente FTP/SSH."
 
-#: modules/Hardening/Hardening.php:4176
+#: modules/Hardening/Hardening.php:4168
 #. translators: Keep these technical names/identifiers unchanged: SITEFORT_MASTER_KEY.
 msgid ""
 "This file defines SITEFORT_MASTER_KEY and is readable by every local "
@@ -27057,8 +27052,8 @@ msgstr ""
 "locais. Restrinja as permissões para 640 ou 600 se o site continuar "
 "funcionando normalmente."
 
-#: modules/Scanner/Cloud/CloudScanService.php:1503
-#: modules/Scanner/Cloud/CloudScanService.php:1512
+#: modules/Scanner/Cloud/CloudScanService.php:1505
+#: modules/Scanner/Cloud/CloudScanService.php:1514
 #. translators: 1: reference file description, 2: optional installed-version clause, including its leading space.
 #, php-format
 msgid ""
@@ -27072,7 +27067,7 @@ msgstr ""
 "Valide o histórico recente de alterações e compare o arquivo com uma cópia "
 "limpa verificada antes de marcá-lo como seguro."
 
-#: modules/Scanner/Cloud/CloudScanService.php:1520
+#: modules/Scanner/Cloud/CloudScanService.php:1522
 #. translators: %s: optional installed-version clause, including its leading space.
 #. translators: Keep these technical names/identifiers unchanged: WordPress.
 #, php-format
@@ -27141,7 +27136,7 @@ msgstr ""
 "o arquivo pelo gerenciador de arquivos da hospedagem, SFTP ou SSH se ele "
 "não for esperado."
 
-#: modules/Hardening/Hardening.php:4167
+#: modules/Hardening/Hardening.php:4159
 msgid ""
 "This file has executable permission bits set. Review whether that is "
 "required on this host."
@@ -27177,7 +27172,7 @@ msgstr ""
 "mais aprofundada. Revise o arquivo pelo gerenciador de arquivos da "
 "hospedagem, SFTP ou SSH se ele não for esperado."
 
-#: modules/Scanner/Cloud/CloudScanService.php:1571
+#: modules/Scanner/Cloud/CloudScanService.php:1573
 #. translators: Keep these technical names/identifiers unchanged: WordPress.
 msgid ""
 "This file is in a WordPress system directory but is not included in the "
@@ -27191,7 +27186,7 @@ msgstr ""
 "cópia limpa do WordPress antes de removê-lo ou marcar a ocorrência como "
 "resolvida."
 
-#: modules/Scanner/Cloud/CloudScanService.php:1567
+#: modules/Scanner/Cloud/CloudScanService.php:1569
 #. translators: %s: WordPress version.
 #. translators: Keep these technical names/identifiers unchanged: WordPress.
 #, php-format
@@ -27449,7 +27444,7 @@ msgid ""
 "password."
 msgstr "Esta senha apareceu em %s vazamentos de dados. Escolha uma senha diferente."
 
-#: modules/Hardening/Hardening.php:2544
+#: modules/Hardening/Hardening.php:2545
 msgid "This password has appeared in a data breach. Please choose another password."
 msgstr "Esta senha apareceu em um vazamento de dados. Escolha outra senha."
 
@@ -27459,11 +27454,11 @@ msgid ""
 "password."
 msgstr "Esta senha apareceu em vazamentos de dados. Escolha uma senha diferente."
 
-#: modules/Hardening/Hardening.php:4060
+#: modules/Hardening/Hardening.php:4052
 msgid "This path is not available on the current filesystem."
 msgstr "Este caminho não está disponível no sistema de arquivos atual."
 
-#: modules/Hardening/Hardening.php:4143
+#: modules/Hardening/Hardening.php:4135
 msgid ""
 "This path is writable by any local account. Restrict write access "
 "immediately."
@@ -27471,7 +27466,7 @@ msgstr ""
 "Este caminho permite gravação por qualquer conta local. Restrinja o acesso "
 "de gravação imediatamente."
 
-#: modules/Hardening/Hardening.php:4159
+#: modules/Hardening/Hardening.php:4151
 msgid ""
 "This path is writable outside the owner account. Review whether group write "
 "access is intentional on this host."
@@ -27529,8 +27524,8 @@ msgstr "Não foi possível validar esta solicitação. Tente novamente."
 msgid "This request could not be verified. Try again."
 msgstr "Não foi possível verificar esta solicitação. Tente novamente."
 
-#: modules/Firewall/Firewall.php:628
-#: modules/Firewall/Firewall.php:658
+#: modules/Firewall/Firewall.php:627
+#: modules/Firewall/Firewall.php:657
 msgid "This request matched a security rule and was blocked."
 msgstr "Esta solicitação correspondeu a uma regra de segurança e foi bloqueada."
 
@@ -27581,7 +27576,7 @@ msgstr ""
 "Esta regra de segurança não permite exceções. A solicitação continua "
 "bloqueada."
 
-#: modules/Hardening/Hardening.php:4151
+#: modules/Hardening/Hardening.php:4143
 msgid ""
 "This sensitive configuration path is writable outside the owner account. "
 "Tighten it if the site can still operate normally."
@@ -27887,7 +27882,7 @@ msgstr "Limiar"
 msgid "Time"
 msgstr "Horário"
 
-#: admin/app/src/components/TwoFactor.tsx:231
+#: admin/app/src/components/TwoFactor.tsx:276
 msgid ""
 "Time allowed to complete setup after the next sign-in or visit to a "
 "protected page."
@@ -28133,11 +28128,11 @@ msgstr "Confiar no rastreador"
 msgid "Trust expires %s."
 msgstr "A confiança expira em %s."
 
-#: admin/app/src/components/TwoFactor.tsx:251
+#: admin/app/src/components/TwoFactor.tsx:299
 msgid "Trust period"
 msgstr "Período de confiança"
 
-#: admin/app/src/components/TwoFactor.tsx:246
+#: admin/app/src/components/TwoFactor.tsx:291
 msgid "Trusted Devices"
 msgstr "Dispositivos confiáveis"
 
@@ -28153,7 +28148,7 @@ msgid_plural "%1$s sign-ins using a trusted browser"
 msgstr[0] "Acesso com um navegador confiável"
 msgstr[1] "%1$s acessos com um navegador confiável"
 
-#: admin/app/src/components/TwoFactor.tsx:247
+#: admin/app/src/components/TwoFactor.tsx:293
 msgid "Trusted browsers can skip verification for this period."
 msgstr "Navegadores confiáveis podem dispensar a verificação durante este período."
 
@@ -28161,7 +28156,7 @@ msgstr "Navegadores confiáveis podem dispensar a verificação durante este per
 msgid "Trusted device until"
 msgstr "Dispositivo confiável até"
 
-#: admin/app/src/components/TwoFactor.tsx:125
+#: admin/app/src/components/TwoFactor.tsx:169
 msgid "Trusted devices could not be revoked."
 msgstr "Não foi possível revogar a confiança dos dispositivos."
 
@@ -28233,7 +28228,7 @@ msgstr "Turcomenistão"
 msgid "Turn off"
 msgstr "Desativar"
 
-#: admin/app/src/components/TwoFactor.tsx:315
+#: admin/app/src/components/TwoFactor.tsx:358
 msgid "Turn off 2FA for this site?"
 msgstr "Desativar a 2FA neste site?"
 
@@ -29056,7 +29051,7 @@ msgstr ""
 "Não foi possível verificar a conta solicitante. Inicie uma nova conexão "
 "pelo %s."
 
-#: modules/Cloud/License/LicenseManager.php:1186
+#: modules/Cloud/License/LicenseManager.php:1187
 #. translators: Keep these technical names/identifiers unchanged: SiteFort.
 msgid ""
 "Unable to verify requester account. Start the connection again from "
@@ -29103,8 +29098,8 @@ msgstr "Não foi possível verificar se o nome de usuário solicitado está disp
 #: modules/Cloud/Service/ConsoleGateNotice.php:80
 #: modules/Cloud/Service/PlanSuspensionNotice.php:49
 #: modules/Cloudflare/Cloudflare.php:203
-#: modules/Firewall/Firewall.php:401
-#: modules/Firewall/Firewall.php:422
+#: modules/Firewall/Firewall.php:400
+#: modules/Firewall/Firewall.php:421
 #: modules/Notifications/Notifications.php:664
 #: modules/Notifications/Notifications.php:679
 #: modules/Scanner/Scanner.php:374
@@ -29143,7 +29138,7 @@ msgstr "Uploader não autorizado"
 msgid "Unauthorized worker request"
 msgstr "Solicitação não autorizada de processamento em segundo plano"
 
-#: modules/Hardening/Hardening.php:4119
+#: modules/Hardening/Hardening.php:4111
 #: modules/Notifications/templates/login-lockout.php:31
 #: modules/Tools/ToolsApi.php:724
 #: modules/Tools/ToolsApi.php:731
@@ -29190,7 +29185,7 @@ msgstr "Dados inesperados de permissão do administrador"
 msgid "Unexpected Administrator Privilege Change"
 msgstr "Alteração inesperada de privilégio do administrador"
 
-#: modules/Scanner/Cloud/CloudScanService.php:1562
+#: modules/Scanner/Cloud/CloudScanService.php:1564
 #: modules/Scanner/Repository/IssueDisplayContractBuilder.php:1273
 #. translators: Keep these technical names/identifiers unchanged: WordPress.
 msgid "Unexpected File in WordPress Core"
@@ -29292,7 +29287,7 @@ msgstr "Recurso desconhecido"
 msgid "Unknown Component"
 msgstr "Componente desconhecido"
 
-#: modules/Scanner/Cloud/CloudScanService.php:1623
+#: modules/Scanner/Cloud/CloudScanService.php:1625
 #. translators: %s: plugin name.
 #, php-format
 msgid "Unknown File in Plugin: %s"
@@ -29333,7 +29328,7 @@ msgstr "Opção desconhecida do WordPress"
 msgid "Unknown component"
 msgstr "Componente desconhecido"
 
-#: modules/Scanner/Cloud/CloudScanService.php:1077
+#: modules/Scanner/Cloud/CloudScanService.php:1079
 #: modules/Scanner/Scanner.php:2006
 #: admin/app/src/components/Scanner.tsx:1426
 #: admin/app/src/components/Vulnerability.tsx:150
@@ -29418,7 +29413,6 @@ msgstr "Bots não reconhecidos"
 msgid "Unrestricted"
 msgstr "Sem restrição"
 
-#: admin/app/src/components/TwoFactor.tsx:289
 #: admin/app/src/components/settings/IntegrationsTab.tsx:1303
 msgid "Unsaved changes"
 msgstr "Alterações não salvas"
@@ -29453,7 +29447,7 @@ msgstr "Tipo de segredo do MaxMind não compatível."
 msgid "Unsupported asset type."
 msgstr "Tipo de recurso não compatível."
 
-#: modules/Cloud/Services/CommandExecutor.php:121
+#: modules/Cloud/Services/CommandExecutor.php:123
 msgid "Unsupported command."
 msgstr "Comando não compatível."
 
@@ -29713,7 +29707,7 @@ msgstr "Tempo limite de envio excedido — tentando novamente"
 msgid "Uploads"
 msgstr "Uploads"
 
-#: modules/Hardening/Hardening.php:3973
+#: modules/Hardening/Hardening.php:3965
 msgid "Uploads Directory"
 msgstr "Diretório de uploads"
 
@@ -30109,7 +30103,7 @@ msgstr "O nome de usuário deve ter no máximo 60 caracteres."
 msgid "Username tried"
 msgstr "Nome de usuário usado na tentativa"
 
-#: admin/app/src/components/TwoFactor.tsx:351
+#: admin/app/src/components/TwoFactor.tsx:386
 #: admin/app/src/components/twoFactor/TwoFactorUsers.tsx:444
 msgid "Users"
 msgstr "Usuários"
@@ -30119,12 +30113,12 @@ msgstr "Usuários"
 msgid "Users could not be loaded."
 msgstr "Não foi possível carregar os usuários."
 
-#: admin/app/src/components/TwoFactor.tsx:265
+#: admin/app/src/components/TwoFactor.tsx:313
 #. translators: Keep these technical names/identifiers unchanged: WordPress.
 msgid "Users manage 2FA from their WordPress profile."
 msgstr "Os usuários gerenciam a 2FA no perfil do WordPress."
 
-#: admin/app/src/components/TwoFactor.tsx:316
+#: admin/app/src/components/TwoFactor.tsx:359
 msgid ""
 "Users will no longer be asked for 2FA, and role requirements will pause. "
 "Existing enrollment is kept. Trusted-device access will be revoked."
@@ -30133,7 +30127,7 @@ msgstr ""
 "serão pausadas. A configuração existente será mantida. O acesso por "
 "navegadores confiáveis será revogado."
 
-#: admin/app/src/components/TwoFactor.tsx:337
+#: admin/app/src/components/TwoFactor.tsx:372
 msgid ""
 "Users with 2FA enabled must verify again at their next sign-in, including "
 "on trusted browsers."
@@ -30335,7 +30329,7 @@ msgstr ""
 #: modules/TwoFactor/LoginInterstitial.php:206
 #: modules/TwoFactor/LoginInterstitial.php:435
 #: modules/TwoFactor/LoginInterstitial.php:836
-#: modules/TwoFactor/LoginSessionStore.php:28
+#: modules/TwoFactor/LoginSessionStore.php:29
 #: modules/TwoFactor/RecoveryCodes.php:168
 #: modules/TwoFactor/RecoveryCodes.php:187
 #: modules/TwoFactor/RecoveryCodes.php:241
@@ -30847,7 +30841,7 @@ msgstr "Aguardando resultado da verificação externa…"
 msgid "Waiting for first update"
 msgstr "Aguardando a primeira atualização"
 
-#: modules/Hardening/Hardening.php:4108
+#: modules/Hardening/Hardening.php:4100
 #: admin/app/src/components/AuditLog.tsx:315
 #: admin/app/src/components/AuditLog.tsx:647
 #: admin/app/src/components/Dashboard.tsx:290
@@ -31067,7 +31061,7 @@ msgstr "Acesso em Minha conta do WooCommerce"
 msgid "WooCommerce My Account registration"
 msgstr "Cadastro em Minha conta do WooCommerce"
 
-#: admin/app/src/components/TwoFactor.tsx:266
+#: admin/app/src/components/TwoFactor.tsx:314
 #. translators: Keep these technical names/identifiers unchanged: WooCommerce.
 msgid ""
 "WooCommerce adds Account security to My Account automatically. No shortcode "
@@ -31102,7 +31096,7 @@ msgstr "Arquivo básico do WordPress não encontrado"
 msgid "WordPress Exposure"
 msgstr "Exposição do WordPress"
 
-#: modules/Hardening/Hardening.php:3920
+#: modules/Hardening/Hardening.php:3912
 #. translators: Keep these technical names/identifiers unchanged: WordPress.
 msgid "WordPress Root"
 msgstr "Raiz do WordPress"
@@ -31307,7 +31301,7 @@ msgstr "As alterações na 2FA do Wordfence não serão sincronizadas após a im
 msgid "Wordfence 2FA data could not be read. Try again."
 msgstr "Não foi possível ler os dados de 2FA do Wordfence. Tente novamente."
 
-#: admin/app/src/components/TwoFactor.tsx:163
+#: admin/app/src/components/TwoFactor.tsx:210
 msgid "Wordfence 2FA data found."
 msgstr "Dados de 2FA do Wordfence encontrados."
 
@@ -31327,7 +31321,7 @@ msgstr ""
 "de recuperação durante a migração: as alterações no Wordfence não são "
 "sincronizadas após a cópia das contas."
 
-#: modules/Hardening/Hardening.php:1089
+#: modules/Hardening/Hardening.php:1090
 #. translators: Keep these technical names/identifiers unchanged: CAPTCHA.
 msgid ""
 "Wordfence CAPTCHA is also enabled. Disable one CAPTCHA integration to "
@@ -31388,7 +31382,7 @@ msgstr "Gravável"
 msgid "Writable for managed updates."
 msgstr "Gravável para atualizações gerenciadas."
 
-#: modules/Hardening/Hardening.php:1908
+#: modules/Hardening/Hardening.php:1909
 #. translators: Keep these technical names/identifiers unchanged: SiteFort, wp-config.php.
 msgid ""
 "Write to Files is disabled and wp-config.php contains a stale managed "
@@ -31441,7 +31435,7 @@ msgstr ""
 "Ative-a para atualizar automaticamente SITEFORT_MASTER_KEY ou atualize "
 "wp-config.php manualmente."
 
-#: modules/Hardening/Hardening.php:1948
+#: modules/Hardening/Hardening.php:1949
 #. translators: Keep these technical names/identifiers unchanged: SiteFort, wp-config.php.
 msgid ""
 "Write to Files is disabled, but wp-config.php still contains the managed "
@@ -31452,7 +31446,7 @@ msgstr ""
 "a regra gerenciada pelo SiteFort. Reative a gravação ou remova o bloco "
 "manualmente para restaurar o editor."
 
-#: modules/Hardening/Hardening.php:1929
+#: modules/Hardening/Hardening.php:1930
 #. translators: Keep these technical names/identifiers unchanged: SiteFort.
 msgid "Write to Files is disabled, so SiteFort is enforcing this rule at runtime."
 msgstr ""
@@ -31631,7 +31625,7 @@ msgstr[1] ""
 msgid "You have logged in successfully."
 msgstr "Acesso realizado."
 
-#: modules/Login/Login.php:683
+#: modules/Login/Login.php:695
 #. translators: %s: login URL
 #, php-format
 msgid "You must be <a href=\"%s\">logged in</a> to post a comment."
@@ -31784,7 +31778,7 @@ msgstr ""
 msgid "Your email address"
 msgstr "Seu endereço de e-mail"
 
-#: modules/Cloud/License/LicenseManager.php:291
+#: modules/Cloud/License/LicenseManager.php:292
 msgid ""
 "Your encryption key file cannot be read. Check file permissions and try "
 "again."
@@ -31792,7 +31786,7 @@ msgstr ""
 "Não foi possível ler o arquivo da chave de criptografia. Verifique as "
 "permissões do arquivo e tente novamente."
 
-#: modules/Cloud/License/LicenseManager.php:290
+#: modules/Cloud/License/LicenseManager.php:291
 #. translators: Keep these technical names/identifiers unchanged: SiteFort.
 msgid ""
 "Your encryption key file is corrupt. Go to SiteFort Settings to restore or "
@@ -32050,8 +32044,7 @@ msgstr[0] "dia"
 msgstr[1] "dias"
 
 #: admin/app/src/components/Hardening.tsx:2747
-#: admin/app/src/components/TwoFactor.tsx:237
-#: admin/app/src/components/TwoFactor.tsx:252
+#: admin/app/src/components/TwoFactor.tsx:56
 #: admin/app/src/components/common/DaysInput.tsx:42
 #: admin/app/src/components/twoFactor/UserActionDialogs.tsx:110
 msgid "days"
@@ -32274,24 +32267,24 @@ msgstr "o período configurado"
 msgid "the connection"
 msgstr "a conexão"
 
-#: modules/Scanner/Cloud/CloudScanService.php:1501
+#: modules/Scanner/Cloud/CloudScanService.php:1503
 #. translators: %s: plugin name.
 #, php-format
 msgid "the official %s plugin files"
 msgstr "os arquivos oficiais do plugin %s"
 
-#: modules/Scanner/Cloud/CloudScanService.php:1510
+#: modules/Scanner/Cloud/CloudScanService.php:1512
 #. translators: %s: theme name.
 #, php-format
 msgid "the official %s theme files"
 msgstr "os arquivos oficiais do tema %s"
 
-#: modules/Scanner/Cloud/CloudScanService.php:1501
+#: modules/Scanner/Cloud/CloudScanService.php:1503
 #. translators: %s: plugin name.
 msgid "the official plugin files"
 msgstr "os arquivos oficiais do plugin"
 
-#: modules/Scanner/Cloud/CloudScanService.php:1510
+#: modules/Scanner/Cloud/CloudScanService.php:1512
 #. translators: %s: theme name.
 msgid "the official theme files"
 msgstr "os arquivos oficiais do tema"
@@ -32369,7 +32362,7 @@ msgstr "via %1$s"
 msgid "wp-config.php Rules"
 msgstr "Regras de wp-config.php"
 
-#: modules/Hardening/Hardening.php:1905
+#: modules/Hardening/Hardening.php:1906
 #. translators: Keep these technical names/identifiers unchanged: SiteFort, wp-config.php.
 msgid ""
 "wp-config.php contains a stale managed SiteFort rule and is not writable. "
@@ -32381,7 +32374,7 @@ msgstr ""
 "execução, mas o bloco persistido não poderá ser corrigido até que o acesso "
 "de gravação seja restaurado."
 
-#: modules/Hardening/Hardening.php:1901
+#: modules/Hardening/Hardening.php:1902
 #. translators: Keep these technical names/identifiers unchanged: SiteFort, wp-config.php.
 msgid ""
 "wp-config.php contains an out-of-date managed SiteFort rule. SiteFort will "
@@ -32390,7 +32383,7 @@ msgstr ""
 "wp-config.php contém uma regra gerenciada do SiteFort desatualizada. O "
 "SiteFort fará a reconciliação na próxima sincronização."
 
-#: modules/Hardening/Hardening.php:1923
+#: modules/Hardening/Hardening.php:1924
 #. translators: Keep these technical names/identifiers unchanged: SiteFort, wp-config.php.
 msgid ""
 "wp-config.php could not be located, so SiteFort is enforcing this rule at "
@@ -32408,7 +32401,7 @@ msgstr ""
 "wp-config.php não permite gravação, e o diretório pai também não permite "
 "gravação para substituição atômica."
 
-#: modules/Hardening/Hardening.php:1926
+#: modules/Hardening/Hardening.php:1927
 #. translators: Keep these technical names/identifiers unchanged: SiteFort, wp-config.php.
 msgid ""
 "wp-config.php is not writable, so SiteFort is enforcing this rule at "
@@ -32441,7 +32434,7 @@ msgstr ""
 "O diretório pai de wp-config.php não permite gravação, necessária para uma "
 "gravação atômica segura."
 
-#: modules/Hardening/Hardening.php:1945
+#: modules/Hardening/Hardening.php:1946
 #. translators: Keep these technical names/identifiers unchanged: SiteFort, wp-config.php.
 msgid ""
 "wp-config.php still contains the managed SiteFort rule. Restore write "

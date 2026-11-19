@@ -648,7 +648,6 @@ class Cloud implements Module {
 
         // Reset key-bound TOTP secrets and clear 2FA recovery/session state.
         $table = InstallationScope::table_prefix() . 'sitefort_two_factor';
-        $recovery_table = InstallationScope::table_prefix() . 'sitefort_two_factor_recovery_codes';
         $session_table  = InstallationScope::table_prefix() . 'sitefort_two_factor_sessions';
         $now            = time();
         if ( SchemaInspector::table_exists( $table ) ) {
@@ -669,9 +668,7 @@ class Cloud implements Module {
             // phpcs:enable WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,PluginCheck.Security.DirectDB.UnescapedDBParameter,WordPress.DB.PreparedSQL.InterpolatedNotPrepared
         }
 
-        if ( SchemaInspector::table_exists( $recovery_table ) ) {
-            \SiteFort\Modules\TwoFactor\RecoveryCodes::delete_all();
-        }
+        \SiteFort\Modules\TwoFactor\RecoveryCodes::delete_all();
 
         if ( SchemaInspector::table_exists( $session_table ) ) {
             \SiteFort\Modules\TwoFactor\LoginSessionStore::delete_all();

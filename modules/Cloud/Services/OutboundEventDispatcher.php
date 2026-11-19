@@ -20,23 +20,27 @@ if ( ! defined( 'ABSPATH' ) ) {
  */
 final class OutboundEventDispatcher {
 
-	private const CONSOLE_BATCH_SIZE = 10;
+	private const CONSOLE_BATCH_SIZE = 50;
+	private const ALERT_GATHER_SECONDS = 30;
 	private const WEBHOOK_BATCH_SIZE = 3;
 	private const LEASE_SECONDS      = 90;
 	private const CONSOLE_BATCH_BYTES = OutboundEventRepository::MAX_EVENT_DATA_BYTES;
 	private const LOG_TRANSIENT      = 'sitefort_outbound_event_log_throttle';
 
 	/** @param array<string,mixed> $data @return int|\WP_Error */
-	public static function enqueue_console( string $event_id, string $event_type, array $data, int $priority = 100 ) {
+	public static function enqueue_console( string $event_id, string $event_type, array $data, int $priority = 100, int $available_at = 0 ) {
 		$result = ( new OutboundEventRepository() )->enqueue(
 			OutboundEventRepository::DESTINATION_CONSOLE,
 			$event_id,
 			$event_type,
 			$data,
-			$priority
+			$priority,
+			8,
+			$available_at
 		);
 		if ( ! is_wp_error( $result ) ) {
-			self::schedule_console();
+			$delay = $available_at - time();
+			self::schedule_console( $delay > 0 ? $delay : self::ALERT_GATHER_SECONDS );
 		} else {
 			self::log_failure( $result->get_error_message() );
 		}
@@ -78,6 +82,7 @@ final class OutboundEventDispatcher {
 			self::LEASE_SECONDS
 		);
 		if ( null === $claim || empty( $claim['rows'] ) ) {
+			self::schedule_pending( $repository, OutboundEventRepository::DESTINATION_CONSOLE );
 			return;
 		}
 
@@ -132,9 +137,7 @@ final class OutboundEventDispatcher {
 
 		if ( ! empty( $result['success'] ) ) {
 			$repository->mark_sent( $token, $ids );
-			if ( $repository->has_ready( OutboundEventRepository::DESTINATION_CONSOLE ) ) {
-				self::schedule_console( 1 );
-			}
+			self::schedule_pending( $repository, OutboundEventRepository::DESTINATION_CONSOLE );
 			return;
 		}
 
@@ -172,11 +175,11 @@ final class OutboundEventDispatcher {
 			self::LEASE_SECONDS
 		);
 		if ( null === $claim || empty( $claim['rows'] ) ) {
+			self::schedule_pending( $repository, OutboundEventRepository::DESTINATION_WEBHOOK );
 			return;
 		}
 
-		$token     = (string) $claim['token'];
-		$next_delay = 0;
+		$token = (string) $claim['token'];
 		foreach ( $claim['rows'] as $row ) {
 			$id   = (int) ( $row['id'] ?? 0 );
 			$data = json_decode( (string) ( $row['event_data'] ?? '' ), true );
@@ -201,19 +204,14 @@ final class OutboundEventDispatcher {
 				continue;
 			}
 
-			$delay      = max(
+			$delay = max(
 				self::retry_delay_for_rows( [ $row ] ),
 				(int) ( $result['retry_after'] ?? 0 )
 			);
-			$next_delay = 0 === $next_delay ? $delay : min( $next_delay, $delay );
 			$repository->retry_claimed( $token, [ $id ], $error, $code, $delay );
 		}
 
-		if ( $repository->has_ready( OutboundEventRepository::DESTINATION_WEBHOOK ) ) {
-			self::schedule_webhook( 1 );
-		} elseif ( $next_delay > 0 ) {
-			self::schedule_webhook( $next_delay );
-		}
+		self::schedule_pending( $repository, OutboundEventRepository::DESTINATION_WEBHOOK );
 	}
 
 	public static function maintain(): void {
@@ -232,16 +230,31 @@ final class OutboundEventDispatcher {
 	 */
 	public static function ensure_scheduled( ?OutboundEventRepository $repository = null ): void {
 		$repository = $repository ?: new OutboundEventRepository();
-		if ( $repository->has_ready( OutboundEventRepository::DESTINATION_CONSOLE ) ) {
-			self::schedule_console( 1 );
-		}
-		if ( $repository->has_ready( OutboundEventRepository::DESTINATION_WEBHOOK ) ) {
-			self::schedule_webhook( 1 );
+		foreach ( [ OutboundEventRepository::DESTINATION_CONSOLE, OutboundEventRepository::DESTINATION_WEBHOOK ] as $destination ) {
+			$next = $repository->next_available_at( $destination );
+			if ( null !== $next && $next <= time() ) {
+				self::schedule_at( $destination, $next );
+			}
 		}
 	}
 
 	public static function schedule_console( int $delay = 1 ): void {
 		self::schedule( StatePush::NOTIFICATION_DISPATCH_HOOK, max( 1, $delay ) );
+	}
+
+	private static function schedule_pending( OutboundEventRepository $repository, string $destination ): void {
+		$next = $repository->next_available_at( $destination );
+		if ( null !== $next ) {
+			self::schedule_at( $destination, $next );
+		}
+	}
+
+	private static function schedule_at( string $destination, int $timestamp ): void {
+		if ( OutboundEventRepository::DESTINATION_WEBHOOK === $destination ) {
+			self::schedule_webhook( $timestamp - time() );
+		} else {
+			self::schedule_console( $timestamp - time() );
+		}
 	}
 
 	public static function schedule_webhook( int $delay = 1 ): void {
@@ -266,12 +279,21 @@ final class OutboundEventDispatcher {
 
 	private static function schedule( string $hook, int $delay ): void {
 		$timestamp = time() + $delay;
-		if ( function_exists( '\\as_has_scheduled_action' ) && function_exists( '\\as_schedule_single_action' ) ) {
+		if ( function_exists( '\\as_get_scheduled_actions' ) && function_exists( '\\as_schedule_single_action' ) ) {
 			try {
-				$next = function_exists( '\\as_next_scheduled_action' )
-					? InstallationScope::as_next_scheduled_action( $hook, [], 'sitefort_cloud' )
-					: ( InstallationScope::as_has_scheduled_action( $hook, [], 'sitefort_cloud' ) ? true : false );
-				if ( true === $next || ( is_numeric( $next ) && (int) $next <= $timestamp + 5 ) ) {
+				// Pending only, so a running dispatch can still queue its successor.
+				$pending = InstallationScope::as_get_scheduled_actions( [
+					'hook'     => $hook,
+					'args'     => [],
+					'group'    => 'sitefort_cloud',
+					'status'   => 'pending',
+					'orderby'  => 'date',
+					'order'    => 'ASC',
+					'per_page' => 1,
+				] );
+				$next = is_array( $pending ) ? reset( $pending ) : false;
+				$date = is_object( $next ) && method_exists( $next, 'get_schedule' ) ? $next->get_schedule()->get_date() : null;
+				if ( $date instanceof \DateTimeInterface && $date->getTimestamp() <= $timestamp + 5 ) {
 					return;
 				}
 
@@ -286,13 +308,18 @@ final class OutboundEventDispatcher {
 		}
 
 		$next = InstallationScope::wp_next_scheduled( $hook, [] );
-		if ( false === $next || (int) $next > $timestamp + 5 ) {
-			$result = InstallationScope::wp_schedule_single_event( $timestamp, $hook, [], true );
-			if ( is_wp_error( $result ) ) {
-				self::log_failure( $result->get_error_message() );
-			} elseif ( ! $result ) {
-				self::log_failure( 'WP-Cron did not accept ' . $hook . '.' );
-			}
+		if ( false !== $next && (int) $next <= $timestamp + 5 ) {
+			return;
+		}
+		// WP-Cron refuses a twin event within ten minutes; the earlier run reschedules the rest.
+		if ( false !== $next ) {
+			InstallationScope::wp_clear_scheduled_hook( $hook, [], true );
+		}
+		$result = InstallationScope::wp_schedule_single_event( $timestamp, $hook, [], true );
+		if ( is_wp_error( $result ) ) {
+			self::log_failure( $result->get_error_message() );
+		} elseif ( ! $result ) {
+			self::log_failure( 'WP-Cron did not accept ' . $hook . '.' );
 		}
 	}
 
@@ -303,7 +330,6 @@ final class OutboundEventDispatcher {
 		string $token,
 		array $rows
 	): void {
-		$next_delay = 0;
 		foreach ( $rows as $row ) {
 			$id   = (int) ( $row['id'] ?? 0 );
 			$data = json_decode( (string) ( $row['event_data'] ?? '' ), true );
@@ -342,16 +368,11 @@ final class OutboundEventDispatcher {
 				continue;
 			}
 
-			$delay      = max( self::retry_delay_for_rows( [ $row ] ), (int) ( $result['retry_after'] ?? 0 ) );
-			$next_delay = 0 === $next_delay ? $delay : min( $next_delay, $delay );
+			$delay = max( self::retry_delay_for_rows( [ $row ] ), (int) ( $result['retry_after'] ?? 0 ) );
 			$repository->retry_claimed( $token, [ $id ], $error !== '' ? $error : 'temporary Console delivery failure', $code, $delay );
 		}
 
-		if ( $repository->has_ready( OutboundEventRepository::DESTINATION_CONSOLE ) ) {
-			self::schedule_console( 1 );
-		} elseif ( $next_delay > 0 ) {
-			self::schedule_console( $next_delay );
-		}
+		self::schedule_pending( $repository, OutboundEventRepository::DESTINATION_CONSOLE );
 	}
 
 	/**

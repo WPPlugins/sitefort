@@ -67,7 +67,7 @@ final class CaptchaEmailInterstitial {
 		}
 		if ( true === $verified ) {
 			$settings = Hardening::get_saved_settings();
-			CaptchaTelemetry::record( (string) ( $settings['captcha_provider'] ?? 'recaptcha_v3' ), (string) ( $session['source'] ?? '' ) === 'woocommerce' ? 'woo_login' : 'core_login', 'email_verified' );
+			CaptchaTelemetry::record( (string) ( $settings['captcha_provider'] ?? 'recaptcha_v3' ), 'email_verified' );
 			\SiteFort\Modules\AuditLog\AuditLog::add_log(
 				'CAPTCHA Email Verification Completed',
 				[ 'source' => (string) ( $session['source'] ?? 'core' ) ],

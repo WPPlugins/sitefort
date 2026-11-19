@@ -28,6 +28,8 @@ class Entitlements {
 		'scan.on_demand.enabled' => true,
 		'scan.scheduled.enabled' => false,
 		'repair.enabled'         => false,
+		// Report until Console says otherwise.
+		'audit.central.enabled'  => true,
 	];
 
 	/**
@@ -144,6 +146,10 @@ class Entitlements {
 
 	public static function allowsRepair(): bool {
 		return self::isEnabled( 'repair.enabled' );
+	}
+
+	public static function allowsCentralAudit(): bool {
+		return self::isEnabled( 'audit.central.enabled' );
 	}
 
 	/**

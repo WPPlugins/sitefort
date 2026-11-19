@@ -9,7 +9,6 @@ use SiteFort\Core\Database\SchemaInspector;
 use SiteFort\Core\Installer;
 use SiteFort\Modules\TwoFactor\EmailOTPProvider;
 use SiteFort\Modules\TwoFactor\LoginSessionStore;
-use SiteFort\Modules\TwoFactor\RecoveryCodes;
 use SiteFort\Modules\TwoFactor\TwoFactor;
 use SiteFort\Includes\InstallationScope;
 
@@ -31,7 +30,6 @@ final class TwoFactorSchemaV6 implements Migration {
 		$table = InstallationScope::table_prefix() . 'sitefort_two_factor';
 
 		return TwoFactor::is_schema_current()
-			&& RecoveryCodes::is_schema_current()
 			&& EmailOTPProvider::is_setup_hash_schema_current()
 			&& LoginSessionStore::is_hash_schema_current()
 			&& null === SchemaInspector::get_column( $table, 'recovery_codes' )
@@ -41,7 +39,6 @@ final class TwoFactorSchemaV6 implements Migration {
 
 	public function apply(): bool {
 		Installer::ensure_two_factor_table_schema();
-		Installer::ensure_two_factor_recovery_codes_table_schema();
 		Installer::ensure_two_factor_sessions_table_schema();
 		$this->clear_pending_challenge_state();
 		$this->drop_obsolete_recovery_columns();

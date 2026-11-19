@@ -1,4 +1,11 @@
 == Changelog ==
+= 2.1.3 - 2026-11-19 =
+* Two-factor policy changes now save automatically. No Save button needed.
+* Far fewer background requests to SiteFort Console for console enabled sites.
+* Fixed some Console updates waiting until the next admin visit.
+* Exploit Protection keeps its last rules when SiteFort Intelligence can't be reached or a license lapses.
+* Exploit Protection now fully checks large form submissions and uploads.
+* Removed three database tables SiteFort no longer needs. 
 
 = 2.1.2 - 2026-11-18 =
 * Fixed custom login URLs and two-factor sign-in on Pantheon and similar hosts.

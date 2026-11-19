@@ -8,6 +8,7 @@ use SiteFort\Modules\Cloud\SecureApi;
 use SiteFort\Modules\Firewall\ExploitProtection\ExploitCounters;
 use SiteFort\Modules\Firewall\ExploitProtection\ExploitPolicy;
 use SiteFort\Modules\Firewall\ExploitProtection\ExploitState;
+use SiteFort\Modules\Firewall\FirewallLogger;
 use SiteFort\Modules\Firewall\FirewallSettings;
 
 if ( ! defined( 'ABSPATH' ) ) {
@@ -22,15 +23,20 @@ final class CommunityReporter {
             return;
         }
 
+        // Gate blocks reach the log through this import.
+        FirewallLogger::ingest_waf_log();
         $network = ! empty( FirewallSettings::get()['blocklist_enabled'] );
         [ $stats, $through ] = $network ? ProtectionStats::pending() : [ [], 0 ];
         $batch  = $network ? ReportBuffer::peek() : [];
         $vpatch = ExploitPolicy::reporting();
-        $counts = $vpatch ? ExploitCounters::pending() : [];
+        [ $counts, $counted ] = $vpatch ? ExploitCounters::pending() : [ [], 0 ];
         $state  = $vpatch ? ExploitState::pending() : null;
         // Empty completed hours have nothing to send; advance past them.
         if ( $network && $stats === [] ) {
             ProtectionStats::acknowledge( $through );
+        }
+        if ( $vpatch && $counts === [] ) {
+            ExploitCounters::acknowledge( [], $counted );
         }
         if ( $batch === [] && $stats === [] && $counts === [] && $state === null ) {
             return;
@@ -71,7 +77,7 @@ final class CommunityReporter {
         }
         // A replayed batch is also saved, with nothing accepted.
         if ( $counts !== [] && ! empty( $ack['vpatch_saved'] ) ) {
-            ExploitCounters::acknowledge( $counts );
+            ExploitCounters::acknowledge( $counts, $counted );
             if ( (int) ( $ack['vpatch_rejected'] ?? 0 ) > 0 ) {
                 sitefort_log( 'SiteFort Exploit Protection: Intel rejected ' . (int) $ack['vpatch_rejected'] . ' count items.' );
             }

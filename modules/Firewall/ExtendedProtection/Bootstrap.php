@@ -1114,9 +1114,12 @@ function sitefort_waf_vpatch_gate( array $config, string $data_dir, string $ip, 
         return;
     }
 
+    // Blocks are counted from their log rows.
     $events = [];
     foreach ( $result['events'] as $event ) {
-        $events[] = [ (string) $event['rule_ref'], (string) $event['outcome'] ];
+        if ( $event['outcome'] !== 'blocked' ) {
+            $events[] = [ (string) $event['rule_ref'], (string) $event['outcome'] ];
+        }
     }
     $unvalidated_ip = 2;
     $auth_cookie    = 4;
@@ -1125,7 +1128,7 @@ function sitefort_waf_vpatch_gate( array $config, string $data_dir, string $ip, 
         | ( $request->has_auth_cookie() ? $auth_cookie : 0 )
         | ( $request->same_origin() ? $same_origin : 0 );
     $mysqli = function_exists( 'sitefort_waf_runtime_uses_mysqli' ) && sitefort_waf_runtime_uses_mysqli( $config );
-    if ( $mysqli || $result['action'] !== 'block' ) {
+    if ( $events !== [] && ( $mysqli || $result['action'] !== 'block' ) ) {
         // Log-only matches are counted, never logged as rows.
         if ( $mysqli ) {
             if ( ! empty( $vpatch['counts'] ) && function_exists( 'sitefort_waf_db_vpatch_counts' ) ) {
@@ -1143,7 +1146,7 @@ function sitefort_waf_vpatch_gate( array $config, string $data_dir, string $ip, 
     }
 
     $rule_ref = (string) $result['rule_ref'] . ( (string) $result['field'] !== '' ? '#' . $result['field'] : '' );
-    sitefort_waf_log( $data_dir, $ip, 'Exploit Protection', [ 'rule_ref' => $rule_ref, 'rule_flags' => $flags, 'rule_endpoint' => (string) ( $result['endpoint'] ?? '' ) ] + ( $mysqli ? [] : [ 'vpatch' => $events ] ) );
+    sitefort_waf_log( $data_dir, $ip, 'Exploit Protection', [ 'rule_ref' => $rule_ref, 'rule_flags' => $flags, 'rule_endpoint' => (string) ( $result['endpoint'] ?? '' ) ] + ( $mysqli || $events === [] ? [] : [ 'vpatch' => $events ] ) );
     if ( ! \SiteFort\Modules\Firewall\ExploitProtection\ExploitResponse::send( $request ) ) {
         sitefort_waf_block( 'This request matched a security rule and was blocked. If you administer this site, sign in and review Firewall Activity.', 403, $ip );
     }
@@ -1890,7 +1893,6 @@ unset( $sitefort_waf_loopback );
 $sitefort_waf_policy = is_array( $sitefort_waf_config['policy'] ?? null ) ? $sitefort_waf_config['policy'] : [];
 if ( sitefort_waf_intel_exploit_halted( $sitefort_waf_data_dir ) ) {
     $sitefort_waf_policy['scanner_probe_patterns'] = [];
-    $sitefort_waf_policy['scanner_probe_patterns_expires_at'] = 0;
 }
 $sitefort_waf_admin_recovery_bypass = sitefort_waf_is_admin_recovery_request(
     $sitefort_waf_config,

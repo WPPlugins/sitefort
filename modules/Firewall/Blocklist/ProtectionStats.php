@@ -38,11 +38,12 @@ final class ProtectionStats {
      * @return array{0: array<int,array{hour:int,counts:array<string,int>}>, 1: int} Completed hours not yet reported, and the last of them.
      */
     public static function pending(): array {
-        $current = intdiv( time(), HOUR_IN_SECONDS ) * HOUR_IN_SECONDS;
-        $cursor  = (int) SettingsStore::get_field( SettingsStore::COL_STATE, self::CURSOR_KEY, 0 );
-        $from    = max( $cursor + HOUR_IN_SECONDS, $current - self::MAX_HOURS * HOUR_IN_SECONDS );
-        if ( $from >= $current || ! FirewallLogger::is_table_ready() ) {
-            return [ [], max( $cursor, $current - HOUR_IN_SECONDS ) ];
+        $end    = FirewallLogger::settled_before();
+        $cursor = (int) SettingsStore::get_field( SettingsStore::COL_STATE, self::CURSOR_KEY, 0 );
+        // Intel's window counts back from the current hour.
+        $from   = max( $cursor + HOUR_IN_SECONDS, $end + HOUR_IN_SECONDS - self::MAX_HOURS * HOUR_IN_SECONDS );
+        if ( $from >= $end || ! FirewallLogger::is_table_ready() ) {
+            return [ [], max( $cursor, $end - HOUR_IN_SECONDS ) ];
         }
 
         global $wpdb;
@@ -55,20 +56,20 @@ final class ProtectionStats {
                 "SELECT FLOOR(`event_time` / 3600) * 3600 AS `hour`, `attack_type`, '' AS `ip_address`, '' AS `user_agent`, COUNT(*) AS `blocked`
                  FROM {$table} WHERE `event_time` >= %d AND `event_time` < %d AND `attack_type` IN (" . implode( ',', array_fill( 0, count( $simple ), '%s' ) ) . ')
                  GROUP BY 1, 2',
-                array_merge( [ $from, $current ], $simple )
+                array_merge( [ $from, $end ], $simple )
             ), ARRAY_A ),
             $wpdb->get_results( $wpdb->prepare(
                 "SELECT FLOOR(`event_time` / 3600) * 3600 AS `hour`, `attack_type`, `ip_address`, '' AS `user_agent`, COUNT(*) AS `blocked`
                  FROM {$table} WHERE `event_time` >= %d AND `event_time` < %d AND `attack_type` IN (" . implode( ',', array_fill( 0, count( self::BAN_TYPES ), '%s' ) ) . ')
                  GROUP BY 1, 2, 3',
-                array_merge( [ $from, $current ], self::BAN_TYPES )
+                array_merge( [ $from, $end ], self::BAN_TYPES )
             ), ARRAY_A ),
             $wpdb->get_results( $wpdb->prepare(
                 "SELECT FLOOR(`event_time` / 3600) * 3600 AS `hour`, `attack_type`, '' AS `ip_address`, `user_agent`, COUNT(*) AS `blocked`
                  FROM {$table} WHERE `event_time` >= %d AND `event_time` < %d AND `attack_type` = %s
                  GROUP BY 1, 2, 4",
                 $from,
-                $current,
+                $end,
                 'Bot Ban'
             ), ARRAY_A ),
         ];
@@ -76,7 +77,7 @@ final class ProtectionStats {
         if ( $wpdb->last_error !== '' || in_array( false, array_map( 'is_array', $results ), true ) ) {
             return [ [], $cursor ];
         }
-        return [ self::tally( array_merge( ...$results ), self::ban_sources() ), $current - HOUR_IN_SECONDS ];
+        return [ self::tally( array_merge( ...$results ), self::ban_sources() ), $end - HOUR_IN_SECONDS ];
     }
 
     public static function acknowledge( int $hour ): void {

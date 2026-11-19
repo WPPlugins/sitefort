@@ -28,9 +28,11 @@ class Installer {
 		'file_states', 'cloud_jobs', 'file_index', 'hash_cache', 'verdict_cache_v2',
 		'reputation', 'discovery_state', 'discovery_stack', 'issues', 'issue_instances',
 		'ignored_issues', 'quarantine_items', 'scan_runs', 'scan_status', 'settings',
-		'request_nonces', 'two_factor', 'two_factor_recovery_codes', 'two_factor_sessions',
-		'login_attempts', 'captcha_stats', 'rate_limits', 'blocklist', 'blocklist_ranges',
-		'waf_runtime', 'firewall_events', 'vpatch_counts',
+		'request_nonces', 'two_factor', 'two_factor_sessions',
+		'login_attempts', 'rate_limits', 'blocklist', 'blocklist_ranges',
+		'waf_runtime', 'firewall_events',
+		// Retired; kept so uninstall drops leftovers.
+		'captcha_stats', 'two_factor_recovery_codes', 'vpatch_counts',
 	];
 	/** Tables a plugin reset keeps. It clears every other entry in TABLE_SUFFIXES. */
 	public const RESET_PRESERVED_TABLES = [
@@ -104,10 +106,6 @@ class Installer {
 		self::create_two_factor_table();
 	}
 
-	public static function ensure_two_factor_recovery_codes_table_schema(): void {
-		self::create_two_factor_recovery_codes_table();
-	}
-
 	public static function ensure_two_factor_sessions_table_schema(): void {
 		self::create_two_factor_sessions_table();
 	}
@@ -120,20 +118,12 @@ class Installer {
 		self::create_login_attempts_table();
 	}
 
-	public static function ensure_captcha_stats_table_schema(): void {
-		self::create_captcha_stats_table();
-	}
-
 	public static function ensure_firewall_events_table_schema(): void {
 		self::create_firewall_events_table();
 	}
 
 	public static function ensure_waf_runtime_table_schema(): void {
 		self::create_waf_runtime_table();
-	}
-
-	public static function ensure_vpatch_counts_table_schema(): void {
-		self::create_vpatch_counts_table();
 	}
 
 	public static function ensure_command_queue_table_schema(): void {
@@ -372,12 +362,9 @@ class Installer {
 		\SiteFort\Modules\Scanner\Repository\QuarantineRepository::ensure_table();
 
 		self::create_two_factor_table();
-		self::create_two_factor_recovery_codes_table();
 		self::create_two_factor_sessions_table();
 		self::create_login_attempts_table();
-		self::create_captcha_stats_table();
 		self::create_rate_limits_table();
-		self::create_vpatch_counts_table();
 		self::ensure_command_queue_table_schema();
 		self::ensure_outbound_events_table_schema();
 		self::ensure_firewall_events_table_schema();
@@ -719,24 +706,6 @@ class Installer {
 		self::apply_table_schema( $table_name, $sql );
 	}
 
-	/** Exploit Protection outcome counts per hour, rule revision and outcome, until reported. */
-	private static function create_vpatch_counts_table(): void {
-		global $wpdb;
-
-		$table_name      = InstallationScope::table_prefix() . 'sitefort_vpatch_counts';
-		$charset_collate = SchemaInspector::validated_charset_collate( $wpdb );
-
-		$sql = "CREATE TABLE $table_name (
-			hour int(10) unsigned NOT NULL,
-			rule_ref varchar(64) NOT NULL,
-			outcome varchar(20) NOT NULL,
-			n int(10) unsigned NOT NULL DEFAULT 0,
-			PRIMARY KEY  (hour,rule_ref,outcome)
-		) $charset_collate;";
-
-		self::apply_table_schema( $table_name, $sql );
-	}
-
 	/**
 	 * Create request nonce table for inbound C2 replay protection.
 	 */
@@ -844,6 +813,7 @@ class Installer {
             last_used_at int(10) UNSIGNED DEFAULT NULL,
             remember_token varchar(64) DEFAULT NULL,
             remember_expires int(10) UNSIGNED DEFAULT NULL,
+            recovery_hashes text DEFAULT NULL,
             pending_method varchar(10) DEFAULT NULL,
             pending_id varchar(64) DEFAULT NULL,
             pending_totp_secret text DEFAULT NULL,
@@ -859,26 +829,6 @@ class Installer {
     /**
      * Create the hashed recovery-code table for 2FA.
      */
-    private static function create_two_factor_recovery_codes_table() {
-        global $wpdb;
-
-        $table_name = InstallationScope::table_prefix() . 'sitefort_two_factor_recovery_codes';
-        $charset_collate = SchemaInspector::validated_charset_collate( $wpdb );
-
-        $sql = "CREATE TABLE $table_name (
-            id bigint(20) UNSIGNED NOT NULL AUTO_INCREMENT,
-            user_id bigint(20) UNSIGNED NOT NULL,
-            code_hash varchar(255) NOT NULL,
-            batch_id varchar(36) NOT NULL,
-            created_at int(10) UNSIGNED NOT NULL,
-            used_at int(10) UNSIGNED DEFAULT NULL,
-            PRIMARY KEY (id),
-            KEY idx_user_active (user_id, used_at),
-            KEY idx_batch_id (batch_id)
-        ) $charset_collate;";
-
-        self::apply_table_schema( $table_name, $sql );
-    }
 
     /**
      * Create the DB-backed ordered pre-auth challenge table.
@@ -956,27 +906,6 @@ class Installer {
     }
 
 	/** Create the bounded daily CAPTCHA aggregate table. */
-	private static function create_captcha_stats_table(): void {
-		global $wpdb;
-
-		$table_name = InstallationScope::table_prefix() . 'sitefort_captcha_stats';
-		$charset_collate = SchemaInspector::validated_charset_collate( $wpdb );
-		$sql = "CREATE TABLE $table_name (
-			id bigint(20) UNSIGNED NOT NULL AUTO_INCREMENT,
-			stat_date date NOT NULL,
-			provider varchar(32) NOT NULL,
-			surface varchar(32) NOT NULL,
-			outcome varchar(32) NOT NULL,
-			score_bucket tinyint(4) NOT NULL DEFAULT -1,
-			event_count bigint(20) UNSIGNED NOT NULL DEFAULT 0,
-			updated_at int(10) UNSIGNED NOT NULL,
-			PRIMARY KEY (id),
-			UNIQUE KEY uk_captcha_stat (stat_date, provider, surface, outcome, score_bucket),
-			KEY idx_stat_date (stat_date)
-		) $charset_collate;";
-
-		self::apply_table_schema( $table_name, $sql );
-	}
 
     /**
      * Create the rate limits table for sliding window counters.

@@ -61,6 +61,7 @@ class CommandExecutor {
 			'console.disable',
 			'license.sync',
 			'firewall.request_state_push',
+			'state.resync',
 		];
 	}
 
@@ -98,6 +99,7 @@ class CommandExecutor {
 			'console.enable',
 			'console.disable',
 			'firewall.request_state_push',
+			'state.resync',
 		];
 	}
 
@@ -218,6 +220,8 @@ class CommandExecutor {
 				return $this->license_sync();
 			case 'firewall.request_state_push':
 				return $this->firewall_request_state_push();
+			case 'state.resync':
+				return $this->state_resync();
 
 			default:
 				return [ 'ok' => false, 'error' => 'unsupported_command', 'error_code' => 'CMD_UNSUPPORTED' ];
@@ -1543,5 +1547,10 @@ class CommandExecutor {
 	private function firewall_request_state_push(): array {
 		StatePush::mark_firewall_dirty();
 		return [ 'ok' => true, 'message' => 'firewall_state_push_scheduled' ];
+	}
+
+	private function state_resync(): array {
+		StatePush::schedule_full_push();
+		return [ 'ok' => true, 'message' => 'state_resync_scheduled' ];
 	}
 }

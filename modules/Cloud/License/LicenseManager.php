@@ -28,6 +28,7 @@ class LicenseManager {
         'scan.scheduled.enabled',
         'scan.monthly_credit',
         'repair.enabled',
+        'audit.central.enabled',
         'vpatch.enabled',
         'vpatch.sync_interval_min',
         'vpatch.halt',

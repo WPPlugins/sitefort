@@ -36,7 +36,6 @@ class Hardening implements Module {
     private const CAPTCHA_SECRET_NAME = 'hardening_captcha_secret_key';
     private const CAPTCHA_SECRET_NAME_PREFIX = 'hardening_captcha_secret_key_';
     private const LOGIN_ATTEMPT_CLEANUP_HOOK = 'sitefort_login_attempt_cleanup';
-    private const CAPTCHA_STATS_CLEANUP_HOOK = 'sitefort_captcha_stats_cleanup';
     private const SERVER_RULE_RECONCILE_HOOK = 'sitefort_server_rule_reconcile';
     private const SERVER_RULE_MAINTENANCE_HOOK = 'sitefort_server_rule_maintenance';
     private const SERVER_RULE_VERIFY_HOOK = 'sitefort_server_rule_verify';
@@ -81,10 +80,6 @@ class Hardening implements Module {
 	public function captcha_step_up_verification_required(): bool {
 		return $this->captcha_provider instanceof CaptchaProvider
 			&& $this->captcha_provider->requires_step_up_verification();
-	}
-
-	public function cleanup_captcha_stats(): void {
-		CaptchaTelemetry::purge_old();
 	}
 
     /**
@@ -2365,10 +2360,6 @@ class Hardening implements Module {
         if ( ! InstallationScope::wp_next_scheduled( self::LOGIN_ATTEMPT_CLEANUP_HOOK ) ) {
             InstallationScope::wp_schedule_event( time() + HOUR_IN_SECONDS, 'hourly', self::LOGIN_ATTEMPT_CLEANUP_HOOK );
         }
-		$loader->add_action( self::CAPTCHA_STATS_CLEANUP_HOOK, $this, 'cleanup_captcha_stats', 10, 0 );
-		if ( ! InstallationScope::wp_next_scheduled( self::CAPTCHA_STATS_CLEANUP_HOOK ) ) {
-			InstallationScope::wp_schedule_event( time() + DAY_IN_SECONDS, 'daily', self::CAPTCHA_STATS_CLEANUP_HOOK );
-		}
 
 		// Preserve in-flight recovery challenges across configuration changes.
 		$captcha_email = new CaptchaEmailInterstitial();

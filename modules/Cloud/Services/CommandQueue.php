@@ -344,7 +344,7 @@ class CommandQueue {
 	 */
 	private static function flush_dirty_state(): void {
 		try {
-			StatePush::process_deferred();
+			StatePush::flush_after_command();
 		} catch ( \Throwable $e ) {
 			sitefort_log( '[SiteFort] CommandQueue state flush failed: ' . $e->getMessage() );
 		}

@@ -4,7 +4,7 @@ Tags: security, malware scanner, firewall, 2fa, vulnerability
 Requires at least: 6.0
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 2.1.2
+Stable tag: 2.1.3
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -238,7 +238,7 @@ Optional integrations are not contacted unless they are enabled or used.
 = SiteFort Cloud =
 
 * **Servers:** securewp.net, intel.securewp.net, console.securewp.net
-* **Used for:** Account activation, cloud malware analysis, vulnerability and reputation checks, Network Threat Protection, file repair, and optional Console sync.
+* **Used for:** Account activation, cloud malware analysis, vulnerability and reputation checks, Network Threat Protection, Exploit Protection rule updates, file repair, and optional Console sync.
 * **Data sent:** Depending on the features used, SiteFort may send account email, license credentials, site URL, WordPress and plugin versions, installed components and versions, file hashes, scan findings, vulnerability and reputation results, attacker IP addresses, security events, and relevant configuration metadata.
 * **Malware scanning:** File hashes are checked first. Only unknown or suspicious files may be uploaded for cloud analysis and are deleted after processing. Database checks run locally. Sensitive configuration values are removed before uploading `wp-config.php`.
 * **Reputation checks:** External URLs and domains are hashed locally. SiteFort checks four-byte SHA-256 prefixes and sends full hashes only for possible matches. Plaintext URLs, database content, credentials, and query strings are not uploaded for this check. Temporary lookup data is cleared after scanning.
@@ -267,6 +267,14 @@ Optional integrations are not contacted unless they are enabled or used.
 Some SiteFort checks send loopback requests to the protected site's own public URL, including security-header and public-file exposure checks. These requests contact the protected site itself, not a third-party service.
 
 == Changelog ==
+
+= 2.1.3 - 2026-11-19 =
+* Two-factor policy changes now save automatically. No Save button needed.
+* Far fewer background requests to SiteFort Console for console enabled sites.
+* Fixed some Console updates waiting until the next admin visit.
+* Exploit Protection keeps its last rules when SiteFort Intelligence can't be reached or a license lapses.
+* Exploit Protection now fully checks large form submissions and uploads.
+* Removed three database tables SiteFort no longer needs.
 
 = 2.1.2 - 2026-11-18 =
 * Fixed custom login URLs and two-factor sign-in on Pantheon and similar hosts.
@@ -325,5 +333,5 @@ Some SiteFort checks send loopback requests to the protected site's own public U
 
 == Upgrade Notice ==
 
-= 2.1.2 =
-Fixes custom login URLs and two-factor sign-in on Pantheon and similar hosts. Remembered two-factor devices will ask for a code once.
+= 2.1.3 =
+Exploit Protection keeps its rules offline and fully checks large requests. Fewer background requests to SiteFort Console.

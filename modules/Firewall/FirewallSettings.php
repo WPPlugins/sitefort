@@ -441,7 +441,6 @@ final class FirewallSettings {
 			'block_ai_training_crawlers' => ! empty( $settings['block_ai_training_crawlers'] ),
 			'scanner_probe_enabled' => ! empty( $settings['scanner_probe_enabled'] ),
 			'scanner_probe_patterns' => ProbeCatalog::user_agent_patterns(),
-			'scanner_probe_patterns_expires_at' => ProbeCatalog::expires_at(),
 			'rate_limit_enabled' => ! empty( $settings['rate_limit_enabled'] ),
 			'country_mode' => ! empty( $settings['geoip_enabled'] )
 				? ( $settings['geoip_mode'] === 'allow_list' ? 'allow' : 'block' )

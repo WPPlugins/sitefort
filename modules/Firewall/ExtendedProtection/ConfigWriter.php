@@ -179,7 +179,6 @@ class ConfigWriter {
                 'block_ai_training_crawlers' => $policy['block_ai_training_crawlers'],
                 'scanner_probe_enabled' => $policy['scanner_probe_enabled'],
                 'scanner_probe_patterns' => $policy['scanner_probe_patterns'],
-                'scanner_probe_patterns_expires_at' => $policy['scanner_probe_patterns_expires_at'],
                 'scanner_probe_allowed_user_agents' => $policy['scanner_probe_allowed_user_agents'],
                 'rate_limit_enabled' => $policy['rate_limit_enabled'],
                 'rate_limit_requests' => max( 1, (int) ( $settings['rate_limit_requests'] ?? 60 ) ),

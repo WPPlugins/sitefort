@@ -274,7 +274,6 @@ class Firewall implements Module {
             $bot_class = RuleEngine::classify_user_agent( $user_agent, [
                 'trusted_user_agents'   => $trusted_user_agents,
                 'scanner_probe_patterns' => ProbeCatalog::user_agent_patterns(),
-                'scanner_probe_patterns_expires_at' => ProbeCatalog::expires_at(),
             ] );
             $recognized_crawler = RuleEngine::is_recognized_crawler_class( $bot_class )
                 && RuleEngine::get_bot_policy_source( $this->get_bot_policy_settings(), $bot_class ) === null;
@@ -743,7 +742,6 @@ class Firewall implements Module {
             'block_ai_training_crawlers' => ! empty( $this->settings['block_ai_training_crawlers'] ),
             'scanner_probe_enabled' => ! empty( $this->settings['scanner_probe_enabled'] ),
             'scanner_probe_patterns' => ProbeCatalog::user_agent_patterns(),
-            'scanner_probe_patterns_expires_at' => ProbeCatalog::expires_at(),
             'scanner_probe_allowed_user_agents' => ProbeOverrides::user_agents(),
         ];
     }

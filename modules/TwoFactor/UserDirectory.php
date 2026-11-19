@@ -55,7 +55,7 @@ final class UserDirectory {
 			update_meta_cache( 'user', $ids );
 		}
 		$rows   = self::rows_for( $ids );
-		$counts = self::recovery_counts_for( $ids );
+		$counts = RecoveryCodes::remaining_counts( $ids );
 
 		$items = [];
 		foreach ( $users as $user ) {
@@ -444,30 +444,5 @@ final class UserDirectory {
 		}
 
 		return $indexed;
-	}
-
-	/**
-	 * @param int[] $ids
-	 * @return array<int,int>
-	 */
-	private static function recovery_counts_for( array $ids ): array {
-		global $wpdb;
-
-		$table_name = InstallationScope::table_prefix() . RecoveryCodes::TABLE_NAME;
-		if ( empty( $ids ) || ! SchemaInspector::table_exists( $table_name ) ) {
-			return [];
-		}
-
-		$table        = SchemaInspector::table_identifier( $table_name );
-		$placeholders = implode( ',', array_fill( 0, count( $ids ), '%d' ) );
-		// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared,WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare,WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,PluginCheck.Security.DirectDB.UnescapedDBParameter
-		$rows = $wpdb->get_results( $wpdb->prepare( "SELECT user_id, COUNT(*) AS remaining FROM {$table} WHERE user_id IN ({$placeholders}) AND used_at IS NULL GROUP BY user_id", $ids ) );
-
-		$counts = [];
-		foreach ( (array) $rows as $row ) {
-			$counts[ (int) $row->user_id ] = (int) $row->remaining;
-		}
-
-		return $counts;
 	}
 }

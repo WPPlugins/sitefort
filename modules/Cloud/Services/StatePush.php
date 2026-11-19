@@ -13,6 +13,7 @@ use SiteFort\Modules\Cloud\Repository\OutboundEventRepository;
 use SiteFort\Modules\Cloud\SecureApi;
 use SiteFort\Modules\Cloud\Service\CloudSettings;
 use SiteFort\Modules\Cloud\Service\ConsoleGate;
+use SiteFort\Modules\Cloud\Service\Entitlements;
 use SiteFort\Modules\Firewall\FirewallConfigService;
 use SiteFort\Modules\Firewall\LockoutManager;
 use SiteFort\Modules\Hardening\LockoutRegistry;
@@ -40,6 +41,14 @@ class StatePush {
 
 	private const AUDIT_REPORTING_DISPATCH_DELAY = 1800;
 
+	private const AUDIT_REPORTING_WINDOW = 15 * MINUTE_IN_SECONDS;
+
+	private const PUSHED_HASHES_OPTION = 'sitefort_state_pushed_hashes';
+
+	private const UNCHANGED_RESEND_AFTER = [
+		'security_metrics' => 6 * HOUR_IN_SECONDS,
+	];
+
 	private const AUDIT_REPORTING_BUFFER_OPTION = 'sitefort_state_audit_event_buffer';
 
 	private const AUDIT_REPORTING_BUFFER_LOCK_OPTION = 'sitefort_state_audit_event_buffer_lock';
@@ -58,7 +67,7 @@ class StatePush {
 
 	private static array $audit_buffer = [];
 	private static bool $audit_shutdown_registered = false;
-	private const SNAPSHOT_SCHEMA_VERSION = 14;
+	private const SNAPSHOT_SCHEMA_VERSION = 15;
 	private const SCHEMA_VERSION_OPTION = 'sitefort_state_schema_version';
 	private const CONSOLE_FINDING_LIMIT = 50;
 
@@ -104,32 +113,30 @@ class StatePush {
 		add_action( 'sitefort_settings_saved_firewall', [ __CLASS__, 'mark_firewall_dirty' ] );
 		add_action( 'sitefort_settings_saved_firewall', [ __CLASS__, 'mark_site_health_dirty' ] );
 
-		// Scan lifecycle updates.
-		add_action( 'sitefort_scan_started', [ __CLASS__, 'mark_scan_results_dirty' ] );
-		add_action( 'sitefort_scan_results_processed', [ __CLASS__, 'mark_scan_results_dirty' ] );
-		add_action( 'sitefort_scan_completed', [ __CLASS__, 'mark_scan_results_dirty' ] );
-		add_action( 'sitefort_scan_stopped', [ __CLASS__, 'mark_scan_results_dirty' ] );
-		add_action( 'sitefort_scan_failed', [ __CLASS__, 'mark_scan_results_dirty' ] );
-		add_action( 'sitefort_scan_completed', [ __CLASS__, 'push_terminal_scan_state' ], 20 );
-		add_action( 'sitefort_scan_stopped', [ __CLASS__, 'push_terminal_scan_state' ], 20 );
-		add_action( 'sitefort_scan_failed', [ __CLASS__, 'push_terminal_scan_state' ], 20 );
-		add_action( 'sitefort_scan_started', [ __CLASS__, 'mark_site_health_dirty' ] );
-		add_action( 'sitefort_scan_results_processed', [ __CLASS__, 'mark_site_health_dirty' ] );
-		add_action( 'sitefort_scan_completed', [ __CLASS__, 'mark_site_health_dirty' ] );
-		add_action( 'sitefort_scan_stopped', [ __CLASS__, 'mark_site_health_dirty' ] );
-		add_action( 'sitefort_scan_failed', [ __CLASS__, 'mark_site_health_dirty' ] );
+		// Scan results go to Console once, when the scan ends.
+		foreach ( [ 'sitefort_scan_completed', 'sitefort_scan_stopped', 'sitefort_scan_failed' ] as $event ) {
+			add_action( $event, [ __CLASS__, 'mark_scan_results_dirty' ] );
+			add_action( $event, [ __CLASS__, 'mark_site_health_dirty' ] );
+			add_action( $event, [ __CLASS__, 'push_scan_state_now' ], 20 );
+		}
 		add_action( 'sitefort_scan_results_changed', [ __CLASS__, 'mark_scan_results_dirty' ] );
 		add_action( 'sitefort_scan_results_changed', [ __CLASS__, 'mark_site_health_dirty' ] );
 
-		// Enrollment resets and role changes affect Console coverage and health too.
+		// Enrollment resets affect Console coverage and health too.
 		foreach ( [
 			'sitefort_settings_saved_twofa', 'sitefort_2fa_enrolled', 'sitefort_2fa_disabled',
 			'sitefort_2fa_reset_by_admin', 'sitefort_2fa_method_changed', 'sitefort_2fa_imported',
-			'user_register', 'deleted_user', 'remove_user_from_blog',
-			'set_user_role', 'add_user_role', 'remove_user_role', 'granted_super_admin', 'revoked_super_admin',
 		] as $event ) {
 			add_action( $event, [ __CLASS__, 'mark_two_factor_dirty' ], 20, 0 );
 			add_action( $event, [ __CLASS__, 'mark_site_health_dirty' ], 20, 0 );
+		}
+
+		// Registrations and role changes can arrive in bursts; batch them.
+		foreach ( [
+			'user_register', 'deleted_user', 'remove_user_from_blog',
+			'set_user_role', 'add_user_role', 'remove_user_role', 'granted_super_admin', 'revoked_super_admin',
+		] as $event ) {
+			add_action( $event, [ __CLASS__, 'mark_user_roster_dirty' ], 20, 0 );
 		}
 
 		add_action( 'sitefort_settings_saved_notifications', [ __CLASS__, 'mark_notification_dirty' ] );
@@ -280,6 +287,10 @@ class StatePush {
 		self::mark_dirty( 'two_factor' );
 	}
 
+	public static function mark_user_roster_dirty(): void {
+		self::mark_domains_dirty( [ 'two_factor', 'site_health' ], true, true );
+	}
+
 	public static function mark_notification_dirty(): void {
 		self::mark_dirty( 'notification' );
 	}
@@ -328,13 +339,8 @@ class StatePush {
 		return false;
 	}
 
-	/**
-	 * Mark ALL domains dirty and schedule a deferred push.
-	 *
-	 * Non-blocking alternative to run() - returns immediately, push
-	 * happens ~10 s later via Action Scheduler / WP-Cron.
-	 */
 	public static function schedule_full_push(): void {
+		InstallationScope::delete_option( self::PUSHED_HASHES_OPTION );
 		self::mark_domains_dirty( self::ALL_DOMAINS, true );
 	}
 
@@ -344,6 +350,12 @@ class StatePush {
 	 */
 	public static function process_deferred(): void {
 		PeriodicSync::run( self::DISPATCH_HOOK, static function (): array { return self::push_dirty(); } );
+	}
+
+	// Console waits for a new snapshot after a command, even when nothing changed.
+	public static function flush_after_command(): void {
+		self::forget_pushed( self::get_dirty_domains() );
+		self::process_deferred();
 	}
 
 	public static function process_low_priority(): void {
@@ -362,12 +374,13 @@ class StatePush {
 			return [ 'success' => true ];
 		}
 
+		$dirty = $instance->without_running_scan( $dirty );
 		if ( in_array( 'security_metrics', $dirty, true ) ) {
 			$attempted = false;
 			$result = [ 'success' => false, 'retryable' => true ];
 			PeriodicSync::run( 'sitefort_metrics_push', static function () use ( $instance, $api, $dirty, &$attempted, &$result ): array {
 				$attempted = true;
-				$result = self::finish_background_push( $instance->push_domains_result( $api, $dirty ), $dirty );
+				$result = self::finish_background_push( $instance->push_domains_result( $api, $dirty, true ), $dirty );
 				return $result;
 			} );
 			if ( $attempted ) {
@@ -378,7 +391,7 @@ class StatePush {
 		if ( ! $dirty ) {
 			return [ 'success' => true ];
 		}
-		return self::finish_background_push( $instance->push_domains_result( $api, $dirty ), $dirty );
+		return self::finish_background_push( $instance->push_domains_result( $api, $dirty, true ), $dirty );
 	}
 
 	/**
@@ -496,13 +509,7 @@ class StatePush {
 		$prepared = self::prepare_legacy_audit_payload( $event );
 		$stored   = true;
 		foreach ( $prepared['events'] as $outbound_event ) {
-			$result = OutboundEventDispatcher::enqueue_console(
-				$outbound_event['event_id'],
-				$outbound_event['event_type'],
-				$outbound_event['data'],
-				50
-			);
-			if ( is_wp_error( $result ) ) {
+			if ( is_wp_error( self::enqueue_audit_event( $outbound_event ) ) ) {
 				$stored = false;
 			}
 		}
@@ -621,7 +628,8 @@ class StatePush {
 			if ( ! $api ) {
 				return [ 'success' => true ];
 			}
-			return self::finish_background_push( $instance->push_domains_result( $api, self::ALL_DOMAINS ), self::ALL_DOMAINS );
+			$domains = $instance->without_running_scan( self::ALL_DOMAINS );
+			return self::finish_background_push( $instance->push_domains_result( $api, $domains ), $domains );
 		} );
 	}
 
@@ -1596,14 +1604,6 @@ class StatePush {
 		return false;
 	}
 
-	/**
-	 * Buffer a critical audit event for asynchronous batched delivery.
-	 *
-	 * Only buffers events of interest to Console - not every DB insert.
-	 *
-	 * @param string $event The event name.
-	 * @param array  $data  Event metadata.
-	 */
 	public static function buffer_audit_event( string $event, array $data ): void {
 		$critical_events = [
 			// Authentication
@@ -1629,7 +1629,7 @@ class StatePush {
 			'Two-Factor Unavailable', 'Two-Factor Remembered Device Accepted',
 			'Two-Factor Method Changed', 'Two-Factor Reset', 'Two-Factor Imported',
 		];
-		if ( ! in_array( $event, $critical_events, true ) ) {
+		if ( ! in_array( $event, $critical_events, true ) || ! Entitlements::allowsCentralAudit() ) {
 			return;
 		}
 
@@ -1644,9 +1644,6 @@ class StatePush {
 		}
 	}
 
-	/**
-	 * Queue buffered audit events for asynchronous delivery.
-	 */
 	public static function flush_audit_buffer(): void {
 		if ( empty( self::$audit_buffer ) ) {
 			return;
@@ -1662,14 +1659,7 @@ class StatePush {
 
 		$failed = [];
 		foreach ( array_chunk( $buffer, 100 ) as $chunk ) {
-			$outbound_event = self::build_audit_reporting_event( $chunk );
-			$result = OutboundEventDispatcher::enqueue_console(
-				$outbound_event['event_id'],
-				$outbound_event['event_type'],
-				$outbound_event['data'],
-				50
-			);
-			if ( is_wp_error( $result ) ) {
+			if ( is_wp_error( self::enqueue_audit_event( self::build_audit_reporting_event( $chunk ) ) ) ) {
 				$failed = array_merge( $failed, $chunk );
 			}
 		}
@@ -1679,10 +1669,7 @@ class StatePush {
 		}
 	}
 
-	/**
-	 * Move a pre-upgrade/fallback audit option into durable storage.
-	 * No HTTP request is made from the admin request that performs the import.
-	 */
+	// Moves a pre-outbox audit option into the outbox without sending from the admin request.
 	public static function import_legacy_audit_buffer(): void {
 		$queued = InstallationScope::get_option( self::AUDIT_REPORTING_BUFFER_OPTION, [] );
 		if ( empty( $queued ) || ! is_array( $queued ) || self::get_api_settings() === null ) {
@@ -1691,14 +1678,7 @@ class StatePush {
 
 		$drained = self::drain_audit_reporting_events();
 		foreach ( array_chunk( $drained, 100 ) as $chunk ) {
-			$outbound_event = self::build_audit_reporting_event( $chunk );
-			$result = OutboundEventDispatcher::enqueue_console(
-				$outbound_event['event_id'],
-				$outbound_event['event_type'],
-				$outbound_event['data'],
-				50
-			);
-			if ( is_wp_error( $result ) ) {
+			if ( is_wp_error( self::enqueue_audit_event( self::build_audit_reporting_event( $chunk ) ) ) ) {
 				self::queue_audit_reporting_events( $chunk );
 			}
 		}
@@ -1739,13 +1719,7 @@ class StatePush {
 		}
 
 		foreach ( $events as $index => $outbound_event ) {
-			$result = OutboundEventDispatcher::enqueue_console(
-				$outbound_event['event_id'],
-				$outbound_event['event_type'],
-				$outbound_event['data'],
-				50
-			);
-			if ( is_wp_error( $result ) && isset( $retry_chunks[ $index ] ) ) {
+			if ( is_wp_error( self::enqueue_audit_event( $outbound_event ) ) && isset( $retry_chunks[ $index ] ) ) {
 				self::queue_audit_reporting_events( $retry_chunks[ $index ] );
 			}
 		}
@@ -1764,13 +1738,7 @@ class StatePush {
 
 		$lock_token = self::acquire_audit_reporting_buffer_lock();
 		if ( $lock_token === null ) {
-			$outbound_event = self::build_audit_reporting_event( $events );
-			OutboundEventDispatcher::enqueue_console(
-				$outbound_event['event_id'],
-				$outbound_event['event_type'],
-				$outbound_event['data'],
-				50
-			);
+			self::enqueue_audit_event( self::build_audit_reporting_event( $events ) );
 			return;
 		}
 
@@ -1796,13 +1764,7 @@ class StatePush {
 			if ( $updated || InstallationScope::get_option( self::AUDIT_REPORTING_BUFFER_OPTION, [] ) === $queued ) {
 				OutboundEventDispatcher::schedule_audit( self::AUDIT_REPORTING_DISPATCH_DELAY );
 			} else {
-				$outbound_event = self::build_audit_reporting_event( $events );
-				OutboundEventDispatcher::enqueue_console(
-					$outbound_event['event_id'],
-					$outbound_event['event_type'],
-					$outbound_event['data'],
-					50
-				);
+				self::enqueue_audit_event( self::build_audit_reporting_event( $events ) );
 			}
 		} finally {
 			self::release_audit_reporting_buffer_lock( $lock_token );
@@ -1848,6 +1810,18 @@ class StatePush {
 				'count'  => count( $events ),
 			],
 		];
+	}
+
+	/** @return int|\WP_Error */
+	private static function enqueue_audit_event( array $event ) {
+		return OutboundEventDispatcher::enqueue_console( $event['event_id'], $event['event_type'], $event['data'], 50, self::audit_window_end() );
+	}
+
+	// Per-site offset spreads the fleet across the quarter hour.
+	private static function audit_window_end(): int {
+		$offset = crc32( (string) ( CloudSettings::get_all()['site_token'] ?? '' ) ) % self::AUDIT_REPORTING_WINDOW;
+
+		return ( intdiv( time() - $offset, self::AUDIT_REPORTING_WINDOW ) + 1 ) * self::AUDIT_REPORTING_WINDOW + $offset;
 	}
 
 	/**
@@ -2071,9 +2045,6 @@ class StatePush {
 		return $sanitized;
 	}
 
-	/**
-	 * Push the hourly security metrics snapshot.
-	 */
 	public static function push_hourly_metrics(): void {
 		$instance = new self();
 		$api = $instance->get_api();
@@ -2082,80 +2053,11 @@ class StatePush {
 		}
 
 		PeriodicSync::run( 'sitefort_metrics_push', static function () use ( $instance, $api ): array {
-			return self::finish_background_push( $instance->push_domains_result( $api, [ 'security_metrics' ] ), [ 'security_metrics' ] );
+			return self::finish_background_push( $instance->push_domains_result( $api, [ 'security_metrics' ], true ), [ 'security_metrics' ] );
 		} );
 	}
 
-	/**
-	 * Push notification state immediately so Console settings converge without
-	 * waiting for the deferred dirty-flag flush.
-	 */
 	public static function push_notification_state_now( bool $critical = false ): void {
-		self::do_notification_state_push( $critical );
-	}
-
-	/**
-	 * Push terminal scan state immediately so Console status converges with
-	 * completion notifications instead of waiting for the deferred dirty flush.
-	 *
-	 * This runs inside the scanner worker/background path, not on a normal
-	 * browser request, so the short background HTTP timeout is acceptable.
-	 */
-	public static function push_terminal_scan_state(): void {
-		self::push_scan_state_now();
-	}
-
-	/**
-	 * Push scan_results + site_health immediately.
-	 *
-	 * Used by remote command paths that need Console to observe finding
-	 * state transitions without waiting for the deferred dirty-flag flush.
-	 */
-	public static function push_scan_state_now(): void {
-		self::do_scan_state_push();
-	}
-
-	/**
-	 * Ensure the terminal scan state has been pushed to Console.
-	 *
-	 * Safe to call multiple times; skips the push if the dirty flags for
-	 * scan_results and site_health have already been cleared (i.e. a
-	 * previous push succeeded).
-	 */
-	public static function ensure_terminal_scan_pushed(): void {
-		$dirty = self::get_dirty_domains();
-		if ( ! in_array( 'scan_results', $dirty, true ) && ! in_array( 'site_health', $dirty, true ) ) {
-			return; // Already pushed successfully.
-		}
-		self::do_scan_state_push();
-	}
-
-	/**
-	 * Push scan_results + site_health synchronously.
-	 */
-	private static function do_scan_state_push(): void {
-		$instance = new self();
-		$api = $instance->get_api();
-		if ( ! $api ) {
-			return;
-		}
-
-		$domains = [ 'scan_results', 'site_health' ];
-		$events = $instance->build_domain_events( $domains );
-		if ( ! $events || $api->post_control_plane( 'services/state/push', [
-			'events' => $events,
-			'plugin_version' => defined( 'SITEFORT_VERSION' ) ? SITEFORT_VERSION : '1.0.0',
-		] ) ) {
-			self::clear_dirty( $domains );
-		} else {
-			sitefort_log( '[SiteFort] scan state push: batch failed' );
-		}
-	}
-
-	/**
-	 * Push notification state synchronously.
-	 */
-	private static function do_notification_state_push( bool $critical = false ): void {
 		$instance = new self();
 		$api = $instance->get_api();
 		if ( ! $api ) {
@@ -2168,6 +2070,34 @@ class StatePush {
 		}
 
 		sitefort_log( '[SiteFort] notification state push: state.notification failed' );
+	}
+
+	public static function push_scan_state_now(): void {
+		$instance = new self();
+		$api = $instance->get_api();
+		if ( ! $api ) {
+			return;
+		}
+
+		$domains = [ 'scan_results', 'site_health' ];
+		[ $events, $hashes ] = self::filter_unchanged_events( $instance->build_domain_events( $domains ), false );
+		if ( ! $events || $api->post_control_plane( 'services/state/push', [
+			'events' => $events,
+			'plugin_version' => defined( 'SITEFORT_VERSION' ) ? SITEFORT_VERSION : '1.0.0',
+		] ) ) {
+			self::remember_pushed( $hashes );
+			self::clear_dirty( $domains );
+		} else {
+			sitefort_log( '[SiteFort] scan state push: batch failed' );
+		}
+	}
+
+	// Retries the terminal push only while it is still pending.
+	public static function ensure_terminal_scan_pushed(): void {
+		$dirty = self::get_dirty_domains();
+		if ( in_array( 'scan_results', $dirty, true ) || in_array( 'site_health', $dirty, true ) ) {
+			self::push_scan_state_now();
+		}
 	}
 
 	/**
@@ -2323,15 +2253,100 @@ class StatePush {
 		];
 	}
 
-	private function push_domains_result( SecureApi $api, array $domains ): array {
-		$events = $this->build_domain_events( $domains );
+	private function push_domains_result( SecureApi $api, array $domains, bool $skip_unchanged = false ): array {
+		[ $events, $hashes ] = self::filter_unchanged_events( $this->build_domain_events( $domains ), $skip_unchanged );
 		if ( ! $events ) {
 			return [ 'success' => true ];
 		}
-		return $api->post_background_detailed( 'services/state/push', [
+		$result = $api->post_background_detailed( 'services/state/push', [
 			'events' => $events,
 			'plugin_version' => defined( 'SITEFORT_VERSION' ) ? SITEFORT_VERSION : 'dev',
 		] );
+		if ( ! empty( $result['success'] ) ) {
+			self::remember_pushed( $hashes );
+		}
+		return $result;
+	}
+
+	/** @return array{0:array<int,array<string,mixed>>,1:array<string,string>} Events to send, and their hashes by domain. */
+	private static function filter_unchanged_events( array $built, bool $skip_unchanged ): array {
+		$pushed = $skip_unchanged ? self::pushed_hashes() : [];
+		$events = [];
+		$hashes = [];
+		foreach ( $built as $event ) {
+			$domain = substr( $event['event_type'], strlen( 'state.' ) );
+			$hash   = self::payload_hash( $domain, $event['data'] );
+			$last   = $pushed[ $domain ] ?? null;
+			if ( null !== $last && $last[0] === $hash && time() - $last[1] < ( self::UNCHANGED_RESEND_AFTER[ $domain ] ?? DAY_IN_SECONDS ) ) {
+				continue;
+			}
+			$events[]          = $event;
+			$hashes[ $domain ] = $hash;
+		}
+
+		return [ $events, $hashes ];
+	}
+
+	private static function payload_hash( string $domain, array $data ): string {
+		// Check timestamps move on every run; the daily push carries them.
+		if ( 'hardening' === $domain && is_array( $data['_server_rule_state']['verification'] ?? null ) ) {
+			unset(
+				$data['_server_rule_state']['verification']['last_checked_at'],
+				$data['_server_rule_state']['verification']['last_success_at'],
+				$data['_server_rule_state']['verification']['recorded_at']
+			);
+		}
+		if ( 'firewall' === $domain && is_array( $data['ip_readiness'] ?? null ) ) {
+			unset( $data['ip_readiness']['cached_at'] );
+		}
+
+		return md5( (string) wp_json_encode( $data ) );
+	}
+
+	/** @return array<string,array{0:string,1:int}> */
+	private static function pushed_hashes(): array {
+		$stored = InstallationScope::get_option( self::PUSHED_HASHES_OPTION, [] );
+		if ( ! is_array( $stored ) || ( $stored['site'] ?? '' ) !== self::pushed_hashes_site() || ! is_array( $stored['domains'] ?? null ) ) {
+			return [];
+		}
+
+		$hashes = [];
+		foreach ( $stored['domains'] as $domain => $entry ) {
+			if ( is_array( $entry ) && is_string( $entry[0] ?? null ) && is_int( $entry[1] ?? null ) ) {
+				$hashes[ (string) $domain ] = [ $entry[0], $entry[1] ];
+			}
+		}
+
+		return $hashes;
+	}
+
+	private static function remember_pushed( array $hashes ): void {
+		if ( ! $hashes ) {
+			return;
+		}
+
+		$domains = self::pushed_hashes();
+		foreach ( $hashes as $domain => $hash ) {
+			$domains[ $domain ] = [ $hash, time() ];
+		}
+		self::store_pushed_hashes( $domains );
+	}
+
+	private static function forget_pushed( array $domains ): void {
+		$pushed = self::pushed_hashes();
+		$kept   = array_diff_key( $pushed, array_flip( $domains ) );
+		if ( count( $kept ) !== count( $pushed ) ) {
+			self::store_pushed_hashes( $kept );
+		}
+	}
+
+	private static function store_pushed_hashes( array $domains ): void {
+		InstallationScope::update_option( self::PUSHED_HASHES_OPTION, [ 'site' => self::pushed_hashes_site(), 'domains' => $domains ], false );
+	}
+
+	// Hashes only hold for the Console site row they were pushed to.
+	private static function pushed_hashes_site(): string {
+		return md5( (string) ( CloudSettings::get_all()['site_token'] ?? '' ) );
 	}
 
 	private function build_domain_events( array $domains ): array {
@@ -2344,6 +2359,11 @@ class StatePush {
 		}
 
 		return $events;
+	}
+
+	// A running scan keeps scan_results dirty for the terminal push.
+	private function without_running_scan( array $domains ): array {
+		return 'running' === $this->get_scan_status() ? array_values( array_diff( $domains, [ 'scan_results' ] ) ) : $domains;
 	}
 
 	/**

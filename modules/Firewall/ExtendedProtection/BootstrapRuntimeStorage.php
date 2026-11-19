@@ -1000,7 +1000,7 @@ if ( ! function_exists( 'sitefort_waf_db_vpatch_counts' ) ) {
     /** @param array<int,array{0:string,1:string}> $events [rule_ref, outcome] pairs. */
     function sitefort_waf_db_vpatch_counts( array $config, string $data_dir, array $events ): bool {
         $context = sitefort_waf_db_context( $config, $data_dir );
-        $table   = $context === null ? '' : sitefort_waf_db_table_identifier( $context['table_prefix'], 'sitefort_vpatch_counts' );
+        $table   = $context === null ? '' : sitefort_waf_db_table_identifier( $context['table_prefix'], 'sitefort_waf_runtime' );
         if ( $table === '' ) {
             return false;
         }
@@ -1009,14 +1009,17 @@ if ( ! function_exists( 'sitefort_waf_db_vpatch_counts' ) ) {
         foreach ( array_slice( $events, 0, 64 ) as $event ) {
             $ref     = explode( '#', (string) ( $event[0] ?? '' ), 2 )[0];
             $outcome = (string) ( $event[1] ?? '' );
-            if ( ! preg_match( '/^SFVP-\d{4}-\d{4,6}\.\d{1,9}$/D', $ref ) || ! preg_match( '/^[a-z_]{1,20}$/D', $outcome ) ) {
+            // Same checks as ExploitCounters, which never counts `blocked`.
+            if ( ! preg_match( '/^SFVP-\d{4}-\d{4,6}\.\d{1,6}$/D', $ref ) || ! in_array( $outcome, [ 'matched', 'logged', 'excepted', 'admin_exempt', 'budget_skipped', 'unsupported', 'crashed', 'evaluated', 'signal_login', 'signal_user' ], true ) ) {
                 continue;
             }
+            // Same row as ExploitCounters::add().
             $stmt = sitefort_waf_db_prepare(
                 $context['db'],
-                "INSERT INTO {$table} (hour, rule_ref, outcome, n) VALUES (?, ?, ?, 1) ON DUPLICATE KEY UPDATE n = n + 1",
-                'iss',
-                [ $hour, $ref, $outcome ]
+                "INSERT INTO {$table} (runtime_key, payload, payload_hash, updated_at, expires_at) VALUES (?, '1', '', ?, ?)
+                 ON DUPLICATE KEY UPDATE payload = CAST(payload AS UNSIGNED) + 1, updated_at = VALUES(updated_at)",
+                'sii',
+                [ 'vpatch_count:' . $hour . ':' . str_replace( '.', ':', $ref ) . ':' . $outcome, time(), $hour + 7 * 86400 - 3600 ]
             );
             if ( $stmt instanceof \mysqli_stmt ) {
                 $stmt->close();

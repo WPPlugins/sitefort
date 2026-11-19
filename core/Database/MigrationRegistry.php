@@ -8,7 +8,9 @@ use SiteFort\Modules\AuditLog\Migrations\AuditLogSchemaV1;
 use SiteFort\Modules\Cloud\Migrations\ConsoleGateMigration;
 use SiteFort\Modules\Cloud\Migrations\OutboundEventSchemaV1;
 use SiteFort\Modules\Cloud\Migrations\OutboundEventSchemaV2;
-use SiteFort\Modules\Firewall\Migrations\ExploitCountsSchemaV1;
+use SiteFort\Modules\Firewall\Migrations\ExploitCountsSchemaV3;
+use SiteFort\Modules\Firewall\Migrations\ExploitProbeRuntimeV4;
+use SiteFort\Modules\Firewall\Migrations\ExploitCountsSchemaV5;
 use SiteFort\Modules\Firewall\Migrations\ExploitRequestOptionsV2;
 use SiteFort\Modules\Firewall\Migrations\FirewallEventSchemaV1;
 use SiteFort\Modules\Firewall\Migrations\FirewallEventSchemaV2;
@@ -22,12 +24,13 @@ use SiteFort\Modules\Scanner\Migrations\ScanQueueSchemaV1;
 use SiteFort\Modules\Scanner\Migrations\ScannerRuntimeCleanupSchemaV1;
 use SiteFort\Modules\Scanner\Migrations\HashCacheSchemaV3;
 use SiteFort\Modules\Hardening\Migrations\LoginAttemptSchemaV1;
-use SiteFort\Modules\Hardening\Migrations\CaptchaStatsSchemaV2;
+use SiteFort\Modules\Hardening\Migrations\CaptchaStatsSchemaV3;
 use SiteFort\Modules\TwoFactor\Migrations\TwoFactorSchemaV6;
 use SiteFort\Modules\TwoFactor\Migrations\TwoFactorSchemaV7;
 use SiteFort\Modules\TwoFactor\Migrations\TwoFactorSchemaV8;
 use SiteFort\Modules\TwoFactor\Migrations\TwoFactorSchemaV9;
 use SiteFort\Modules\TwoFactor\Migrations\TwoFactorSchemaV10;
+use SiteFort\Modules\TwoFactor\Migrations\TwoFactorSchemaV11;
 
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;
@@ -43,10 +46,12 @@ final class MigrationRegistry {
 			new OutboundEventSchemaV2(),
 			new FirewallEventSchemaV1(),
 			new FirewallEventSchemaV2(),
-			new ExploitCountsSchemaV1(),
 			new ExploitRequestOptionsV2(),
+			new ExploitCountsSchemaV3(),
+			new ExploitProbeRuntimeV4(),
+			new ExploitCountsSchemaV5(),
 			new LoginAttemptSchemaV1(),
-			new CaptchaStatsSchemaV2(),
+			new CaptchaStatsSchemaV3(),
 			new FileIndexSchemaV1(),
 			new FileStateSchemaV1(),
 			new IssueStoreSchemaV1(),
@@ -62,6 +67,7 @@ final class MigrationRegistry {
 			new TwoFactorSchemaV8(),
 			new TwoFactorSchemaV9(),
 			new TwoFactorSchemaV10(),
+			new TwoFactorSchemaV11(),
 			new \SiteFort\Modules\Firewall\Blocklist\BlocklistStorageMigration(),
 		];
 

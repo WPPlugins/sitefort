@@ -772,11 +772,7 @@ final class RuleEngine {
 
 	// Higher-risk classes are matched first.
 	private static function get_user_agent_matchers( array $policy = [] ): array {
-		$scanner_patterns_expire = (int) ( $policy['scanner_probe_patterns_expires_at'] ?? 0 );
-		$scanner_patterns = ( $scanner_patterns_expire === 0 || $scanner_patterns_expire > time() )
-			&& array_key_exists( 'scanner_probe_patterns', $policy ) && is_array( $policy['scanner_probe_patterns'] )
-			? $policy['scanner_probe_patterns']
-			: [];
+		$scanner_patterns = is_array( $policy['scanner_probe_patterns'] ?? null ) ? $policy['scanner_probe_patterns'] : [];
 		return [
 			self::CLASS_MALICIOUS_SCANNER => $scanner_patterns,
 			self::CLASS_POPULAR_AI_CRAWLER => self::POPULAR_AI_PATTERNS,

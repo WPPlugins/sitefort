@@ -24,7 +24,6 @@ class CaptchaProvider {
 	private bool $request_checked = false;
 	private ?\WP_Error $request_error = null;
 	private bool $step_up_verification_required = false;
-	private string $request_surface = 'core_login';
 
     /**
      * @param array $settings The full hardening settings array.
@@ -464,7 +463,7 @@ class CaptchaProvider {
 		if ( $this->request_checked && $this->request_error instanceof \WP_Error ) {
 			if ( $this->allows_step_up_verification() && $user instanceof \WP_User ) {
 				$this->step_up_verification_required = true;
-				CaptchaTelemetry::record( $this->get_provider(), $this->request_surface, 'verification_required' );
+				CaptchaTelemetry::record( $this->get_provider(), 'verification_required' );
 				return $user;
 			}
 			return $this->request_error;
@@ -573,14 +572,13 @@ class CaptchaProvider {
 			return;
 		}
 		$this->request_checked = true;
-		$this->request_surface = $surface;
 
 		// phpcs:ignore WordPress.Security.NonceVerification.Missing,WordPress.Security.ValidatedSanitizedInput.MissingUnslash,WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Provider verifies this one-time token remotely; the scalar is unslashed and sanitized immediately below.
 		$raw = $_POST['sitefort_captcha_token'] ?? '';
 		$token = is_scalar( $raw ) ? trim( wp_unslash( (string) $raw ) ) : '';
 		$maximum_token_length = 'turnstile' === $this->get_provider() ? 2048 : 8192;
 		if ( '' === $token || strlen( $token ) > $maximum_token_length ) {
-			CaptchaTelemetry::record( $this->get_provider(), $surface, $this->is_test_mode() ? 'test_blocked' : 'blocked' );
+			CaptchaTelemetry::record( $this->get_provider(), $this->is_test_mode() ? 'test_blocked' : 'blocked' );
 			if ( ! $this->is_test_mode() ) {
 				$this->request_error = $this->captcha_error();
 			}
@@ -597,18 +595,17 @@ class CaptchaProvider {
 			$valid = null !== $result['score'] && $this->is_human( (float) $result['score'] );
 		}
 
-		$score = isset( $result['score'] ) && is_numeric( $result['score'] ) ? (float) $result['score'] : null;
 		$provider_error = in_array( (string) ( $result['failure_type'] ?? '' ), [ 'unavailable', 'configuration' ], true );
 		if ( $this->is_test_mode() ) {
-			CaptchaTelemetry::record( $this->get_provider(), $surface, $valid ? 'test_passed' : ( $provider_error ? 'provider_error' : 'test_blocked' ), $score );
+			CaptchaTelemetry::record( $this->get_provider(), $valid ? 'test_passed' : ( $provider_error ? 'provider_error' : 'test_blocked' ) );
 			return;
 		}
 		if ( $valid ) {
-			CaptchaTelemetry::record( $this->get_provider(), $surface, 'passed', $score );
+			CaptchaTelemetry::record( $this->get_provider(), 'passed' );
 			return;
 		}
 		$outcome = $provider_error ? 'provider_error' : 'blocked';
-		CaptchaTelemetry::record( $this->get_provider(), $surface, $outcome, $score );
+		CaptchaTelemetry::record( $this->get_provider(), $outcome );
 		$this->request_error = $this->captcha_error();
 	}
 
