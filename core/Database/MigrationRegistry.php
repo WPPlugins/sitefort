@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace SiteFort\Core\Database;
 
 use SiteFort\Modules\AuditLog\Migrations\AuditLogSchemaV1;
+use SiteFort\Modules\AuditLog\Migrations\AuditLogSchemaV2;
 use SiteFort\Modules\Cloud\Migrations\ConsoleGateMigration;
 use SiteFort\Modules\Cloud\Migrations\OutboundEventSchemaV1;
 use SiteFort\Modules\Cloud\Migrations\OutboundEventSchemaV2;
@@ -41,6 +42,7 @@ final class MigrationRegistry {
 	public static function all(): array {
 		$migrations = [
 			new AuditLogSchemaV1(),
+			new AuditLogSchemaV2(),
 			new ConsoleGateMigration(),
 			new OutboundEventSchemaV1(),
 			new OutboundEventSchemaV2(),

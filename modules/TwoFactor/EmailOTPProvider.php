@@ -14,12 +14,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-/**
- * Email-based one-time password provider for 2FA.
- *
- * Uses database-backed state for authenticated enrollment and account actions,
- * with shared mail helpers for all email challenges.
- */
+/** Email verification codes for enrollment, account actions, and sign-in. */
 class EmailOTPProvider {
 
 	/** Length of the generated numeric code. */
@@ -38,26 +33,24 @@ class EmailOTPProvider {
 	 * Generate and deliver an email OTP for an authenticated setup flow.
 	 */
 	public static function send_setup_code( int $user_id ): bool {
-		return self::send_authenticated_code( $user_id, 'setup' );
+		return true === self::send_authenticated_code( $user_id, 'setup' );
 	}
 
-	/**
-	 * Generate and deliver an email OTP for an authenticated account action.
-	 */
-	public static function send_account_action_code( int $user_id ): bool {
-		return self::send_authenticated_code( $user_id, 'account' );
-	}
-
-	private static function send_authenticated_code( int $user_id, string $context ): bool {
-		$user = get_userdata( $user_id );
-		if ( ! $user || empty( $user->user_email ) ) {
-			return false;
+	/** @return true|\WP_Error */
+	public static function send_authenticated_code( int $user_id, string $context ) {
+		if ( ! in_array( $context, [ 'setup', 'account' ], true ) ) {
+			return new \WP_Error( 'sitefort_2fa_invalid_email_context', __( 'This email verification request is not supported.', 'sitefort' ), [ 'status' => 400 ] );
 		}
 
-		return true === EnrollmentStore::with_lock( $user_id, static function () use ( $user_id, $context, $user ): bool {
+		$user = get_userdata( $user_id );
+		if ( ! $user || ! is_email( $user->user_email ) ) {
+			return new \WP_Error( 'sitefort_2fa_email_invalid', __( 'A valid email address is required. Update it in the account profile.', 'sitefort' ), [ 'status' => 400 ] );
+		}
+
+		return EnrollmentStore::with_lock( $user_id, static function () use ( $user_id, $context, $user ) {
 			$state = self::load_authenticated_state( $user_id );
 			if ( ! is_array( $state ) ) {
-				return false;
+				return self::code_storage_error();
 			}
 
 			$sent_at = (int) ( $state['setup_email_sent_at'] ?? 0 );
@@ -69,17 +62,17 @@ class EmailOTPProvider {
 			$site_name = SiteIdentity::name();
 			$sent      = self::send_email( $user->user_email, $code, $site_name, $context, $user->user_login );
 
-			if ( ! $sent ) {
-				return false;
+			if ( is_wp_error( $sent ) ) {
+				return $sent;
 			}
 
 			$now = time();
 			$code_hash = self::hash_code_for_storage( $code );
 			if ( '' === $code_hash ) {
-				return false;
+				return self::code_storage_error();
 			}
 
-			return self::update_authenticated_state(
+			$saved = self::update_authenticated_state(
 				$user_id,
 				[
 					'setup_email_code_hash' => $code_hash,
@@ -90,7 +83,13 @@ class EmailOTPProvider {
 					'updated_at'            => $now,
 				]
 			);
+
+			return $saved ? true : self::code_storage_error();
 		} );
+	}
+
+	private static function code_storage_error(): \WP_Error {
+		return new \WP_Error( 'sitefort_2fa_storage_unavailable', __( 'Unable to save the verification code. Try again shortly.', 'sitefort' ), [ 'status' => 503 ] );
 	}
 
 	/**
@@ -244,7 +243,7 @@ class EmailOTPProvider {
 		}
 
 		$site_name = SiteIdentity::name();
-		return self::send_email( $user->user_email, $code, $site_name, $context, $user->user_login );
+		return true === self::send_email( $user->user_email, $code, $site_name, $context, $user->user_login );
 	}
 
 	public static function cooldown_seconds(): int {
@@ -344,16 +343,10 @@ class EmailOTPProvider {
 	}
 
 	/**
-	 * Render the OTP body through the global email template and send it.
-	 *
-	 * @param string $email     Recipient email address.
-	 * @param string $code      The plaintext OTP code.
-	 * @param string $site_name Site name for display.
-	 * @param string $context   'login', 'setup', or 'account'.
-	 * @param string $account   Username the code belongs to.
-	 * @return bool Whether delivery reported success.
+	 * @param string $context 'login', 'setup', 'account', or 'reset'.
+	 * @return true|\WP_Error
 	 */
-	private static function send_email( string $email, string $code, string $site_name, string $context = 'login', string $account = '' ): bool {
+	private static function send_email( string $email, string $code, string $site_name, string $context = 'login', string $account = '' ) {
 		$site_strong = '<strong>' . esc_html( $site_name ) . '</strong>';
 
 		if ( 'setup' === $context ) {
@@ -407,7 +400,67 @@ class EmailOTPProvider {
 
 		$html = NotificationService::render_template_file( __DIR__ . '/templates/email-otp.php', $data );
 
-		return NotificationService::send_html_mail( $email, $subject, $html, $site_name );
+		$reason = 'unknown';
+		$capture_failure = static function ( \WP_Error $error ) use ( &$reason, $subject ): void {
+			$data = $error->get_error_data();
+			if ( is_array( $data ) && isset( $data['subject'] ) && $data['subject'] !== sanitize_text_field( $subject ) ) {
+				return;
+			}
+			// Mail errors may include the code and SMTP details; keep only the category.
+			$reason = self::mail_failure_reason( $error->get_error_messages() );
+		};
+		add_action( 'wp_mail_failed', $capture_failure );
+		try {
+			$sent = NotificationService::send_html_mail( $email, $subject, $html, $site_name );
+		} finally {
+			remove_action( 'wp_mail_failed', $capture_failure );
+		}
+
+		return $sent ? true : self::mail_delivery_error( $reason );
+	}
+
+	/** @param string[] $messages */
+	private static function mail_failure_reason( array $messages ): string {
+		global $phpmailer;
+
+		$patterns = [
+			'authenticate'        => [ 'smtp_authentication', 'SMTP Error: Could not authenticate.' ],
+			'connect_host'        => [ 'smtp_connection', 'SMTP Error: Could not connect to SMTP host.' ],
+			'smtp_connect_failed' => [ 'smtp_connection', 'SMTP connect() failed.' ],
+			'execute'             => [ 'mail_unavailable', 'Could not execute: ' ],
+			'instantiate'         => [ 'mail_unavailable', 'Could not instantiate mail function.' ],
+			'from_failed'         => [ 'sender_rejected', 'The following From address failed: ' ],
+			'recipients_failed'   => [ 'recipient_rejected', 'SMTP Error: The following recipients failed: ' ],
+		];
+		$translations = $phpmailer instanceof \PHPMailer\PHPMailer\PHPMailer ? $phpmailer->getTranslations() : [];
+		foreach ( $patterns as $key => [ $reason, $english ] ) {
+			foreach ( array_unique( [ $english, $translations[ $key ] ?? $english ] ) as $pattern ) {
+				foreach ( $messages as $message ) {
+					if ( '' !== $pattern && false !== stripos( $message, $pattern ) ) {
+						return $reason;
+					}
+				}
+			}
+		}
+
+		return 'unknown';
+	}
+
+	private static function mail_delivery_error( string $reason ): \WP_Error {
+		if ( ! current_user_can( 'manage_options' ) && ! current_user_can( 'manage_network_options' ) ) {
+			return new \WP_Error( 'sitefort_2fa_email_failed', __( 'The verification code couldn’t be sent. Try again, or contact the site administrator.', 'sitefort' ), [ 'status' => 500 ] );
+		}
+
+		$messages = [
+			'smtp_authentication' => __( 'The email server rejected the SMTP login. Check the SMTP username and password.', 'sitefort' ),
+			'smtp_connection'     => __( 'The site couldn’t connect to the email server. Check the SMTP host and port.', 'sitefort' ),
+			'mail_unavailable'    => __( 'This server can’t send email. Set up an SMTP plugin or contact the hosting provider.', 'sitefort' ),
+			'sender_rejected'     => __( 'The email server rejected the sender address. Check the From address in the SMTP plugin settings.', 'sitefort' ),
+			'recipient_rejected'  => __( 'The email server rejected the recipient address. Check the account email address.', 'sitefort' ),
+			'unknown'             => __( 'The verification code couldn’t be sent. Check the site’s email delivery setup or contact the hosting provider.', 'sitefort' ),
+		];
+
+		return new \WP_Error( 'sitefort_2fa_email_failed', $messages[ $reason ] ?? $messages['unknown'], [ 'status' => 500, 'reason' => $reason ] );
 	}
 
 	/**

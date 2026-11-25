@@ -243,17 +243,39 @@ class WhiteLabel implements Module {
         return self::sanitize_branding( SettingsStore::get( SettingsStore::COL_BRANDING ) );
     }
 
-    /** Plugin name shown in wp-admin notices: the white-label name when active, otherwise SiteFort. */
     public static function plugin_display_name(): string {
         $name = (string) ( self::get_active_branding()['plugin_name'] ?? '' );
         return $name !== '' ? sanitize_text_field( $name ) : 'SiteFort';
     }
 
-    /** SiteFort shield mark (same shape as assets/images/menu-icon.svg), filled with currentColor. */
-    public static function brand_mark_svg( string $class ): string {
-        return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" fill="currentColor" class="' . esc_attr( $class ) . '" aria-hidden="true" focusable="false">'
-            . '<path fill-rule="evenodd" clip-rule="evenodd" d="M34 0H77.3846V28.8077H106.308V0H149.692V28.8077H178.615V0H222V133.121C222 186.761 190.662 227.725 128 256C65.3382 227.725 34 186.761 34 133.121V0ZM61.5637 121.886L110.371 170.513L194.494 86.7257L171.645 63.9676L110.371 124.997L84.4129 99.1274L61.5637 121.886Z"/>'
-            . '</svg>';
+    /** @param array{title:string,copy?:string,action?:array{label:string,url:string,external?:bool},tone?:string,class?:string,dismiss?:array{action?:string,nonce?:string}} $notice Empty dismiss = hide until reload. */
+    public static function render_notice( array $notice ): void {
+        $classes = trim( 'sitefort-brand-notice ' . ( ( $notice['tone'] ?? '' ) === 'error' ? 'sitefort-brand-notice--error ' : '' ) . ( $notice['class'] ?? '' ) );
+        $dismiss = $notice['dismiss'] ?? null;
+        $action  = $notice['action'] ?? null;
+        $copy    = (string) ( $notice['copy'] ?? '' );
+
+        echo '<div class="' . esc_attr( $classes ) . '"';
+        if ( ! empty( $dismiss['action'] ) ) {
+            echo ' data-dismiss-action="' . esc_attr( $dismiss['action'] ) . '" data-nonce="' . esc_attr( (string) ( $dismiss['nonce'] ?? '' ) ) . '" data-ajax-url="' . esc_url( admin_url( 'admin-ajax.php' ) ) . '"';
+        }
+        echo '><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" fill="currentColor" class="sitefort-brand-notice-icon" aria-hidden="true" focusable="false">'
+            . '<path fill-rule="evenodd" clip-rule="evenodd" d="M34 0H77.3846V28.8077H106.308V0H149.692V28.8077H178.615V0H222V133.121C222 186.761 190.662 227.725 128 256C65.3382 227.725 34 186.761 34 133.121V0ZM61.5637 121.886L110.371 170.513L194.494 86.7257L171.645 63.9676L110.371 124.997L84.4129 99.1274L61.5637 121.886Z"/></svg>'
+            . '<div class="sitefort-brand-notice-body"><span class="sitefort-brand-notice-title">' . esc_html( $notice['title'] ) . '</span>'
+            . ( $copy !== '' ? '<span class="sitefort-brand-notice-copy">' . esc_html( $copy ) . '</span>' : '' )
+            . '</div>';
+        if ( is_array( $action ) ) {
+            echo '<a href="' . esc_url( $action['url'] ) . '" class="sitefort-brand-notice-action"'
+                . ( ! empty( $action['external'] ) ? ' target="_blank" rel="noopener noreferrer"' : '' )
+                . '>' . esc_html( $action['label'] ) . '</a>';
+        }
+        if ( is_array( $dismiss ) ) {
+            echo '<button type="button" class="sitefort-brand-notice-dismiss" aria-label="' . esc_attr__( 'Dismiss', 'sitefort' ) . '" data-sitefort-notice-dismiss>'
+                . '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" class="sitefort-brand-notice-dismiss-icon" aria-hidden="true" focusable="false">'
+                . '<path d="M6.28 5.22a.75.75 0 0 0-1.06 1.06L8.94 10l-3.72 3.72a.75.75 0 1 0 1.06 1.06L10 11.06l3.72 3.72a.75.75 0 1 0 1.06-1.06L11.06 10l3.72-3.72a.75.75 0 0 0-1.06-1.06L10 8.94 6.28 5.22Z"/>'
+                . '</svg></button>';
+        }
+        echo '</div>';
     }
 
     /**

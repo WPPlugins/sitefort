@@ -10,6 +10,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 
 use SiteFort\Includes\Capabilities;
 use SiteFort\Includes\SettingsStore;
+use SiteFort\Modules\WhiteLabel\WhiteLabel;
 
 /**
  * Informational notice after paid features are suspended; free tier scanning continues.
@@ -82,31 +83,18 @@ class PlanSuspensionNotice {
 		];
 	}
 
-	// WordPress admin notice for screens outside the plugin; SiteFort's own screens render
-	// PlanNotice instead. Dismiss button is wired in assets/admin-global.js, not WordPress's
-	// is-dismissible, which doesn't persist across reloads.
+	// WordPress admin notice for screens outside the plugin; SiteFort's own screens render PlanNotice instead.
 	public static function render(): void {
 		if ( ! Capabilities::can_manage_plugin() || ! self::is_active() ) {
 			return;
 		}
 
 		$copy = self::get_copy();
-		?>
-		<div id="sitefort-plan-notice"
-			class="notice notice-warning sitefort-plan-notice"
-			data-nonce="<?php echo esc_attr( wp_create_nonce( 'sitefort_nonce' ) ); ?>"
-			data-ajax-url="<?php echo esc_url( admin_url( 'admin-ajax.php' ) ); ?>">
-			<div>
-				<strong><?php echo esc_html( $copy['title'] ); ?></strong>
-				<?php echo esc_html( $copy['body'] ); ?>
-				<a href="<?php echo esc_url( $copy['url'] ); ?>" target="_blank" rel="noopener noreferrer"><?php
-					echo esc_html( $copy['action'] );
-				?></a>
-			</div>
-			<button type="button" class="notice-dismiss" data-sitefort-dismiss-plan-notice>
-				<span class="screen-reader-text"><?php esc_html_e( 'Dismiss this notice.', 'sitefort' ); ?></span>
-			</button>
-		</div>
-		<?php
+		WhiteLabel::render_notice( [
+			'title'   => $copy['title'],
+			'copy'    => $copy['body'],
+			'action'  => [ 'label' => $copy['action'], 'url' => $copy['url'], 'external' => true ],
+			'dismiss' => [ 'action' => 'sitefort_dismiss_plan_notice', 'nonce' => wp_create_nonce( 'sitefort_nonce' ) ],
+		] );
 	}
 }

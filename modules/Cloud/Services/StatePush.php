@@ -1617,7 +1617,7 @@ class StatePush {
 			'Plugin Activated', 'Plugin Deactivated', 'Plugin Updated',
 			'Theme Switched', 'Theme Updated', 'WordPress Core Updated',
 			// Hardening / settings
-			'Hardening Settings Changed', 'Site Setting Changed',
+			'Hardening Settings Changed', 'Site Setting Changed', 'Audit Log Cleared',
 			// Lockouts
 			'IP Lockout', 'User Lockout',
 			// Firewall
@@ -1628,6 +1628,8 @@ class StatePush {
 			'Two-Factor Challenge Locked', 'Two-Factor Fallback Activated',
 			'Two-Factor Unavailable', 'Two-Factor Remembered Device Accepted',
 			'Two-Factor Method Changed', 'Two-Factor Reset', 'Two-Factor Imported',
+			// Published content
+			'Unauthorized Content Change', 'Unauthenticated Content Change',
 		];
 		if ( ! in_array( $event, $critical_events, true ) || ! Entitlements::allowsCentralAudit() ) {
 			return;

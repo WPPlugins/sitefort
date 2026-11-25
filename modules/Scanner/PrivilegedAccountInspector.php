@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace SiteFort\Modules\Scanner;
 
 use SiteFort\Includes\SafeUnserializer;
+use SiteFort\Modules\AuditLog\AuditContext;
 use SiteFort\Modules\Scanner\Repository\IssueRepository;
 use SiteFort\Includes\InstallationScope;
 
@@ -1133,12 +1134,12 @@ class PrivilegedAccountInspector {
         }
 
         $channel = sanitize_key( (string) ( $event['channel'] ?? '' ) );
-        if ( in_array( $channel, [ 'frontend', 'rest', 'ajax' ], true ) ) {
+        if ( in_array( $channel, [ 'frontend', 'rest', 'ajax', 'xmlrpc' ], true ) ) {
             return true;
         }
 
         $query_keys = $event['query_keys'] ?? [];
-        return is_array( $query_keys ) && ! empty( $query_keys ) && ! in_array( $channel, [ 'cli', 'cron' ], true );
+        return is_array( $query_keys ) && ! empty( $query_keys ) && ! in_array( $channel, AuditContext::SYSTEM_CHANNELS, true );
     }
 
     private function public_event_data( array $event ): array {

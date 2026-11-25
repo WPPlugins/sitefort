@@ -22,6 +22,7 @@ class CloudSettingsProvider implements SettingsProvider {
 			'license_status'     => [ 'type' => 'string', 'default' => '', 'readonly' => true ],
 			'license_plan'       => [ 'type' => 'string', 'default' => 'free', 'readonly' => true ],
 			'license_expires_at' => [ 'type' => 'integer', 'default' => 0, 'readonly' => true ],
+			'link_revoked'       => [ 'type' => 'boolean', 'default' => false, 'readonly' => true ],
 		];
 	}
 
@@ -39,6 +40,7 @@ class CloudSettingsProvider implements SettingsProvider {
 			'license_status'     => $license_status,
 			'license_plan'       => (string) ( $cloud['license_plan'] ?? 'free' ),
 			'license_expires_at' => (int) ( $cloud['license_expires_at'] ?? 0 ),
+			'link_revoked'       => ! $has_creds && ! empty( $cloud['link_revoked'] ),
 		];
 	}
 

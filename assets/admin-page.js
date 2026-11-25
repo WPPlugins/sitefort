@@ -8,6 +8,7 @@
 		'.update-nag',
 		'.fs-notice',
 		'#message',
+		'.sitefort-brand-notice',
 		'[class*="notice-"]'
 	].join(',');
 

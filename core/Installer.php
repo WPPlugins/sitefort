@@ -607,7 +607,8 @@ class Installer {
 			KEY event (event),
 			KEY user_id (user_id),
 			KEY created_at (created_at),
-			KEY category (category)
+			KEY category (category),
+			KEY level (level)
 		) $charset_collate;";
 
 		self::apply_table_schema( $table_name, $sql );

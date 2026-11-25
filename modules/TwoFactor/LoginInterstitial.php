@@ -829,8 +829,8 @@ class LoginInterstitial {
 				break;
 			case 'email_delivery_failed':
 				$alert_message = $recovery_available
-					? __( 'We couldn\'t send the email. Try again shortly or use a recovery code.', 'sitefort' )
-					: __( 'We couldn\'t send the email. Try again shortly.', 'sitefort' );
+					? __( 'The verification code couldn’t be sent. Try again shortly or use a recovery code.', 'sitefort' )
+					: __( 'The verification code couldn’t be sent. Try again shortly.', 'sitefort' );
 				break;
 			case 'verification_unavailable':
 				$alert_message = __( 'Verification is temporarily unavailable. Try again shortly.', 'sitefort' );

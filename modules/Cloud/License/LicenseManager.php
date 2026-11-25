@@ -336,7 +336,7 @@ class LicenseManager {
         ];
     }
 
-    private function clear_local_activation( bool $preserve_migration_context = false ): void {
+    private function clear_local_activation( bool $preserve_migration_context = false, bool $revoked = false ): void {
         // Preserve license_key for key-backup recovery (survives deactivation).
         $lk = sanitize_text_field( (string) ( $this->settings['license_key'] ?? '' ) );
         $this->persist_last_license_key( $lk );
@@ -362,6 +362,7 @@ class LicenseManager {
         // Console's side goes with the link. The gate is the site's own choice and stays.
         $this->settings['console_enabled'] = false;
         $this->settings['console_pending_request'] = false;
+        $this->settings['link_revoked'] = $revoked;
         $this->reset_migration_state( ! $preserve_migration_context );
         if ( CloudSettings::save( $this->settings ) ) {
             WhiteLabel::sync_for_license_state( $this->settings );
@@ -595,6 +596,7 @@ class LicenseManager {
         $this->settings['site_token'] = $site_token;
         $this->settings['site_secret'] = $site_secret;
         $this->settings['linked_record_url'] = $this->get_current_site_url();
+        $this->settings['link_revoked'] = false;
         $this->hydrate_license_metadata_from_response( $merged_response, $fallback_plan, 'active' );
         $this->reset_migration_state( true );
         $save_ok = CloudSettings::save( $this->settings );
@@ -1218,15 +1220,15 @@ class LicenseManager {
         );
         if ( is_wp_error( $response ) ) {
             if ( $this->should_fail_closed_for_auth_error( $response ) ) {
-                $this->clear_local_activation();
-                return new \WP_Error( 'site_deactivated', __( 'Site credentials are no longer valid. Reconnect this site from Console.', 'sitefort' ) );
+                $this->clear_local_activation( false, true );
+                return new \WP_Error( 'site_deactivated', __( 'This site is no longer connected to SiteFort. Reconnect it in Settings.', 'sitefort' ) );
             }
             return $response;
         }
 
         if ( isset( $response['action'] ) && $response['action'] === 'deactivate' ) {
-            $this->clear_local_activation();
-            return new \WP_Error( 'site_deactivated', __( 'Site has been unlinked from your subscription.', 'sitefort' ) );
+            $this->clear_local_activation( false, true );
+            return new \WP_Error( 'site_deactivated', __( 'This site is no longer connected to SiteFort. Reconnect it in Settings.', 'sitefort' ) );
         }
 
         $this->hydrate_license_metadata_from_response( $response, 'free', 'inactive' );
@@ -1281,8 +1283,8 @@ class LicenseManager {
         return true;
     }
 
-    public function check_status(): void {
-        $this->validate_license( false );
+    public function check_status( ?int $timeout_seconds = null, ?int $max_attempts = null ): void {
+        $this->validate_license( false, false, $timeout_seconds, $max_attempts );
     }
 
     /**
@@ -1291,28 +1293,28 @@ class LicenseManager {
      * @param bool $strict If true, returns WP_Error on failure; if false, silently absorbs errors.
      * @return true|\WP_Error|null True on success, WP_Error on failure (strict), null on failure (silent).
      */
-    private function validate_license( bool $strict, bool $preserve_current_plan = false ) {
+    private function validate_license( bool $strict, bool $preserve_current_plan = false, ?int $timeout_seconds = null, ?int $max_attempts = null ) {
         if ( empty( $this->settings['site_token'] ) || empty( $this->settings['site_secret'] ) ) {
             return $strict ? new \WP_Error( 'not_connected', __( 'Site is not connected.', 'sitefort' ) ) : null;
         }
         $previous_access_allowed = ConsoleGate::access_allowed( $this->settings );
 
         $query = $preserve_current_plan ? [ 'preserve_plan' => '1' ] : [];
-        $response = $this->api->get( 'services/license/check', $query );
+        $response = $this->api->get( 'services/license/check', $query, $timeout_seconds, $max_attempts );
         if ( is_wp_error( $response ) ) {
             // Fail-closed on definitive auth revocation; keep transient errors non-destructive.
             if ( $this->should_fail_closed_for_auth_error( $response ) ) {
-                $this->clear_local_activation();
+                $this->clear_local_activation( false, true );
                 return $strict
-                    ? new \WP_Error( 'site_deactivated', __( 'Site credentials are no longer valid. Reconnect this site from Console.', 'sitefort' ) )
+                    ? new \WP_Error( 'site_deactivated', __( 'This site is no longer connected to SiteFort. Reconnect it in Settings.', 'sitefort' ) )
                     : null;
             }
             return $strict ? $response : null;
         }
 
         if ( isset( $response['action'] ) && $response['action'] === 'deactivate' ) {
-            $this->clear_local_activation();
-            return $strict ? new \WP_Error( 'site_deactivated', __( 'Site has been unlinked from your subscription.', 'sitefort' ) ) : null;
+            $this->clear_local_activation( false, true );
+            return $strict ? new \WP_Error( 'site_deactivated', __( 'This site is no longer connected to SiteFort. Reconnect it in Settings.', 'sitefort' ) ) : null;
         }
 
         if ( isset( $response['migration_status'] ) && $response['migration_status'] === 'approved_replace' ) {

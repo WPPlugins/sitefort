@@ -9,6 +9,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 use SiteFort\Includes\Interfaces\Module;
+use SiteFort\Includes\IpDetector;
 use SiteFort\Includes\Module_Loader;
 use SiteFort\Includes\SafeUnserializer;
 use SiteFort\Includes\SettingsStore;
@@ -21,6 +22,9 @@ class AuditLog implements Module {
     const TABLE_NAME = 'sitefort_audit_log';
     private const PRIVILEGED_EVENTS_OPTION = 'sitefort_privileged_account_events';
     private const PRIVILEGED_EVENTS_LIMIT = 300;
+    private const CONTEXT_KEY = '_context';
+    private const LEVELS = [ 'all', 'standard', 'warning' ];
+    private const ROUTINE_CATEGORIES = [ 'settings', 'scanner', 'updates', 'content' ];
     private $plugin_name;
     private static bool $schema_repair_attempted = false;
 
@@ -76,6 +80,9 @@ class AuditLog implements Module {
 
         // Settings
         $loader->add_action( 'updated_option', $this, 'log_option_update', 10, 3 );
+
+        // Published content
+        ( new ContentChangeMonitor() )->register( $loader );
 
         // API
         $loader->add_action( 'rest_api_init', $this, 'register_routes' );
@@ -176,7 +183,20 @@ class AuditLog implements Module {
     }
 
     public function get_log_items( \WP_REST_Request $request ) {
-        return rest_ensure_response( self::get_formatted_entries( [ 'limit' => 100 ] ) );
+        $per_page = max( 1, min( 500, (int) ( $request->get_param( 'per_page' ) ?: 15 ) ) );
+        $page     = max( 1, (int) ( $request->get_param( 'page' ) ?: 1 ) );
+        $filters  = [
+            'severity' => sanitize_key( (string) $request->get_param( 'severity' ) ),
+            'search'   => trim( sanitize_text_field( (string) $request->get_param( 'search' ) ) ),
+        ];
+        $counts   = self::count_entries( $filters );
+        $severity = in_array( $filters['severity'], [ 'info', 'warning', 'critical' ], true ) ? $filters['severity'] : 'total';
+
+        return rest_ensure_response( [
+            'items'  => self::get_formatted_entries( $filters + [ 'limit' => $per_page, 'offset' => ( $page - 1 ) * $per_page ] ),
+            'total'  => $counts[ $severity ],
+            'counts' => $counts,
+        ] );
     }
 
     /**
@@ -184,8 +204,11 @@ class AuditLog implements Module {
      *
      * @param array{
      *     limit?: int,
+     *     offset?: int,
      *     category?: string,
      *     events?: array<int,string>,
+     *     severity?: string,
+     *     search?: string,
      *     summary_context?: string
      * } $args Query options.
      * @return array<int,array<string,mixed>>
@@ -194,52 +217,17 @@ class AuditLog implements Module {
         global $wpdb;
 
         $limit           = isset( $args['limit'] ) ? (int) $args['limit'] : 100;
-        $limit           = max( 1, min( 200, $limit ) );
-        $category        = isset( $args['category'] ) ? sanitize_key( (string) $args['category'] ) : '';
+        $limit           = max( 1, min( 500, $limit ) );
+        $offset          = max( 0, (int) ( $args['offset'] ?? 0 ) );
         $summary_context = isset( $args['summary_context'] ) ? sanitize_key( (string) $args['summary_context'] ) : 'default';
-        $events          = isset( $args['events'] ) && is_array( $args['events'] ) ? $args['events'] : [];
-        $events          = array_values(
-            array_filter(
-                array_map(
-                    static fn( $event ): string => sanitize_text_field( (string) $event ),
-                    $events
-                ),
-                static fn( string $event ): bool => '' !== $event
-            )
-        );
 
         $table = self::table_identifier( InstallationScope::table_prefix() . self::TABLE_NAME );
-        $prepared = '';
-
-        if ( '' !== $category && ! empty( $events ) ) {
-            $placeholders = implode( ', ', array_fill( 0, count( $events ), '%s' ) );
-            $params       = array_merge( [ $category ], $events, [ $limit ] );
-            $prepared     = self::prepare_dynamic_statement(
-                $wpdb,
-                "SELECT * FROM {$table} WHERE category = %s AND event IN ({$placeholders}) ORDER BY created_at DESC LIMIT %d",
-                $params
-            );
-        } elseif ( '' !== $category ) {
-            $prepared = self::prepare_dynamic_statement(
-                $wpdb,
-                "SELECT * FROM {$table} WHERE category = %s ORDER BY created_at DESC LIMIT %d",
-                [ $category, $limit ]
-            );
-        } elseif ( ! empty( $events ) ) {
-            $placeholders = implode( ', ', array_fill( 0, count( $events ), '%s' ) );
-            $params       = array_merge( $events, [ $limit ] );
-            $prepared     = self::prepare_dynamic_statement(
-                $wpdb,
-                "SELECT * FROM {$table} WHERE event IN ({$placeholders}) ORDER BY created_at DESC LIMIT %d",
-                $params
-            );
-        } else {
-            $prepared = self::prepare_dynamic_statement(
-                $wpdb,
-                "SELECT * FROM {$table} ORDER BY created_at DESC LIMIT %d",
-                [ $limit ]
-            );
-        }
+        [ $where, $params ] = self::entry_filters( $args );
+        $prepared = self::prepare_dynamic_statement(
+            $wpdb,
+            "SELECT * FROM {$table}{$where} ORDER BY created_at DESC, id DESC LIMIT %d OFFSET %d",
+            array_merge( $params, [ $limit, $offset ] )
+        );
 
         $logs = [];
         if ( is_string( $prepared ) && '' !== $prepared ) {
@@ -277,11 +265,35 @@ class AuditLog implements Module {
             if ( ! is_array( $meta ) ) {
                 $meta = [];
             }
-            $event         = (string) ( $log['event'] ?? '' );
-            $meta          = self::normalize_details_for_response( $event, $meta );
-            $user_id       = (int) ( $log['user_id'] ?? 0 );
-            $user          = $user_map[ $user_id ] ?? null;
-            $event_time    = max( 0, (int) ( $log['created_at'] ?? 0 ) );
+            $context = isset( $meta[ self::CONTEXT_KEY ] ) && is_array( $meta[ self::CONTEXT_KEY ] ) ? $meta[ self::CONTEXT_KEY ] : [];
+            unset( $meta[ self::CONTEXT_KEY ] );
+
+            $event      = (string) ( $log['event'] ?? '' );
+            $meta       = self::normalize_details_for_response( $event, $meta );
+            $user_id    = (int) ( $log['user_id'] ?? 0 );
+            $user       = $user_map[ $user_id ] ?? null;
+            $event_time = max( 0, (int) ( $log['created_at'] ?? 0 ) );
+            $ip         = isset( $log['ip_address'] ) ? (string) $log['ip_address'] : '';
+            $category   = isset( $log['category'] ) ? (string) $log['category'] : 'general';
+            $actor      = (string) ( $context['actor'] ?? ( $user_id > 0 ? 'user' : 'system' ) );
+
+            if ( isset( $context['roles'] ) && is_array( $context['roles'] ) ) {
+                $role = self::normalize_logged_role_string( implode( ', ', $context['roles'] ) );
+            } else {
+                $role = $user instanceof \WP_User ? self::get_wordpress_role_display_for_user( $user ) : '';
+            }
+
+            // Username as recorded, so renamed or deleted accounts keep their history.
+            $login = isset( $context['user_login'] ) && is_string( $context['user_login'] ) ? $context['user_login'] : '';
+            if ( $user ) {
+                $user_label = '' !== $login ? $login : $user->user_login;
+            } elseif ( $user_id > 0 ) {
+                $user_label = '' !== $login
+                    ? sprintf( /* translators: %s: username of an account that no longer exists. */ __( '%s (deleted)', 'sitefort' ), $login )
+                    : sprintf( /* translators: %d: ID of a user account that no longer exists. */ __( 'Deleted user #%d', 'sitefort' ), $user_id );
+            } else {
+                $user_label = 'unauthenticated' === $actor ? __( 'Not signed in', 'sitefort' ) : __( 'System', 'sitefort' );
+            }
 
             $formatted[] = [
                 'id'                => (int) ( $log['id'] ?? 0 ),
@@ -290,23 +302,116 @@ class AuditLog implements Module {
                 'event_time'        => $event_time,
                 'event'             => self::display_event_name( $event ),
                 'event_key'         => $event,
-                'user'              => $user ? $user->user_login : ( $user_id > 0
-                    ? sprintf(
-                        /* translators: %d: ID of a user account that no longer exists. */
-                        __( 'Deleted user #%d', 'sitefort' ), $user_id
-                    )
-                    : __( 'System', 'sitefort' ) ),
+                'user'              => $user_label,
                 'user_id'           => $user_id,
-                'ip'                => isset( $log['ip_address'] ) ? (string) $log['ip_address'] : '',
-                'role'              => $user instanceof \WP_User ? self::get_wordpress_role_display_for_user( $user ) : '',
-                'category'          => isset( $log['category'] ) ? (string) $log['category'] : 'general',
+                'actor'             => $actor,
+                'ip'                => $ip,
+                'ip_unverified'     => AuditContext::ip_is_unverified( $ip, $context ),
+                'role'              => $role,
+                'category'          => $category,
                 'details'           => $meta,
+                'request'           => array_intersect_key( $context, array_flip( [ 'channel', 'method', 'path', 'route' ] ) ),
+                'revision_url'      => self::revision_url( $category, $meta ),
                 'severity'          => isset( $log['level'] ) ? (string) $log['level'] : 'info',
                 'summary'           => self::build_message( $event, $meta, $summary_context ),
             ];
         }
 
         return $formatted;
+    }
+
+    /**
+     * Severity counts and distinct users for the filters, ignoring the severity filter itself.
+     *
+     * @param array<string,mixed> $args
+     * @return array{total:int,info:int,warning:int,critical:int,users:int}
+     */
+    private static function count_entries( array $args = [] ): array {
+        global $wpdb;
+
+        unset( $args['severity'] );
+        $table = self::table_identifier( InstallationScope::table_prefix() . self::TABLE_NAME );
+        [ $where, $params ] = self::entry_filters( $args );
+        $counts = [ 'total' => 0, 'info' => 0, 'warning' => 0, 'critical' => 0, 'users' => 0 ];
+
+        $levels_sql = self::prepare_dynamic_statement( $wpdb, "SELECT level, COUNT(*) AS n FROM {$table}{$where} GROUP BY level", $params );
+        // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared,WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,PluginCheck.Security.DirectDB.UnescapedDBParameter -- Prepared audit query.
+        $rows = '' !== $levels_sql ? $wpdb->get_results( $levels_sql, ARRAY_A ) : [];
+        foreach ( is_array( $rows ) ? $rows : [] as $row ) {
+            $n     = (int) ( $row['n'] ?? 0 );
+            $level = (string) ( $row['level'] ?? '' );
+            $counts['total'] += $n;
+            if ( 'info' === $level || 'warning' === $level ) {
+                $counts[ $level ] += $n;
+            } elseif ( 'error' === $level || 'critical' === $level ) {
+                $counts['critical'] += $n;
+            }
+        }
+
+        $users_where = '' === $where ? ' WHERE user_id > 0' : $where . ' AND user_id > 0';
+        $users_sql   = self::prepare_dynamic_statement( $wpdb, "SELECT COUNT(DISTINCT user_id) FROM {$table}{$users_where}", $params );
+        // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared,WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,PluginCheck.Security.DirectDB.UnescapedDBParameter -- Prepared audit query.
+        $counts['users'] = '' !== $users_sql ? (int) $wpdb->get_var( $users_sql ) : 0;
+
+        return $counts;
+    }
+
+    /**
+     * @param array<string,mixed> $args
+     * @return array{0:string,1:array<int,mixed>}
+     */
+    private static function entry_filters( array $args ): array {
+        global $wpdb;
+
+        $clauses = [];
+        $params  = [];
+
+        $category = isset( $args['category'] ) ? sanitize_key( (string) $args['category'] ) : '';
+        if ( '' !== $category ) {
+            $clauses[] = 'category = %s';
+            $params[]  = $category;
+        }
+
+        $events = array_values(
+            array_filter(
+                array_map(
+                    static fn( $event ): string => sanitize_text_field( (string) $event ),
+                    isset( $args['events'] ) && is_array( $args['events'] ) ? $args['events'] : []
+                ),
+                static fn( string $event ): bool => '' !== $event
+            )
+        );
+        if ( ! empty( $events ) ) {
+            $clauses[] = 'event IN (' . implode( ', ', array_fill( 0, count( $events ), '%s' ) ) . ')';
+            $params    = array_merge( $params, $events );
+        }
+
+        $severity = isset( $args['severity'] ) ? sanitize_key( (string) $args['severity'] ) : '';
+        if ( 'info' === $severity || 'warning' === $severity ) {
+            $clauses[] = 'level = %s';
+            $params[]  = $severity;
+        } elseif ( 'critical' === $severity ) {
+            $clauses[] = "level IN ('error', 'critical')";
+        }
+
+        $search = isset( $args['search'] ) ? trim( (string) $args['search'] ) : '';
+        if ( '' !== $search ) {
+            $like      = '%' . $wpdb->esc_like( $search ) . '%';
+            $clauses[] = "(event LIKE %s OR message LIKE %s OR ip_address LIKE %s OR meta LIKE %s OR user_id IN (SELECT ID FROM {$wpdb->users} WHERE user_login LIKE %s))";
+            $params    = array_merge( $params, array_fill( 0, 5, $like ) );
+        }
+
+        return [ empty( $clauses ) ? '' : ' WHERE ' . implode( ' AND ', $clauses ), $params ];
+    }
+
+    private static function revision_url( string $category, array $meta ): string {
+        $revision = (int) ( $meta['revision_id'] ?? 0 );
+        // Revisions only hold the title, content and excerpt.
+        if ( 'content' !== $category || $revision <= 0 || ! array_intersect( (array) ( $meta['changed'] ?? [] ), [ 'title', 'content', 'excerpt' ] ) ) {
+            return '';
+        }
+
+        return get_admin_url( (int) ( $meta['blog_id'] ?? 0 ) ?: null, 'revision.php?revision=' . $revision );
     }
 
     /**
@@ -433,6 +538,16 @@ class AuditLog implements Module {
         }
     }
 
+    public static function is_enabled(): bool {
+        $settings = SettingsStore::get( SettingsStore::COL_GLOBAL );
+        return ! isset( $settings['audit_log_enabled'] ) || (bool) $settings['audit_log_enabled'];
+    }
+
+    public static function level(): string {
+        $level = (string) ( SettingsStore::get( SettingsStore::COL_GLOBAL )['audit_log_level'] ?? 'standard' );
+        return in_array( $level, self::LEVELS, true ) ? $level : 'standard';
+    }
+
     /**
      * Add an entry to the audit log.
      *
@@ -461,45 +576,33 @@ class AuditLog implements Module {
 
         try {
             $details = is_array( $details ) ? $details : [];
-            $actor_user_id = isset( $details['_actor_user_id'] ) ? (int) $details['_actor_user_id'] : 0;
-            unset( $details['_actor_user_id'], $details['_actor_username'] );
+            $actor_user_id   = isset( $details['_actor_user_id'] ) ? (int) $details['_actor_user_id'] : 0;
+            $unauthenticated = ! empty( $details['_unauthenticated'] );
+            unset( $details['_actor_user_id'], $details['_actor_username'], $details['_unauthenticated'], $details[ self::CONTEXT_KEY ] );
 
-            if ( $actor_user_id > 0 ) {
-                $user     = get_userdata( $actor_user_id );
-                $user_id  = $user instanceof \WP_User ? $user->ID : 0;
-                $username = $user instanceof \WP_User ? $user->user_login : __('System', 'sitefort');
-            } else {
-                $user     = wp_get_current_user();
-                $user_id  = $user && $user->exists() ? $user->ID : 0;
-                $username = $user && $user->exists() ? $user->user_login : __('System', 'sitefort');
-            }
-
-	            // Get IP via central detector (per-request cached, handles proxies).
-	            $ip = class_exists( 'SiteFort\\Includes\\IpDetector' )
-	                ? \SiteFort\Includes\IpDetector::get_ip()
-	                : sanitize_text_field( (string) wp_unslash( $_SERVER['REMOTE_ADDR'] ?? '' ) );
+            $user = $unauthenticated ? null : ( $actor_user_id > 0 ? get_userdata( $actor_user_id ) : wp_get_current_user() );
+            $user = $user instanceof \WP_User && $user->exists() ? $user : null;
+            $user_id = $user ? (int) $user->ID : 0;
 
             // Determine storage mode.
             $global_settings = SettingsStore::get( SettingsStore::COL_GLOBAL );
 
             // Apply log level filter before writing.
-            $log_level = $global_settings['audit_log_level'] ?? 'standard';
+            $log_level = self::level();
             if ( 'warning' === $log_level ) {
                 if ( 'info' === $severity ) {
                     $logging_in_progress = false;
                     return;
                 }
             } elseif ( 'standard' === $log_level ) {
-                // Drop info-severity events from low-signal categories: routine config
-                // saves, scanner admin actions, and software update completions.
-                if ( 'info' === $severity && in_array( $category, [ 'settings', 'scanner', 'updates' ], true ) ) {
+                if ( 'info' === $severity && in_array( $category, self::ROUTINE_CATEGORIES, true ) ) {
                     $logging_in_progress = false;
                     return;
                 }
             }
             // 'all': no filtering.
 
-            if ( $event !== 'Configuration Import' && isset( $global_settings['audit_log_enabled'] ) && ! $global_settings['audit_log_enabled'] ) {
+            if ( $event !== 'Configuration Import' && ! self::is_enabled() ) {
                 $logging_in_progress = false;
                 return;
             }
@@ -509,23 +612,30 @@ class AuditLog implements Module {
                 $storage = 'database';
             }
 
+            $resolution = IpDetector::resolve();
+            $ip         = (string) $resolution['ip'];
+            $message    = self::build_message( $event, $details );
+            $context    = AuditContext::capture( $user, (string) $resolution['confidence'] );
+            $stored     = $details + [ self::CONTEXT_KEY => $context ];
+            $username   = $user ? $user->user_login : ( 'unauthenticated' === $context['actor'] ? __( 'Not signed in', 'sitefort' ) : __( 'System', 'sitefort' ) );
+
             $db_success   = false;
             $file_success = false;
 
             // --- Database logging ---
             if ( 'database' === $storage || 'both' === $storage ) {
-                $db_success = self::write_to_database( $event, $details, $severity, $category, $user_id, $ip );
+                $db_success = self::write_to_database( $event, $message, $stored, $severity, $category, $user_id, $ip );
             }
 
             // --- File logging ---
             if ( 'file' === $storage || 'both' === $storage ) {
                 require_once __DIR__ . '/AuditFileLogger.php';
-                $file_success = AuditFileLogger::write( $event, $details, $severity, $category, $user_id, $username, $ip );
+                $file_success = AuditFileLogger::write( $event, $stored, $severity, $category, $user_id, $username, $ip );
             }
 
             // --- Graceful degradation: file-only mode but file failed → fall back to DB ---
             if ( 'file' === $storage && ! $file_success ) {
-                $db_success = self::write_to_database( $event, $details, $severity, $category, $user_id, $ip );
+                $db_success = self::write_to_database( $event, $message, $stored, $severity, $category, $user_id, $ip );
             }
 
             // --- Last resort ---
@@ -536,7 +646,7 @@ class AuditLog implements Module {
             if ( $db_success || $file_success ) {
                 // Fire hook for Cloud StatePush batching.
                 do_action( 'sitefort_audit_log_entry', $event, [
-                    'message'  => self::build_message( $event, $details ),
+                    'message'  => $message,
                     'details'  => $details,
                     'username' => $username,
                     'user_id'  => $user_id,
@@ -959,6 +1069,12 @@ class AuditLog implements Module {
                 }
                 return sprintf( /* translators: %s: user label. */ __('The login lockout for %s was lifted by an administrator.', 'sitefort'), $u );
 
+            // Published content
+            case 'Content Changed':
+            case 'Unauthorized Content Change':
+            case 'Unauthenticated Content Change':
+                return self::content_change_message( $event, $details );
+
             // Audit
             case 'Audit Log Cleared':
                 return __('The audit log was cleared.', 'sitefort');
@@ -1018,6 +1134,140 @@ class AuditLog implements Module {
                     $parts[] = $key . ': ' . $val_str;
                 }
                 return implode( ' · ', $parts );
+        }
+    }
+
+    private static function content_change_message( string $event, array $details ): string {
+        if ( ! empty( $details['more'] ) ) {
+            $more = (int) $details['more'];
+            return sprintf( /* translators: %d: number of content changes. */ _n( '%d more change to published content in the same request was not recorded individually.', '%d more changes to published content in the same request were not recorded individually.', $more, 'sitefort' ), $more );
+        }
+
+        $title = isset( $details['title'] ) && is_string( $details['title'] ) && '' !== trim( $details['title'] ) ? trim( $details['title'] ) : __( '(no title)', 'sitefort' );
+        $type  = self::content_type_label( (string) ( $details['post_type'] ?? '' ) );
+
+        switch ( (string) ( $details['action'] ?? '' ) ) {
+            case 'published':
+                $message = sprintf( /* translators: 1: content title, 2: content type, such as page. */ __( '"%1$s" (%2$s) was published.', 'sitefort' ), $title, $type );
+                break;
+            case 'unpublished':
+                $message = sprintf( /* translators: 1: content title, 2: content type, such as page. */ __( '"%1$s" (%2$s) was unpublished.', 'sitefort' ), $title, $type );
+                break;
+            case 'trashed':
+                $message = sprintf( /* translators: 1: content title, 2: content type, such as page. */ __( '"%1$s" (%2$s) was moved to the trash.', 'sitefort' ), $title, $type );
+                break;
+            case 'restored':
+                $message = sprintf( /* translators: 1: content title, 2: content type, such as page. */ __( '"%1$s" (%2$s) was restored from the trash.', 'sitefort' ), $title, $type );
+                break;
+            case 'deleted':
+                $message = sprintf( /* translators: 1: content title, 2: content type, such as page. */ __( '"%1$s" (%2$s) was permanently deleted.', 'sitefort' ), $title, $type );
+                break;
+            default:
+                $message = sprintf( /* translators: 1: content title, 2: content type, such as page. */ __( '"%1$s" (%2$s) was updated.', 'sitefort' ), $title, $type );
+        }
+
+        $fields = array_filter(
+            array_map( [ self::class, 'content_field_label' ], array_diff( (array) ( $details['changed'] ?? [] ), [ 'status' ] ) )
+        );
+        if ( ! empty( $fields ) && in_array( (string) ( $details['action'] ?? '' ), [ 'updated', 'published', 'unpublished' ], true ) ) {
+            $message = sprintf( /* translators: 1: content change sentence, 2: comma-separated changed fields. */ __( '%1$s Changed: %2$s.', 'sitefort' ), $message, implode( ', ', $fields ) );
+        }
+
+        $ran_as = isset( $details['ran_as'] ) && is_string( $details['ran_as'] ) ? $details['ran_as'] : '';
+        if ( 'Unauthenticated Content Change' === $event ) {
+            return '' !== $ran_as
+                ? sprintf( /* translators: 1: content change sentence, 2: username the request switched to. */ __( '%1$s No user was signed in. The change was saved as "%2$s".', 'sitefort' ), $message, $ran_as )
+                : sprintf( /* translators: %s: content change sentence. */ __( '%s No user was signed in.', 'sitefort' ), $message );
+        }
+
+        if ( 'Unauthorized Content Change' === $event ) {
+            $missing = wp_sprintf( '%l', array_unique( array_map( [ self::class, 'capability_label' ], array_filter( (array) ( $details['missing_caps'] ?? [] ), 'is_string' ) ) ) );
+            $missing = '' !== $missing ? $missing : self::capability_label( 'edit_post' );
+            return '' !== $ran_as
+                ? sprintf( /* translators: 1: content change sentence, 2: list of missing permissions, such as "publish content", 3: username the request switched to. */ __( '%1$s This user is not allowed to %2$s. The change was saved as "%3$s".', 'sitefort' ), $message, $missing, $ran_as )
+                : sprintf( /* translators: 1: content change sentence, 2: list of missing permissions, such as "publish content". */ __( '%1$s This user is not allowed to %2$s.', 'sitefort' ), $message, $missing );
+        }
+
+        return $message;
+    }
+
+    private static function content_type_label( string $post_type ): string {
+        switch ( $post_type ) {
+            case 'post':
+                return __( 'post', 'sitefort' );
+            case 'page':
+                return __( 'page', 'sitefort' );
+            case 'wp_template':
+                return __( 'template', 'sitefort' );
+            case 'wp_template_part':
+                return __( 'template part', 'sitefort' );
+            case 'wp_block':
+                return __( 'pattern', 'sitefort' );
+            case 'wp_navigation':
+                return __( 'navigation menu', 'sitefort' );
+        }
+
+        $object = get_post_type_object( $post_type );
+        return $object ? (string) $object->labels->singular_name : $post_type;
+    }
+
+    private static function content_field_label( $field ): string {
+        switch ( $field ) {
+            case 'title':
+                return __( 'title', 'sitefort' );
+            case 'content':
+                return __( 'content', 'sitefort' );
+            case 'excerpt':
+                return __( 'excerpt', 'sitefort' );
+            case 'author':
+                return __( 'author', 'sitefort' );
+            case 'slug':
+                return __( 'URL slug', 'sitefort' );
+            case 'password':
+                return __( 'password protection', 'sitefort' );
+            case 'parent':
+                return __( 'parent page', 'sitefort' );
+            case 'date':
+                return __( 'publish date', 'sitefort' );
+            case 'type':
+                return __( 'content type', 'sitefort' );
+            default:
+                return '';
+        }
+    }
+
+    private static function capability_label( string $cap ): string {
+        $prefix = '';
+        foreach ( [ 'edit_others_', 'edit_published_', 'edit_private_', 'delete_others_', 'delete_published_', 'delete_private_', 'publish_', 'edit_theme_options', 'delete_', 'edit_' ] as $candidate ) {
+            if ( str_starts_with( $cap, $candidate ) ) {
+                $prefix = $candidate;
+                break;
+            }
+        }
+
+        switch ( $prefix ) {
+            case 'edit_others_':
+                return __( 'edit other authors\' content', 'sitefort' );
+            case 'edit_published_':
+                return __( 'edit published content', 'sitefort' );
+            case 'edit_private_':
+                return __( 'edit private content', 'sitefort' );
+            case 'delete_others_':
+                return __( 'delete other authors\' content', 'sitefort' );
+            case 'delete_published_':
+                return __( 'delete published content', 'sitefort' );
+            case 'delete_private_':
+                return __( 'delete private content', 'sitefort' );
+            case 'publish_':
+                return __( 'publish content', 'sitefort' );
+            case 'edit_theme_options':
+                return __( 'edit templates and menus', 'sitefort' );
+            case 'delete_':
+                return __( 'delete content', 'sitefort' );
+            case 'edit_':
+                return __( 'edit content', 'sitefort' );
+            default:
+                return $cap;
         }
     }
 
@@ -1131,17 +1381,17 @@ class AuditLog implements Module {
      *
      * @return bool True on success.
      */
-    private static function write_to_database( string $event, array $details, string $severity, string $category, int $user_id, string $ip ): bool {
+    private static function write_to_database( string $event, string $message, array $meta, string $severity, string $category, int $user_id, string $ip ): bool {
         global $wpdb;
         $table = InstallationScope::table_prefix() . self::TABLE_NAME;
         $row = [
             'event'      => $event,
-            'message'    => self::build_message( $event, $details ),
+            'message'    => $message,
             'user_id'    => $user_id,
             'ip_address' => $ip,
             'level'      => $severity,
             'category'   => $category,
-            'meta'       => wp_json_encode( $details ),
+            'meta'       => wp_json_encode( $meta ),
             'created_at' => time(),
         ];
 
@@ -1754,33 +2004,9 @@ class AuditLog implements Module {
     private static function build_privileged_event_context( int $target_user_id ): array {
         $actor = wp_get_current_user();
         $actor_id = $actor && $actor->exists() ? (int) $actor->ID : 0;
-        $channel = self::detect_request_channel();
-        $request_uri = sanitize_text_field( (string) wp_unslash( $_SERVER['REQUEST_URI'] ?? '' ) );
-        $path = '';
-        $query_keys = [];
-
-        if ( $request_uri !== '' ) {
-            $parsed_path = wp_parse_url( $request_uri, PHP_URL_PATH );
-            $path = is_string( $parsed_path ) ? sanitize_text_field( substr( $parsed_path, 0, 160 ) ) : '';
-            $query = wp_parse_url( $request_uri, PHP_URL_QUERY );
-            if ( is_string( $query ) && $query !== '' ) {
-                parse_str( $query, $query_args );
-                if ( is_array( $query_args ) ) {
-                    $query_keys = array_slice(
-                        array_values(
-                            array_filter(
-                                array_map( 'sanitize_key', array_keys( $query_args ) ),
-                                static fn( string $key ): bool => $key !== ''
-                            )
-                        ),
-                        0,
-                        20
-                    );
-                }
-            }
-        }
-
-        $method = sanitize_key( (string) wp_unslash( $_SERVER['REQUEST_METHOD'] ?? '' ) );
+        $channel = AuditContext::channel();
+        $query_keys = AuditContext::query_keys();
+        $method = AuditContext::method();
         $flags = [];
         if ( $actor_id <= 0 ) {
             $flags[] = 'unauthenticated_actor';
@@ -1800,31 +2026,11 @@ class AuditLog implements Module {
             'blog_id'       => (int) get_current_blog_id(),
             'channel'       => $channel,
             'method'        => $method,
-            'request_path'  => $path,
+            'request_path'  => AuditContext::path(),
             'query_keys'    => $query_keys,
             'context_flags' => array_values( array_unique( $flags ) ),
             'target_exists' => get_userdata( $target_user_id ) instanceof \WP_User,
         ];
-    }
-
-    private static function detect_request_channel(): string {
-        if ( defined( 'WP_CLI' ) && WP_CLI ) {
-            return 'cli';
-        }
-        if ( function_exists( 'wp_doing_cron' ) && wp_doing_cron() ) {
-            return 'cron';
-        }
-        if ( function_exists( 'wp_doing_ajax' ) && wp_doing_ajax() ) {
-            return 'ajax';
-        }
-        if ( defined( 'REST_REQUEST' ) && REST_REQUEST ) {
-            return 'rest';
-        }
-        if ( is_admin() ) {
-            return 'wp_admin';
-        }
-
-        return 'frontend';
     }
 
     private static function store_privileged_account_event( array $event ): void {

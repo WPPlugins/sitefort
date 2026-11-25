@@ -27,6 +27,7 @@
 	color: #a5b4fc !important;
 }
 div.sitefort-brand-notice {
+	clear: both;
 	display: flex;
 	align-items: center;
 	gap: 16px;
@@ -36,6 +37,9 @@ div.sitefort-brand-notice {
 	box-shadow: 0 1px 3px rgba(0, 0, 0, .08);
 	margin: 8px 20px 0 2px;
 	border-radius: 0 4px 4px 0;
+}
+div.sitefort-brand-notice.sitefort-brand-notice--error {
+	border-left-color: #dc2626;
 }
 .sitefort-brand-notice .sitefort-brand-notice-icon {
 	width: 22px;
@@ -94,37 +98,26 @@ div.sitefort-brand-notice {
 	height: 16px;
 	display: block;
 }
-.sitefort-plan-notice {
-	position: relative;
-	padding-right: 48px;
-}
-.sitefort-compatibility-notice .sitefort-compatibility-notice-content {
-	display: flex;
-	align-items: center;
-	justify-content: space-between;
-	gap: 16px;
-}
-.sitefort-compatibility-notice .sitefort-compatibility-notice-message {
-	flex: 1 1 auto;
-	margin: 0.75em 0;
-}
-.sitefort-compatibility-notice .sitefort-compatibility-notice-action {
-	flex: 0 0 auto;
-	margin: 0.75em 0 0.75em auto;
-}
 @media screen and (max-width: 782px) {
 	div.sitefort-brand-notice {
 		align-items: flex-start;
 		flex-wrap: wrap;
+		row-gap: 12px;
 		margin-right: 12px;
+	}
+	.sitefort-brand-notice .sitefort-brand-notice-body {
+		flex: 1 1 calc(100% - 78px);
 	}
 	.sitefort-brand-notice .sitefort-brand-notice-copy {
 		display: block;
 		margin: 4px 0 0;
 	}
-	.sitefort-compatibility-notice .sitefort-compatibility-notice-content {
-		align-items: flex-start;
-		flex-wrap: wrap;
+	.sitefort-brand-notice .sitefort-brand-notice-dismiss {
+		order: 1;
+	}
+	.sitefort-brand-notice .sitefort-brand-notice-action {
+		order: 2;
+		margin-left: 38px;
 	}
 }
 .sitefort-2fa-pill {

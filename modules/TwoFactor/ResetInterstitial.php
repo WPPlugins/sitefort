@@ -210,7 +210,7 @@ final class ResetInterstitial {
 	}
 
 	private static function delivery_failed(): WP_Error {
-		return new WP_Error( 'reset_email_failed', __( 'We couldn’t send the reset code. Try again shortly, or contact your site administrator.', 'sitefort' ) );
+		return new WP_Error( 'reset_email_failed', __( 'The reset code couldn’t be sent. Try again shortly, or contact the site administrator.', 'sitefort' ) );
 	}
 
 	public function handle_start(): void {

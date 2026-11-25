@@ -4,7 +4,7 @@ Tags: security, malware scanner, firewall, 2fa, vulnerability
 Requires at least: 6.0
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 2.1.3
+Stable tag: 2.1.4
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -268,6 +268,12 @@ Some SiteFort checks send loopback requests to the protected site's own public U
 
 == Changelog ==
 
+= 2.1.4 - 2026-11-23 =
+* The audit log flags changes to published content made without permission or with no user signed in.
+* Audit entries show how content changes were made and keep usernames after accounts are deleted.
+* The Audit Log page shows logging settings and warns when events are saved only to files.
+* Clearer scan, license and two-factor setup messages, including help with email delivery errors.
+
 = 2.1.3 - 2026-11-19 =
 * Two-factor policy changes now save automatically. No Save button needed.
 * Far fewer background requests to SiteFort Console for console enabled sites.
@@ -333,5 +339,5 @@ Some SiteFort checks send loopback requests to the protected site's own public U
 
 == Upgrade Notice ==
 
-= 2.1.3 =
-Exploit Protection keeps its rules offline and fully checks large requests. Fewer background requests to SiteFort Console.
+= 2.1.4 =
+Improved audit logging, clearer scan and setup messages, and updated German and Brazilian Portuguese translations.

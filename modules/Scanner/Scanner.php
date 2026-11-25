@@ -1682,6 +1682,7 @@ class Scanner extends Module {
         $cloud = \SiteFort\Modules\Cloud\Service\CloudSettings::get_all();
         $settings['cloud_connected'] = ! empty( $cloud['site_token'] ) && ! empty( $cloud['site_secret'] );
         $settings['cloud_key_error'] = ! empty( $cloud['_key_error'] );
+        $settings['cloud_link_revoked'] = ! $settings['cloud_connected'] && ! empty( $cloud['link_revoked'] );
         $settings['license_status'] = $settings['cloud_connected']
             ? sanitize_text_field( (string) ( $cloud['license_status'] ?? '' ) )
             : '';
@@ -1855,8 +1856,9 @@ class Scanner extends Module {
         $cloud_settings = \SiteFort\Modules\Cloud\Service\CloudSettings::get_all();
 	        if ( empty( $cloud_settings['site_token'] ) || empty( $cloud_settings['site_secret'] ) ) {
 	            wp_send_json_error( [
-	                'code'    => 'not_connected',
-	                'message' => __( 'This site is not connected to SiteFort Console. Go to Settings to connect.', 'sitefort' ),
+	                'code'         => 'not_connected',
+	                'message'      => __( 'Connect SiteFort in Settings to start scanning.', 'sitefort' ),
+	                'link_revoked' => ! empty( $cloud_settings['link_revoked'] ),
 	            ] );
 	            return;
 	        }
@@ -1910,9 +1912,10 @@ class Scanner extends Module {
             $this->persist_scanner_access_state( $access_state['status'], $access_state['message'], (int) ( $access_state['retry_after'] ?? 0 ) );
 
             wp_send_json_error( [
-                'message'     => $access_state['message'],
-                'code'        => $access_state['status'],
-                'retry_after' => (int) ( $access_state['retry_after'] ?? 0 ),
+                'message'      => $access_state['message'],
+                'code'         => $access_state['status'],
+                'retry_after'  => (int) ( $access_state['retry_after'] ?? 0 ),
+                'link_revoked' => ! empty( \SiteFort\Modules\Cloud\Service\CloudSettings::get_all()['link_revoked'] ),
             ] );
             return;
         }
@@ -2042,7 +2045,7 @@ class Scanner extends Module {
             'api_parse_error'   => __('Cloud service returned an unexpected response. Please try again in a few minutes.', 'sitefort'),
             'rate_limited'      => __('Too many requests. Please wait a moment before starting another scan.', 'sitefort'),
             'http_exception'    => __('Unable to reach the cloud service. Please check your server\'s internet connectivity.', 'sitefort'),
-            'credits_exhausted' => __('Deep threat analysis credits are exhausted for this period. Hash checks and other scanner checks can continue.', 'sitefort'),
+            'credits_exhausted' => __('Cloud malware analysis is unavailable. Review the cloud analysis notice for details.', 'sitefort'),
             'service_inactive'  => __('Cloud services are disabled for this site. Contact support to restore access.', 'sitefort'),
         ];
 

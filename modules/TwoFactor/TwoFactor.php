@@ -15,6 +15,7 @@ use SiteFort\Includes\Interfaces\Module;
 use SiteFort\Includes\Module_Loader;
 use SiteFort\Includes\RequestInput;
 use SiteFort\Includes\InstallationScope;
+use SiteFort\Modules\WhiteLabel\WhiteLabel;
 
 /** Two-factor authentication module controller. */
 class TwoFactor implements Module {
@@ -330,43 +331,31 @@ class TwoFactor implements Module {
 			return;
 		}
 
-		$deadline        = EnrollmentStatus::ensure_deadline( $user->ID, $this->settings );
-		$remaining       = max( 0, (int) ceil( ( $deadline - time() ) / DAY_IN_SECONDS ) );
-		$remaining_count = absint( $remaining );
-		$profile_url     = get_edit_profile_url( $user->ID ) . '#sitefort-2fa-setup';
+		$deadline    = EnrollmentStatus::ensure_deadline( $user->ID, $this->settings );
+		$remaining   = max( 0, (int) ceil( ( $deadline - time() ) / DAY_IN_SECONDS ) );
+		$profile_url = get_edit_profile_url( $user->ID ) . '#sitefort-2fa-setup';
+		$title       = __( 'Two-factor authentication required', 'sitefort' );
 
-		if ( $remaining > 0 ) :
-			?>
-			<div class="notice notice-warning is-dismissible">
-				<p>
-					<strong><?php esc_html_e( 'SiteFort:', 'sitefort' ); ?></strong>
-					<?php
-						echo esc_html(
-							sprintf(
-								/* translators: %d: number of days remaining */
-								_n(
-									'Your account role requires two-factor authentication. You have %d day left to set it up.',
-									'Your account role requires two-factor authentication. You have %d days left to set it up.',
-									$remaining_count,
-									'sitefort'
-								),
-								$remaining_count
-							)
-						);
-					?>
-					<a href="<?php echo esc_url( $profile_url ); ?>"><?php esc_html_e( 'Set up 2FA now', 'sitefort' ); ?></a>
-				</p>
-			</div>
-		<?php else : ?>
-			<div class="notice notice-error">
-				<p>
-					<strong><?php esc_html_e( 'SiteFort:', 'sitefort' ); ?></strong>
-					<?php esc_html_e( 'Two-factor authentication is required for your account. Please set it up now to continue using the site.', 'sitefort' ); ?>
-					<a href="<?php echo esc_url( $profile_url ); ?>"><?php esc_html_e( 'Set up 2FA', 'sitefort' ); ?></a>
-				</p>
-			</div>
-			<?php
-		endif;
+		if ( $remaining > 0 ) {
+			WhiteLabel::render_notice( [
+				'title'   => $title,
+				'copy'    => sprintf(
+					/* translators: %d: number of days left to set up two-factor authentication. */
+					_n( 'You have %d day left to set up two-factor authentication.', 'You have %d days left to set up two-factor authentication.', $remaining, 'sitefort' ),
+					$remaining
+				),
+				'action'  => [ 'label' => __( 'Set up 2FA', 'sitefort' ), 'url' => $profile_url ],
+				'dismiss' => [],
+			] );
+			return;
+		}
+
+		WhiteLabel::render_notice( [
+			'title'  => $title,
+			'copy'   => __( 'Your setup deadline has passed. Complete two-factor authentication setup to restore full access to WordPress admin.', 'sitefort' ),
+			'action' => [ 'label' => __( 'Set up 2FA', 'sitefort' ), 'url' => $profile_url ],
+			'tone'   => 'error',
+		] );
 	}
 
 	public function render_profile_section( \WP_User $user ): void {

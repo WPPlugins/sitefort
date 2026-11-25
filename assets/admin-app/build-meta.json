@@ -1,5 +1,5 @@
 {
-  "buildVersion": "2.1.3",
+  "buildVersion": "2.1.4",
   "style": "style.css",
   "entries": {
     "dashboard": "pages/dashboard.js",

@@ -455,8 +455,6 @@ class TwoFactorApi {
 			if ( is_wp_error( $setup_error ) ) {
 				return $setup_error;
 			}
-			$code_recent = EmailOTPProvider::has_recent_authenticated_code( $user_id );
-			$sent        = EmailOTPProvider::send_setup_code( $user_id );
 		} else {
 			$row = EnrollmentStore::get_row( $user_id );
 			if ( ! EnrollmentStore::is_enrolled( $row ) ) {
@@ -471,16 +469,13 @@ class TwoFactorApi {
 			if ( is_wp_error( $pw_error ) ) {
 				return $pw_error;
 			}
-
-			$code_recent = EmailOTPProvider::has_recent_authenticated_code( $user_id, 'account' );
-			$sent        = EmailOTPProvider::send_account_action_code( $user_id );
 		}
-		if ( ! $sent ) {
-			return new WP_Error(
-				'sitefort_2fa_email_failed',
-				__( 'The verification email couldn’t be sent. Try again or contact your site administrator.', 'sitefort' ),
-				[ 'status' => 500 ]
-			);
+
+		$email_context = 'setup' === $context ? 'setup' : 'account';
+		$code_recent   = EmailOTPProvider::has_recent_authenticated_code( $user_id, $email_context );
+		$sent          = EmailOTPProvider::send_authenticated_code( $user_id, $email_context );
+		if ( is_wp_error( $sent ) ) {
+			return $sent;
 		}
 
 		return new WP_REST_Response( [
@@ -564,13 +559,12 @@ class TwoFactorApi {
 			);
 		}
 
-		if ( 'email' === $method && ! EmailOTPProvider::send_setup_code( $user_id ) ) {
-			EnrollmentStore::clear_pending( $user_id );
-			return new WP_Error(
-				'sitefort_2fa_email_failed',
-				__( 'The verification email couldn’t be sent. Try again or contact your site administrator.', 'sitefort' ),
-				[ 'status' => 500 ]
-			);
+		if ( 'email' === $method ) {
+			$sent = EmailOTPProvider::send_authenticated_code( $user_id, 'setup' );
+			if ( is_wp_error( $sent ) ) {
+				EnrollmentStore::clear_pending( $user_id );
+				return $sent;
+			}
 		}
 
 		return new WP_REST_Response( $response, 200 );

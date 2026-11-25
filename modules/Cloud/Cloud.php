@@ -1021,6 +1021,7 @@ class Cloud implements Module {
     private function wp_error_to_payload( \WP_Error $error ): array {
         $data = $error->get_error_data();
         $payload = [
+            'code'    => (string) $error->get_error_code(),
             'message' => $error->get_error_message(),
         ];
         if ( is_array( $data ) ) {

@@ -10,6 +10,7 @@ use SiteFort\Includes\RequestInput;
 use SiteFort\Modules\Firewall\FirewallConfigService;
 use SiteFort\Modules\Hardening\Hardening;
 use SiteFort\Includes\InstallationScope;
+use SiteFort\Modules\WhiteLabel\WhiteLabel;
 
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;
@@ -341,6 +342,7 @@ class Admin {
 			'dismissed'          => $this->is_setup_done(),
 		];
 		$localize_data['licenseStatus'] = $effective_license_status;
+		$localize_data['cloudLinkRevoked'] = ! $cloud_has_creds && ! empty( $cloud_all['link_revoked'] );
 		$localize_data['licensePlan']   = (string) ( $cloud_all['license_plan'] ?? 'free' );
 		$localize_data['siteMigration'] = [
 			'status'         => sanitize_text_field( (string) ( $cloud_all['migration_status'] ?? 'none' ) ),
@@ -541,7 +543,7 @@ class Admin {
 		if ( InstallationScope::is_network_installation() ) {
 			echo '<div class="notice notice-info inline"><p>' . esc_html__( 'SiteFort protects this WordPress installation with shared security settings, account protection and one cloud connection. Changes affect every participating network and site.', 'sitefort' ) . '</p></div>';
 		}
-		$name = \SiteFort\Modules\WhiteLabel\WhiteLabel::plugin_display_name();
+		$name = WhiteLabel::plugin_display_name();
 		$loading_label = sprintf(
 			/* translators: %s: plugin name shown while the admin app is loading. */
 			__( 'Loading %s...', 'sitefort' ),
@@ -561,10 +563,6 @@ class Admin {
 		'</div></div>';
 	}
 
-	/**
-	 * Setup is done once the wizard is finished or closed. Connecting an account no longer
-	 * counts, since the account step is optional and comes last.
-	 */
 	/** Setup is complete once the wizard is finished or a license is activated. */
 	private function is_setup_done(): bool {
 		$state = \SiteFort\Includes\SettingsStore::COL_STATE;
@@ -583,88 +581,22 @@ class Admin {
 		return $activated;
 	}
 
-	/**
-	 * Resolve setup notice data, or null when the notice should not render.
-	 *
-	 * @return array{plugin_name:string,setup_url:string,nonce:string,ajax_url:string}|null
-	 */
-	private function get_setup_notice_context(): ?array {
-		if ( ! Capabilities::can_manage_plugin() ) {
-			return null;
-		}
-
-		if ( $this->is_sitefort_admin_page() ) {
-			return null;
-		}
-
-		if ( $this->is_setup_done() ) {
-			return null;
-		}
-
-		$user_id = get_current_user_id();
-		if ( get_user_meta( $user_id, 'sitefort_setup_notice_dismissed', true ) === '1' ) {
-			return null;
-		}
-
-		return [
-			'plugin_name' => \SiteFort\Modules\WhiteLabel\WhiteLabel::plugin_display_name(),
-			'setup_url'   => InstallationScope::admin_url( 'admin.php?page=' . $this->plugin_name ),
-			'nonce'       => wp_create_nonce( 'sitefort_dismiss_notice' ),
-			'ajax_url'    => admin_url( 'admin-ajax.php' ),
-		];
-	}
-
-	/**
-	 * Render the setup notice banner on all admin pages when setup is incomplete.
-	 *
-	 * Shown to plugin administrators on non-SiteFort pages until the site is
-	 * connected and licensed, or the user dismisses it.
-	 */
 	public function render_setup_notice(): void {
-		$notice_context = $this->get_setup_notice_context();
-		if ( $notice_context === null ) {
+		if ( ! Capabilities::can_manage_plugin() || $this->is_sitefort_admin_page() || $this->is_setup_done()
+			|| get_user_meta( get_current_user_id(), 'sitefort_setup_notice_dismissed', true ) === '1' ) {
 			return;
 		}
 
-		$plugin_name = $notice_context['plugin_name'];
-		$setup_url   = $notice_context['setup_url'];
-		$nonce       = $notice_context['nonce'];
-		$ajax_url    = $notice_context['ajax_url'];
-		?>
-		<div id="sitefort-setup-notice"
-			class="sitefort-brand-notice"
-			data-nonce="<?php echo esc_attr( $nonce ); ?>"
-			data-ajax-url="<?php echo esc_url( $ajax_url ); ?>">
-
-		<?php echo \SiteFort\Modules\WhiteLabel\WhiteLabel::brand_mark_svg( 'sitefort-brand-notice-icon' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- static SVG, class escaped inside ?>
-
-		<div class="sitefort-brand-notice-body">
-			<span class="sitefort-brand-notice-title"><?php echo esc_html( $plugin_name ); ?> <?php esc_html_e( 'setup is not finished', 'sitefort' ); ?></span>
-			<span class="sitefort-brand-notice-copy"><?php esc_html_e( 'Finish setup to apply hardening and review firewall protection. No account is needed.', 'sitefort' ); ?></span>
-		</div>
-
-		<a href="<?php echo esc_url( $setup_url ); ?>"
-			class="sitefort-brand-notice-action">
-			<?php esc_html_e( 'Complete Setup', 'sitefort' ); ?>
-		</a>
-
-		<button id="sitefort-dismiss-notice"
-			aria-label="<?php esc_attr_e( 'Dismiss', 'sitefort' ); ?>"
-			class="sitefort-brand-notice-dismiss"
-			data-sitefort-dismiss-notice>
-			<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" class="sitefort-brand-notice-dismiss-icon" aria-hidden="true">
-				<path d="M6.28 5.22a.75.75 0 0 0-1.06 1.06L8.94 10l-3.72 3.72a.75.75 0 1 0 1.06 1.06L10 11.06l3.72 3.72a.75.75 0 1 0 1.06-1.06L11.06 10l3.72-3.72a.75.75 0 0 0-1.06-1.06L10 8.94 6.28 5.22Z" />
-			</svg>
-		</button>
-	</div>
-	<?php
+		WhiteLabel::render_notice( [
+			'title'   => WhiteLabel::plugin_display_name() . ' ' . __( 'setup is not finished', 'sitefort' ),
+			'copy'    => __( 'Finish setup to apply hardening and review firewall protection. No account is needed.', 'sitefort' ),
+			'action'  => [ 'label' => __( 'Complete Setup', 'sitefort' ), 'url' => InstallationScope::admin_url( 'admin.php?page=' . $this->plugin_name ) ],
+			'dismiss' => [ 'action' => 'sitefort_dismiss_setup_notice', 'nonce' => wp_create_nonce( 'sitefort_dismiss_notice' ) ],
+		] );
 	}
 
-	/**
-	 * AJAX handler: dismiss the setup notice for the current user.
-	 */
 	public function dismiss_setup_notice_ajax(): void {
-		if ( ! check_ajax_referer( 'sitefort_dismiss_notice', 'nonce', false ) ) {
+		if ( ! check_ajax_referer( 'sitefort_dismiss_notice', false, false ) ) {
 			wp_die( -1 );
 		}
 		if ( ! Capabilities::can_manage_plugin() ) {

@@ -5,6 +5,7 @@ body.sitefort-admin-screen #wpbody-content > .update-nag,
 body.sitefort-admin-screen #wpbody-content > .fs-notice,
 body.sitefort-admin-screen #wpbody-content > #message,
 body.sitefort-admin-screen #wpbody-content > div[class*="notice-"],
+body.sitefort-admin-screen #wpbody-content > .sitefort-brand-notice,
 body.sitefort-admin-screen #wpbody-content > .wrap > .notice,
 body.sitefort-admin-screen #wpbody-content > .wrap > .updated,
 body.sitefort-admin-screen #wpbody-content > .wrap > .error,
@@ -15,9 +16,8 @@ body.sitefort-admin-screen #wpbody-content > .wrap > div[class*="notice-"],
 body.sitefort-admin-screen .sitefort-admin-notice-hidden {
 	display: none !important;
 }
-body.sitefort-admin-screen #wpbody-content > div.notice.sitefort-compatibility-notice,
-body.sitefort-admin-screen #wpbody-content > .wrap > div.notice.sitefort-compatibility-notice {
-	display: block !important;
+body.sitefort-admin-screen #wpbody-content > div.sitefort-compatibility-notice {
+	display: flex !important;
 }
 #sitefort-admin-app .sitefort-admin-loading {
 	display: flex;

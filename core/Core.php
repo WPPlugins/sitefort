@@ -11,6 +11,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 use SiteFort\Core\Database\MigrationManager;
 use SiteFort\Includes\Module_Loader;
 use SiteFort\Includes\InstallationScope;
+use SiteFort\Modules\WhiteLabel\WhiteLabel;
 
 /**
  * Coordinates runtime bootstrap, schema readiness, admin hooks, and modules.
@@ -49,14 +50,20 @@ class Core {
 					$message = is_array( $state ) && ! empty( $state['message'] )
 						? (string) $state['message']
 						: __( 'Activate SiteFort on the primary network to complete the shared storage upgrade.', 'sitefort' );
-					echo '<div class="notice notice-warning"><p>' . esc_html__( 'SiteFort is using existing per-site protection while its shared storage upgrade is pending.', 'sitefort' ) . ' ' . esc_html( $message ) . '</p></div>';
+					WhiteLabel::render_notice( [
+						'title' => __( 'SiteFort is using existing per-site protection while its shared storage upgrade is pending.', 'sitefort' ),
+						'copy'  => $message,
+					] );
 				}
 			} );
 		} elseif ( is_multisite() && (int) get_current_network_id() !== (int) get_main_network_id()
 			&& ! isset( get_network_option( get_main_network_id(), 'active_sitewide_plugins', [] )[ plugin_basename( SITEFORT_PLUGIN_FILE ) ] ) ) {
 			add_action( 'network_admin_notices', static function (): void {
 				if ( current_user_can( 'manage_network_plugins' ) ) {
-					echo '<div class="notice notice-warning"><p>' . esc_html__( 'SiteFort is not active on the primary network. Scans, cloud sync and scheduled maintenance are paused until it is reactivated there.', 'sitefort' ) . '</p></div>';
+					WhiteLabel::render_notice( [
+						'title' => __( 'SiteFort is not active on the primary network', 'sitefort' ),
+						'copy'  => __( 'Scans, cloud sync and scheduled maintenance are paused until it is reactivated there.', 'sitefort' ),
+					] );
 				}
 			} );
 		}

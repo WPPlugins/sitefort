@@ -271,7 +271,7 @@ final class SetupInterstitial {
 
 	private static function alert( string $error ): void {
 		$messages = [
-			'email_failed' => __( 'We couldn\'t send the email. Try again shortly.', 'sitefort' ),
+			'email_failed' => __( 'The verification code couldn’t be sent. Try again shortly.', 'sitefort' ),
 			'start_failed' => __( 'Setup couldn\'t start with that method. Try again or choose another method.', 'sitefort' ),
 			'unavailable'  => __( 'Setup is temporarily unavailable. Try again shortly.', 'sitefort' ),
 			'nonce'        => __( 'This request could not be validated. Try again.', 'sitefort' ),

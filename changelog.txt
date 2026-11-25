@@ -1,4 +1,11 @@
 == Changelog ==
+
+= 2.1.4 - 2026-11-23 =
+* The audit log flags changes to published content made without permission or with no user signed in.
+* Audit entries show how content changes were made and keep usernames after accounts are deleted.
+* The Audit Log page shows logging settings and warns when events are saved only to files.
+* Clearer scan, license and two-factor setup messages, including help with email delivery errors.
+
 = 2.1.3 - 2026-11-19 =
 * Two-factor policy changes now save automatically. No Save button needed.
 * Far fewer background requests to SiteFort Console for console enabled sites.

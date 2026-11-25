@@ -5,6 +5,9 @@ declare(strict_types=1);
 namespace SiteFort\Modules\Scanner\Queue;
 
 use SiteFort\Modules\Cloud\Services\CloudScanner;
+use SiteFort\Modules\Cloud\License\LicenseManager;
+use SiteFort\Modules\Cloud\SecureApi;
+use SiteFort\Modules\Cloud\Service\CloudSettings;
 use SiteFort\Includes\SiteFortKeyManager;
 use SiteFort\Includes\InstallationScope;
 
@@ -19,6 +22,7 @@ class ScanWorker {
 	private const ADMISSION_FINISH_MAX_ATTEMPTS = 5;
 	private const ADMISSION_HEARTBEAT_RETRY_BASE = MINUTE_IN_SECONDS;
 	private const ADMISSION_HEARTBEAT_RETRY_MAX = 5 * MINUTE_IN_SECONDS;
+	private const LINK_RECHECK_TRANSIENT_PREFIX = 'sitefort_scan_link_recheck_';
 
 	const AJAX_ACTION = 'sitefort_scan_worker';
 
@@ -268,6 +272,13 @@ class ScanWorker {
 			);
 		}
 		if ( in_array( $status, [ 403, 409 ], true ) && '' !== $public_code ) {
+			if ( 'authentication_failed' === $public_code && self::link_revoked() ) {
+				return new \WP_Error(
+					'not_connected',
+					__( 'This site is no longer connected to SiteFort. Reconnect it in Settings.', 'sitefort' ),
+					[ 'status' => $status ]
+				);
+			}
 			return new \WP_Error(
 				$public_code,
 				self::admission_error_message( $public_code, false ),
@@ -287,6 +298,19 @@ class ScanWorker {
 		return $error;
 	}
 
+	private static function link_revoked(): bool {
+		$settings = CloudSettings::get_all();
+		// Per-token key so a reconnected site is rechecked at once.
+		$key = self::LINK_RECHECK_TRANSIENT_PREFIX . substr( hash( 'sha256', (string) ( $settings['site_token'] ?? '' ) ), 0, 16 );
+		if ( ! InstallationScope::get_transient( $key ) ) {
+			InstallationScope::set_transient( $key, 1, 5 * MINUTE_IN_SECONDS );
+			( new LicenseManager( $settings ) )->check_status( SecureApi::SCANNER_WORKER_TIMEOUT_SECONDS, 1 );
+			$settings = CloudSettings::get_all();
+		}
+
+		return empty( $settings['site_token'] ) || empty( $settings['site_secret'] );
+	}
+
 	public static function is_retryable_admission_error( \WP_Error $error ): bool {
 		$code = (string) $error->get_error_code();
 		if ( in_array( $code, [ 'scan_deferred', 'scan_session_state_unavailable', 'service_unavailable', 'api_server_error', 'http_exception', 'http_request_failed', 'rate_limited' ], true ) ) {
@@ -300,6 +324,9 @@ class ScanWorker {
 	private static function admission_error_message( string $code, bool $deferred ): string {
 		if ( in_array( $code, [ 'license_required', 'scheduled_scan_not_entitled' ], true ) ) {
 			return __('Scheduled scans require an active Pro license.', 'sitefort');
+		}
+		if ( 'authentication_failed' === $code ) {
+			return __('SiteFort couldn’t verify this site. Refresh your license in Settings. If the issue continues, contact support.', 'sitefort');
 		}
 		if ( $deferred ) {
 			return __('SiteFort cannot start the scan while the cloud service is temporarily unavailable. Please try again in a few minutes.', 'sitefort');

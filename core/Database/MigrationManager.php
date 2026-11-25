@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace SiteFort\Core\Database;
 
 use SiteFort\Includes\InstallationScope;
+use SiteFort\Modules\WhiteLabel\WhiteLabel;
 
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;
@@ -223,13 +224,20 @@ final class MigrationManager {
 			return;
 		}
 
-		$error = InstallationScope::get_option( self::LAST_ERROR_OPTION, null );
-		if ( ! is_array( $error ) || empty( $error['message'] ) ) {
+		$error = self::last_error();
+		if ( $error === null ) {
 			return;
 		}
 
-		$message = sanitize_text_field( (string) $error['message'] );
-		echo '<div class="notice notice-error"><p>SiteFort database migration failed: ' . esc_html( $message ) . '</p></div>';
+		WhiteLabel::render_notice( [
+			'title' => sprintf(
+				/* translators: %s: plugin name. */
+				__( '%s database migration failed', 'sitefort' ),
+				WhiteLabel::plugin_display_name()
+			),
+			'copy'  => sanitize_text_field( (string) $error['message'] ),
+			'tone'  => 'error',
+		] );
 	}
 
 	private static function should_run_inline(): bool {

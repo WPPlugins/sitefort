@@ -248,6 +248,7 @@ class CloudSettings {
             'console_gate_allowed' => false,
             'console_pending_request' => false,
             'console_last_request_at' => 0,
+            'link_revoked' => false,
             'pending_command_acks' => [],
         ];
     }
@@ -484,6 +485,7 @@ class CloudSettings {
         $normalized['console_gate_allowed'] = (bool) ( $normalized['console_gate_allowed'] ?? false );
         $normalized['console_pending_request'] = (bool) ( $normalized['console_pending_request'] ?? false );
         $normalized['console_last_request_at'] = absint( $normalized['console_last_request_at'] ?? 0 );
+        $normalized['link_revoked'] = (bool) ( $normalized['link_revoked'] ?? false );
 
         if ( ! is_array( $normalized['pending_command_acks'] ?? null ) ) {
             $normalized['pending_command_acks'] = [];

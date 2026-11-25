@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace SiteFort\Modules\Hardening\Compatibility;
 
 use SiteFort\Includes\Capabilities;
+use SiteFort\Modules\WhiteLabel\WhiteLabel;
 
 if ( ! defined( 'ABSPATH' ) ) {
     exit;
@@ -44,14 +45,12 @@ class ServerRulePluginConflictDetector {
             ),
             $plugin_label
         );
-        ?>
-        <div class="notice notice-warning sitefort-compatibility-notice">
-            <div class="sitefort-compatibility-notice-content">
-                <p class="sitefort-compatibility-notice-message"><strong><?php esc_html_e( 'SiteFort compatibility advisory:', 'sitefort' ); ?></strong> <?php echo esc_html( $message ); ?></p>
-                <p class="sitefort-compatibility-notice-action"><a class="button button-primary" href="<?php echo esc_url( $manage_url ); ?>"><?php esc_html_e( 'Manage Installed Plugins', 'sitefort' ); ?></a></p>
-            </div>
-        </div>
-        <?php
+        WhiteLabel::render_notice( [
+            'title'  => __( 'Security settings may overlap', 'sitefort' ),
+            'copy'   => $message,
+            'action' => [ 'label' => __( 'Manage Installed Plugins', 'sitefort' ), 'url' => $manage_url ],
+            'class'  => 'sitefort-compatibility-notice',
+        ] );
     }
 
     /**

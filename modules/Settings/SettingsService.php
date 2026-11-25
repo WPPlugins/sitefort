@@ -30,6 +30,9 @@ class SettingsService {
 	];
 	private const AUDIT_CONTEXT_KEYS = [
 		'audit_log_enabled',
+		'audit_log_storage',
+		'audit_log_level',
+		'data_retention_days',
 	];
 
 	/** @var SettingsProvider[] */

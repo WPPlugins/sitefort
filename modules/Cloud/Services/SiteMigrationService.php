@@ -8,7 +8,9 @@ if ( ! defined( 'ABSPATH' ) ) {
     exit;
 }
 
+use SiteFort\Includes\InstallationScope;
 use SiteFort\Modules\Cloud\Service\CloudSettings;
+use SiteFort\Modules\WhiteLabel\WhiteLabel;
 
 class SiteMigrationService {
     public static function render_admin_notice(): void {
@@ -25,23 +27,23 @@ class SiteMigrationService {
         $status = (string) ( $settings['migration_status'] ?? 'none' );
         $pending_url = (string) ( $settings['migration_pending_url'] ?? '' );
 
+        $plugin_page = InstallationScope::admin_url( 'admin.php?page=sitefort' );
         if ( $status === 'pending' ) {
-            echo '<div class="notice notice-warning"><p>';
-            echo esc_html( 'SiteFort detected that this site is running at a different address. Open the SiteFort plugin page to choose whether it should replace the previous site or be connected as a separate site.' );
-            if ( $pending_url !== '' ) {
-                echo ' ';
-                echo esc_html( sprintf( /* translators: %s: detected site URL. */ __('Detected URL: %s', 'sitefort'), $pending_url ) );
-            }
-            echo '</p></div>';
+            WhiteLabel::render_notice( [
+                'title'  => __( 'This website may have been moved or copied', 'sitefort' ),
+                'copy'   => __( 'Choose whether this site replaces the previous site or connects as a separate site.', 'sitefort' )
+                    . ( $pending_url !== '' ? ' ' . sprintf( /* translators: %s: detected site URL. */ __( 'Detected URL: %s', 'sitefort' ), $pending_url ) : '' ),
+                'action' => [ 'label' => __( 'Review site change', 'sitefort' ), 'url' => $plugin_page ],
+            ] );
             return;
         }
 
         if ( $status === 'approved_replace' ) {
-            echo '<div class="notice notice-warning"><p>';
-            echo esc_html( 'SiteFort is ready to complete this site replacement. Open the SiteFort plugin page to finish connecting this website to the replacement site record.' );
-            echo '</p></div>';
-            return;
+            WhiteLabel::render_notice( [
+                'title'  => __( 'Finish site replacement', 'sitefort' ),
+                'copy'   => __( 'Finish connecting this site as the replacement for your previous site.', 'sitefort' ),
+                'action' => [ 'label' => __( 'Complete replacement', 'sitefort' ), 'url' => $plugin_page ],
+            ] );
         }
-
     }
 }
