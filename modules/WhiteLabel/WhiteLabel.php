@@ -17,13 +17,6 @@ class WhiteLabel implements Module {
         $this->branding = self::get_active_branding();
     }
 
-    /**
-     * Sanitize a branding text value.
-     *
-     * @param mixed $value Raw text value.
-     * @param int   $max_length Maximum stored length.
-     * @return string
-     */
     public static function sanitize_brand_text( $value, int $max_length = 160 ): string {
         $value = sanitize_text_field( (string) $value );
         if ( function_exists( 'mb_substr' ) ) {
@@ -32,12 +25,6 @@ class WhiteLabel implements Module {
         return substr( $value, 0, $max_length );
     }
 
-    /**
-     * Sanitize a public branding URL.
-     *
-     * @param mixed $value Raw URL value.
-     * @return string
-     */
     public static function sanitize_brand_url( $value ): string {
         $url = trim( (string) $value );
         if ( '' === $url ) {
@@ -68,12 +55,6 @@ class WhiteLabel implements Module {
         return esc_url_raw( $url, [ 'https' ] );
     }
 
-    /**
-     * Normalize boolean values from JSON, import files, and options.
-     *
-     * @param mixed $value Raw boolean-like value.
-     * @return bool
-     */
     private static function normalize_brand_bool( $value ): bool {
         if ( is_bool( $value ) ) {
             return $value;
@@ -100,30 +81,7 @@ class WhiteLabel implements Module {
         return self::normalize_brand_compare( $value ) === 'sitefort security';
     }
 
-    private static function is_sitefort_default_branding( array $branding ): bool {
-        if ( self::normalize_brand_compare( (string) ( $branding['plugin_name'] ?? '' ) ) !== 'sitefort' ) {
-            return false;
-        }
-
-        $company_name = self::normalize_brand_compare( (string) ( $branding['company_name'] ?? '' ) );
-        if ( $company_name !== '' && $company_name !== 'sitefort security' ) {
-            return false;
-        }
-
-        foreach ( [ 'plugin_description', 'author_name', 'admin_footer_text', 'email_from_name', 'author_url', 'plugin_url', 'support_url' ] as $field ) {
-            if ( ! empty( $branding[ $field ] ) ) {
-                return false;
-            }
-        }
-
-        return empty( $branding['hide_attribution'] ) && empty( $branding['hide_plugin'] );
-    }
-
     private static function remove_vendor_brand_defaults( array $branding ): array {
-        if ( self::is_sitefort_default_branding( $branding ) ) {
-            return [];
-        }
-
         if ( isset( $branding['plugin_name'] ) && self::is_vendor_plugin_name( (string) $branding['plugin_name'] ) ) {
             unset( $branding['plugin_name'] );
         }
@@ -135,12 +93,7 @@ class WhiteLabel implements Module {
         return $branding;
     }
 
-    /**
-     * Normalize branding payloads before persistence.
-     *
-     * @param mixed $branding Raw branding payload.
-     * @return array<string,mixed>
-     */
+    /** @return array<string,mixed> */
     public static function normalize_branding( $branding ): array {
         if ( ! is_array( $branding ) ) {
             return [];
@@ -199,22 +152,7 @@ class WhiteLabel implements Module {
         return self::remove_vendor_brand_defaults( $clean_data );
     }
 
-    /**
-     * Sanitize persisted branding payloads.
-     *
-     * @param mixed $branding Raw branding payload.
-     * @return array<string,mixed>
-     */
-    private static function sanitize_branding( $branding ): array {
-        return self::normalize_branding( $branding );
-    }
-
-    /**
-     * Check whether stored license state may expose branding.
-     *
-     * @param array<string,mixed> $cloud_settings Stored cloud settings.
-     * @return bool
-     */
+    /** @param array<string,mixed> $cloud_settings */
     public static function license_allows_branding( array $cloud_settings ): bool {
         $status = strtolower( sanitize_key( (string) ( $cloud_settings['license_status'] ?? '' ) ) );
         $plan = strtolower( sanitize_key( (string) ( $cloud_settings['license_plan'] ?? 'free' ) ) );
@@ -227,11 +165,7 @@ class WhiteLabel implements Module {
             && $site_secret !== '';
     }
 
-    /**
-     * Return sanitized branding only when license state allows it.
-     *
-     * @return array<string,mixed>
-     */
+    /** @return array<string,mixed> */
     public static function get_active_branding(): array {
         if (
             ! class_exists( '\\SiteFort\\Modules\\Cloud\\Service\\CloudSettings' )
@@ -240,7 +174,7 @@ class WhiteLabel implements Module {
             return [];
         }
 
-        return self::sanitize_branding( SettingsStore::get( SettingsStore::COL_BRANDING ) );
+        return self::normalize_branding( SettingsStore::get( SettingsStore::COL_BRANDING ) );
     }
 
     public static function plugin_display_name(): string {
@@ -278,13 +212,7 @@ class WhiteLabel implements Module {
         echo '</div>';
     }
 
-    /**
-     * Synchronize persisted branding with license state.
-     *
-     * @param array<string,mixed> $cloud_settings Stored cloud settings after hydration.
-     * @param mixed              $branding_data Raw branding payload from Console.
-     * @param bool               $branding_present Whether Console included branding.
-     */
+    /** @param array<string,mixed> $cloud_settings */
     public static function sync_for_license_state( array $cloud_settings, $branding_data = null, bool $branding_present = false ): void {
         if ( ! self::license_allows_branding( $cloud_settings ) ) {
             if ( ! empty( SettingsStore::get( SettingsStore::COL_BRANDING ) ) ) {
@@ -340,12 +268,6 @@ class WhiteLabel implements Module {
         return $text;
     }
 
-    /**
-     * Override plugin metadata on the Plugins page.
-     *
-     * @param array $plugins
-     * @return array
-     */
     public function override_plugin_metadata( $plugins ) {
         $plugin_file = '';
         foreach ( [ 'sitefort/sitefort.php' ] as $candidate ) {
@@ -369,7 +291,6 @@ class WhiteLabel implements Module {
 
         $b = $this->branding;
 
-        // Text fields: escaped for display.
         $text_map = [
             'plugin_name'        => [ 'Name', 'Title' ],
             'plugin_description' => [ 'Description' ],
@@ -383,7 +304,6 @@ class WhiteLabel implements Module {
             }
         }
 
-        // URL fields: escaped as URLs.
         $url_map = [
             'author_url' => 'AuthorURI',
             'plugin_url' => 'PluginURI',
@@ -397,12 +317,6 @@ class WhiteLabel implements Module {
         return $plugins;
     }
 
-    /**
-     * Replace "SiteFort" in the browser admin title.
-     *
-     * @param string $admin_title
-     * @return string
-     */
     public function override_admin_title( $admin_title ) {
         $screen = get_current_screen();
         if ( ! $screen || strpos( $screen->id, 'sitefort' ) === false ) {
@@ -414,18 +328,8 @@ class WhiteLabel implements Module {
         }
         return $admin_title;
     }
-    
-    /**
-     * Persist sanitized branding data.
-     *
-     * @param mixed $branding_data Raw branding payload.
-     */
-    public static function update_settings( $branding_data ) {
-        if ( empty( $branding_data ) || ! is_array( $branding_data ) ) {
-            SettingsStore::save( SettingsStore::COL_BRANDING, [] );
-            return;
-        }
 
+    public static function update_settings( $branding_data ) {
         SettingsStore::save( SettingsStore::COL_BRANDING, self::normalize_branding( $branding_data ) );
     }
 }

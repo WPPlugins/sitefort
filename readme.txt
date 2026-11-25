@@ -4,7 +4,7 @@ Tags: security, malware scanner, firewall, 2fa, vulnerability
 Requires at least: 6.0
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 2.1.4
+Stable tag: 2.1.5
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -267,6 +267,10 @@ Optional integrations are not contacted unless they are enabled or used.
 Some SiteFort checks send loopback requests to the protected site's own public URL, including security-header and public-file exposure checks. These requests contact the protected site itself, not a third-party service.
 
 == Changelog ==
+
+= 2.1.5 - 2026-11-25 =
+* Fixed white-label logos not being used when the logo was the only branding set.
+* Fixed wide white-label logos looking squashed in lockout and firewall alert emails.
 
 = 2.1.4 - 2026-11-23 =
 * The audit log flags changes to published content made without permission or with no user signed in.

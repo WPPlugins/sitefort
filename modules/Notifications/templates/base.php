@@ -24,7 +24,8 @@ $sitefort_hide_attribution = ! empty( $data['hide_attribution'] );
 $sitefort_use_site_branding = 'plugin' !== ( $data['email_branding'] ?? 'site' );
 $sitefort_has_custom_brand = strcasecmp( $sitefort_brand_name, 'SiteFort' ) !== 0;
 $sitefort_brand_logo_url = ! empty( $data['logo_url'] ) ? esc_url( $data['logo_url'], [ 'https' ] ) : '';
-if ( ! $sitefort_use_site_branding && '' === $sitefort_brand_logo_url && ! $sitefort_hide_attribution && ! $sitefort_has_custom_brand && defined( 'SITEFORT_PLUGIN_URL' ) ) {
+$sitefort_has_custom_logo = '' !== $sitefort_brand_logo_url;
+if ( ! $sitefort_use_site_branding && ! $sitefort_has_custom_logo && ! $sitefort_hide_attribution && ! $sitefort_has_custom_brand && defined( 'SITEFORT_PLUGIN_URL' ) ) {
     // Use PNG for email compatibility and HTTPS for cron-generated URLs.
     $sitefort_brand_logo_url = set_url_scheme( SITEFORT_PLUGIN_URL . 'assets/images/icon-128x128.png', 'https' );
 }
@@ -139,6 +140,9 @@ $sitefort_show_company = $sitefort_company_name !== '' && ( ! $sitefort_hide_att
                         <?php endif; ?>
                         <p style="margin:0;font-size:18px;font-weight:700;letter-spacing:-0.01em;color:#0f172a;"><?php echo esc_html( $sitefort_site_name ); ?></p>
                     <?php endif; ?>
+                <?php elseif ( $sitefort_has_custom_logo ) : ?>
+                    <?php // Outlook ignores max-width and max-height, so it sizes from the height attribute. ?>
+                    <img src="<?php echo esc_url( $sitefort_brand_logo_url, [ 'https' ] ); ?>" height="58" style="display:block;width:auto;height:auto;max-width:200px;max-height:58px;margin:0 auto;border:0;" alt="<?php echo esc_attr( $sitefort_brand_name ); ?>" />
                 <?php elseif ( $sitefort_brand_logo_url !== '' ) : ?>
                     <img class="header-logo" src="<?php echo esc_url( $sitefort_brand_logo_url, [ 'https' ] ); ?>" width="58" height="58" style="display:block;width:58px;height:58px;max-width:58px;max-height:58px;margin:0 auto;" alt="<?php echo esc_attr( $sitefort_brand_name ); ?>" />
                 <?php else : ?>

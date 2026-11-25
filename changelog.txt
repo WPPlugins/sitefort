@@ -1,5 +1,9 @@
 == Changelog ==
 
+= 2.1.5 - 2026-11-25 =
+* Fixed white-label logos not being used when the logo was the only branding set.
+* Fixed wide white-label logos looking squashed in lockout and firewall alert emails.
+
 = 2.1.4 - 2026-11-23 =
 * The audit log flags changes to published content made without permission or with no user signed in.
 * Audit entries show how content changes were made and keep usernames after accounts are deleted.

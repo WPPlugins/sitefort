@@ -6,14 +6,14 @@
 msgid ""
 msgstr ""
 "Project-Id-Version: SiteFort Security – Firewall, Malware Scanner & "
-"Hardening 2.1.4\n"
+"Hardening 2.1.5\n"
 "Report-Msgid-Bugs-To: https://wordpress.org/support/plugin/sitefort\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=utf-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"POT-Creation-Date: 2026-11-23T08:44:23+00:00\n"
+"POT-Creation-Date: 2026-11-25T07:09:18+00:00\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "X-Domain: sitefort\n"
 "Language: \n"
@@ -1627,7 +1627,7 @@ msgstr[1] ""
 msgid "%s No user was signed in."
 msgstr ""
 
-#: modules/Notifications/templates/base.php:45
+#: modules/Notifications/templates/base.php:46
 #. translators: %s: product name.
 #, php-format
 msgid "%s Notification"
@@ -3793,7 +3793,7 @@ msgid ""
 "Firewall > Rules."
 msgstr ""
 
-#: modules/Notifications/templates/base.php:162
+#: modules/Notifications/templates/base.php:166
 msgid "All rights reserved."
 msgstr ""
 
@@ -8630,7 +8630,7 @@ msgid ""
 "policy settings remain saved."
 msgstr ""
 
-#: modules/WhiteLabel/WhiteLabel.php:273
+#: modules/WhiteLabel/WhiteLabel.php:207
 #: admin/app/src/components/scanner/ScanOverview.tsx:1330
 #: admin/app/src/components/settings/LicenseTab.tsx:1418
 msgid "Dismiss"
@@ -16407,7 +16407,7 @@ msgid ""
 "discovery."
 msgstr ""
 
-#: modules/Notifications/templates/base.php:158
+#: modules/Notifications/templates/base.php:162
 #: modules/TwoFactor/ChallengePage.php:65
 #. translators: %s: white-label plugin name.
 #, php-format
@@ -19218,7 +19218,7 @@ msgstr ""
 msgid "Security notification"
 msgstr ""
 
-#: modules/Notifications/templates/base.php:165
+#: modules/Notifications/templates/base.php:169
 #. translators: 1: site name, 2: site host.
 #, php-format
 msgid "Security notification for %1$s · %2$s"
@@ -19675,7 +19675,7 @@ msgstr ""
 msgid "Sensitive file protection"
 msgstr ""
 
-#: modules/Notifications/templates/base.php:156
+#: modules/Notifications/templates/base.php:160
 #. translators: 1: site name, 2: site host.
 #, php-format
 msgid "Sent by %1$s · %2$s"
@@ -22391,7 +22391,7 @@ msgstr ""
 msgid "Super Administrator"
 msgstr ""
 
-#: modules/Notifications/templates/base.php:169
+#: modules/Notifications/templates/base.php:173
 msgid "Support"
 msgstr ""
 
