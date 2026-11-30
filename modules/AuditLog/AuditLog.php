@@ -291,6 +291,10 @@ class AuditLog implements Module {
                 $user_label = '' !== $login
                     ? sprintf( /* translators: %s: username of an account that no longer exists. */ __( '%s (deleted)', 'sitefort' ), $login )
                     : sprintf( /* translators: %d: ID of a user account that no longer exists. */ __( 'Deleted user #%d', 'sitefort' ), $user_id );
+            } elseif ( 'User Login' === $event && is_string( $meta['username'] ?? null ) && '' !== $meta['username'] ) {
+                // Logins recorded before 2.1.6 have no user ID.
+                $user_label = $meta['username'];
+                $actor      = 'user';
             } else {
                 $user_label = 'unauthenticated' === $actor ? __( 'Not signed in', 'sitefort' ) : __( 'System', 'sitefort' );
             }
@@ -1556,7 +1560,9 @@ class AuditLog implements Module {
     // --- Event Handlers ---
 
     public function log_login( $user_login, $user ) {
-        $this->add_log( 'User Login', [ 'username' => $user_login ], 'info', 'authentication' );
+        // wp_signon() fires wp_login before setting the current user.
+        $user_id = $user instanceof \WP_User ? (int) $user->ID : 0;
+        $this->add_log( 'User Login', self::with_subject_details( $user_id, [ 'username' => $user_login ] ), 'info', 'authentication' );
     }
 
     public function log_login_failed( $username, $error = null ) {
@@ -1757,10 +1763,9 @@ class AuditLog implements Module {
         }
     }
 
-    public function log_user_logout() {
-        $user = wp_get_current_user();
-        $username = $user && $user->exists() ? $user->user_login : 'unknown';
-        $this->add_log( 'User Logout', [ 'username' => $username ], 'info', 'authentication' );
+    public function log_user_logout( $user_id = 0 ) {
+        // wp_logout() clears the current user before firing.
+        $this->add_log( 'User Logout', self::with_subject_details( (int) $user_id ), 'info', 'authentication' );
     }
 
     public function log_2fa_enrolled( $user_id, $details = [] ) {

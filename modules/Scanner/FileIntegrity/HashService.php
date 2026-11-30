@@ -232,7 +232,6 @@ class HashService {
 		$reason    = sanitize_key( (string) ( $image_verdict['reason'] ?? 'image_type_mismatch' ) );
 		$expected  = sanitize_key( (string) ( $image_verdict['expected_extension'] ?? strtolower( pathinfo( $file_path, PATHINFO_EXTENSION ) ) ) );
 		$detected  = sanitize_key( (string) ( $image_verdict['detected_type'] ?? '' ) );
-		$mime      = sanitize_text_field( (string) ( $image_verdict['detected_mime'] ?? '' ) );
 
 		$description = __( 'This file uses an image extension but contains content that is unexpected for an image. This can indicate a compromised upload or hidden payload. If the file is not expected, delete it and restore a clean copy from a trusted source.', 'sitefort' );
 
@@ -250,7 +249,6 @@ class HashService {
 				'expected_extension' => $expected,
 				'expected_mime'      => $image_verdict['expected_mime'] ?? [],
 				'detected_type'      => $detected,
-				'detected_mime'      => $mime,
 				'parser_type'        => sanitize_key( (string) ( $image_verdict['parser_type'] ?? '' ) ),
 				'bytes_checked'      => (int) ( $image_verdict['bytes_checked'] ?? 0 ),
 				'file_size'          => (int) ( $image_verdict['file_size'] ?? 0 ),

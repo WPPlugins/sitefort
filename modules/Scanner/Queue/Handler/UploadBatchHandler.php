@@ -20,9 +20,10 @@ class UploadBatchHandler {
 	/**
 	 * @param array<string,mixed> $task
 	 * @param string              $scan_id
+	 * @param callable|null       $keep_lease Renews this runner's lease; false once another runner owns the task.
 	 * @return TaskResult
 	 */
-	public function handle( array $task, string $scan_id ): TaskResult {
+	public function handle( array $task, string $scan_id, ?callable $keep_lease = null ): TaskResult {
 		$queue = ScanQueue::get_job( $scan_id );
 		if ( ! is_array( $queue ) || ! in_array( (string) ( $queue['status'] ?? '' ), [ 'pending', 'running' ], true ) ) {
 			return TaskResult::completed( [ 'status' => 'idle' ] );
@@ -48,8 +49,10 @@ class UploadBatchHandler {
 			$max_submissions = $this->get_max_submissions_per_task( $runtime );
 			$deadline = microtime( true ) + $this->get_upload_time_budget_seconds( $runtime );
 
-			while ( $submitted_jobs < $max_submissions && microtime( true ) < $deadline ) {
-				$result = $orchestrator->run_upload_batch_task( $payload, $submitted_jobs > 0 );
+			// The deadline only gates new submissions: one already started must finish, since a
+			// retried submission uploads every batch again.
+			while ( $submitted_jobs < $max_submissions && microtime( true ) < $deadline && ( null === $keep_lease || $keep_lease() ) ) {
+				$result = $orchestrator->run_upload_batch_task( $payload, $submitted_jobs > 0, $keep_lease );
 				$last_result = array_merge( $last_result, $result );
 
 				if ( ! empty( $result['scan_aborted'] ) ) {

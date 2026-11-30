@@ -7,6 +7,7 @@ namespace SiteFort\Modules\Scanner;
 use SiteFort\Core\Module;
 use SiteFort\Includes\Capabilities;
 use SiteFort\Includes\FilesystemMutation;
+use SiteFort\Includes\RequestContext;
 use SiteFort\Includes\RequestInput;
 use SiteFort\Includes\InstallationScope;
 
@@ -115,7 +116,7 @@ class Scanner extends Module {
             return;
         }
 
-        $this->nudge_active_scan_scheduler();
+        $this->nudge_after_response();
 
         if ( Queue\ScanQueue::is_active() && Queue\ScanQueue::is_stuck( self::INLINE_SCAN_STALE_SECONDS ) ) {
             $stamp_key = 'sitefort_scanner_page_stuck_observed';
@@ -126,6 +127,31 @@ class Scanner extends Module {
                 InstallationScope::set_transient( $stamp_key, time(), MINUTE_IN_SECONDS );
             }
         }
+    }
+
+    /**
+     * Wake the scan queue once this admin request has answered, so a slow task never
+     * holds the page or poll the admin is waiting on.
+     */
+    private function nudge_after_response(): void {
+        static $queued = false;
+        if ( $queued ) {
+            return;
+        }
+        $queued = true;
+
+        add_action(
+            'shutdown',
+            function (): void {
+                if ( ! Queue\ScanQueue::is_active() ) {
+                    return;
+                }
+                RequestContext::finish_request();
+                ignore_user_abort( true );
+                $this->nudge_active_scan_scheduler();
+            },
+            PHP_INT_MAX
+        );
     }
 
     /**
@@ -2318,7 +2344,7 @@ class Scanner extends Module {
 
         $requested_scan_id = sanitize_text_field( $this->read_request_scalar_payload( 'scan_id' ) );
 
-        $this->nudge_active_scan_scheduler();
+        $this->nudge_after_response();
 
         $queue = Queue\ScanQueue::get();
 
@@ -2569,7 +2595,7 @@ class Scanner extends Module {
             return;
         }
 
-        $this->nudge_active_scan_scheduler();
+        $this->nudge_after_response();
 
         $scan_id    = sanitize_text_field( $this->read_request_scalar_payload( 'scan_id' ) );
         $last_ctime = (float) sanitize_text_field( $this->read_request_scalar_payload( 'last_ctime' ) );

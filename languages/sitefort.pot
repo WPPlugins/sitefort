@@ -6,27 +6,27 @@
 msgid ""
 msgstr ""
 "Project-Id-Version: SiteFort Security – Firewall, Malware Scanner & "
-"Hardening 2.1.5\n"
+"Hardening 2.1.6\n"
 "Report-Msgid-Bugs-To: https://wordpress.org/support/plugin/sitefort\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=utf-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"POT-Creation-Date: 2026-11-25T07:09:18+00:00\n"
+"POT-Creation-Date: 2026-11-30T20:48:18+00:00\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "X-Domain: sitefort\n"
 "Language: \n"
 "Plural-Forms: nplurals=2; plural=(n != 1);\n"
 "X-Generator: WP-CLI + SiteFort TypeScript AST extractor\n"
 
-#: modules/Scanner/Queue/ScanOrchestrator.php:3915
+#: modules/Scanner/Queue/ScanOrchestrator.php:3929
 #. translators: 1: remaining file count, 2: files awaiting cloud processing.
 #, php-format
 msgid " %1$s file(s) still in progress, including %2$s awaiting cloud processing."
 msgstr ""
 
-#: modules/Scanner/Queue/ScanOrchestrator.php:3921
+#: modules/Scanner/Queue/ScanOrchestrator.php:3935
 #. translators: %s: remaining file count.
 #, php-format
 msgid " %s file(s) still in progress."
@@ -87,7 +87,7 @@ msgstr ""
 msgid " Copies saved to quarantine."
 msgstr ""
 
-#: modules/Scanner/Queue/ScanOrchestrator.php:3926
+#: modules/Scanner/Queue/ScanOrchestrator.php:3940
 msgid " Finalizing scan results."
 msgstr ""
 
@@ -182,7 +182,7 @@ msgid ""
 "available for this environment."
 msgstr ""
 
-#: modules/Scanner/Cloud/CloudScanService.php:1499
+#: modules/Scanner/Cloud/CloudScanService.php:1523
 #: modules/Scanner/Repository/IssueDisplayContractBuilder.php:394
 #. translators: %s: installed component version.
 #, php-format
@@ -195,37 +195,37 @@ msgstr ""
 msgid " • updated %1$s"
 msgstr ""
 
-#: modules/AuditLog/AuditLog.php:1157
+#: modules/AuditLog/AuditLog.php:1161
 #. translators: 1: content title, 2: content type, such as page.
 #, php-format
 msgid "\"%1$s\" (%2$s) was moved to the trash."
 msgstr ""
 
-#: modules/AuditLog/AuditLog.php:1163
+#: modules/AuditLog/AuditLog.php:1167
 #. translators: 1: content title, 2: content type, such as page.
 #, php-format
 msgid "\"%1$s\" (%2$s) was permanently deleted."
 msgstr ""
 
-#: modules/AuditLog/AuditLog.php:1151
+#: modules/AuditLog/AuditLog.php:1155
 #. translators: 1: content title, 2: content type, such as page.
 #, php-format
 msgid "\"%1$s\" (%2$s) was published."
 msgstr ""
 
-#: modules/AuditLog/AuditLog.php:1160
+#: modules/AuditLog/AuditLog.php:1164
 #. translators: 1: content title, 2: content type, such as page.
 #, php-format
 msgid "\"%1$s\" (%2$s) was restored from the trash."
 msgstr ""
 
-#: modules/AuditLog/AuditLog.php:1154
+#: modules/AuditLog/AuditLog.php:1158
 #. translators: 1: content title, 2: content type, such as page.
 #, php-format
 msgid "\"%1$s\" (%2$s) was unpublished."
 msgstr ""
 
-#: modules/AuditLog/AuditLog.php:1166
+#: modules/AuditLog/AuditLog.php:1170
 #. translators: 1: content title, 2: content type, such as page.
 #, php-format
 msgid "\"%1$s\" (%2$s) was updated."
@@ -243,7 +243,7 @@ msgstr ""
 msgid "\"%1$s\" added to trusted user-agent bypass rules."
 msgstr ""
 
-#: modules/AuditLog/AuditLog.php:819
+#: modules/AuditLog/AuditLog.php:823
 #: admin/app/src/components/AuditLog.tsx:171
 #. translators: 1: administrator username, 2: user label.
 #. translators: 1: administrator username, 2: affected user label.
@@ -257,7 +257,7 @@ msgstr ""
 msgid "\"%1$s\" removed."
 msgstr ""
 
-#: modules/Scanner/Queue/ScanOrchestrator.php:3847
+#: modules/Scanner/Queue/ScanOrchestrator.php:3861
 #. translators: %.1f: pending file size in megabytes.
 #, php-format
 msgid "%.1fMB of files awaiting cloud analysis"
@@ -296,7 +296,7 @@ msgid_plural ""
 msgstr[0] ""
 msgstr[1] ""
 
-#: modules/AuditLog/AuditLog.php:1281
+#: modules/AuditLog/AuditLog.php:1285
 #. translators: 1: failed attempt count, 2: time window, e.g. "5 minutes".
 #. translators: Keep these technical names/identifiers unchanged: XML-RPC.
 #, php-format
@@ -305,7 +305,7 @@ msgid_plural "%1$d failed XML-RPC attempts in %2$s"
 msgstr[0] ""
 msgstr[1] ""
 
-#: modules/AuditLog/AuditLog.php:1282
+#: modules/AuditLog/AuditLog.php:1286
 #. translators: 1: failed attempt count, 2: time window, e.g. "5 minutes".
 #, php-format
 msgid "%1$d failed attempt in %2$s"
@@ -434,13 +434,13 @@ msgid ""
 "Proxies using the Custom option."
 msgstr ""
 
-#: modules/AuditLog/AuditLog.php:744
+#: modules/AuditLog/AuditLog.php:748
 #. translators: 1: verification failure sentence, 2: failed verification count, 3: verification attempt limit.
 #, php-format
 msgid "%1$s Attempt %2$d of %3$d."
 msgstr ""
 
-#: modules/AuditLog/AuditLog.php:1173
+#: modules/AuditLog/AuditLog.php:1177
 #. translators: 1: content change sentence, 2: comma-separated changed fields.
 #, php-format
 msgid "%1$s Changed: %2$s."
@@ -471,7 +471,7 @@ msgstr ""
 msgid "%1$s Detected in %2$s"
 msgstr ""
 
-#: modules/Scanner/Cloud/CloudScanService.php:1404
+#: modules/Scanner/Cloud/CloudScanService.php:1428
 #. translators: 1: component type, 2: finding description.
 #, php-format
 msgid "%1$s File Modified: %2$s"
@@ -483,7 +483,7 @@ msgstr ""
 msgid "%1$s Header Preview"
 msgstr ""
 
-#: modules/AuditLog/AuditLog.php:1179
+#: modules/AuditLog/AuditLog.php:1183
 #. translators: 1: content change sentence, 2: username the request switched to.
 #, php-format
 msgid "%1$s No user was signed in. The change was saved as \"%2$s\"."
@@ -510,13 +510,13 @@ msgstr ""
 msgid "%1$s These settings will apply when the firewall is enabled."
 msgstr ""
 
-#: modules/AuditLog/AuditLog.php:1188
+#: modules/AuditLog/AuditLog.php:1192
 #. translators: 1: content change sentence, 2: list of missing permissions, such as "publish content".
 #, php-format
 msgid "%1$s This user is not allowed to %2$s."
 msgstr ""
 
-#: modules/AuditLog/AuditLog.php:1187
+#: modules/AuditLog/AuditLog.php:1191
 #. translators: 1: content change sentence, 2: list of missing permissions, such as "publish content", 3: username the request switched to.
 #, php-format
 msgid "%1$s This user is not allowed to %2$s. The change was saved as \"%3$s\"."
@@ -564,7 +564,7 @@ msgid_plural "%1$s blocked %2$s administrator actions"
 msgstr[0] ""
 msgstr[1] ""
 
-#: modules/AuditLog/AuditLog.php:782
+#: modules/AuditLog/AuditLog.php:786
 #. translators: 1: user label, 2: previous two-factor method, 3: new two-factor method.
 #, php-format
 msgid "%1$s changed the two-factor method from %2$s to %3$s."
@@ -576,7 +576,7 @@ msgstr ""
 msgid "%1$s changed their own password."
 msgstr ""
 
-#: modules/AuditLog/AuditLog.php:730
+#: modules/AuditLog/AuditLog.php:734
 #. translators: 1: user label, 2: two-factor method.
 #, php-format
 msgid ""
@@ -584,7 +584,7 @@ msgid ""
 "for future sign-ins."
 msgstr ""
 
-#: modules/AuditLog/AuditLog.php:733
+#: modules/AuditLog/AuditLog.php:737
 #. translators: 1: user label, 2: two-factor method.
 #, php-format
 msgid "%1$s completed two-factor verification with %2$s."
@@ -604,13 +604,13 @@ msgstr ""
 msgid "%1$s could not be updated."
 msgstr ""
 
-#: modules/AuditLog/AuditLog.php:773
+#: modules/AuditLog/AuditLog.php:777
 #. translators: 1: user label, 2: fallback or unavailability reason.
 #, php-format
 msgid "%1$s could not continue two-factor verification because %2$s."
 msgstr ""
 
-#: modules/AuditLog/AuditLog.php:857
+#: modules/AuditLog/AuditLog.php:861
 #: admin/app/src/components/AuditLog.tsx:200
 #. translators: 1: user label, 2: application password name.
 #, php-format, javascript-format
@@ -653,7 +653,7 @@ msgstr[1] ""
 msgid "%1$s deleted an application password."
 msgstr ""
 
-#: modules/AuditLog/AuditLog.php:863
+#: modules/AuditLog/AuditLog.php:867
 #: admin/app/src/components/AuditLog.tsx:204
 #. translators: 1: user label, 2: application password name.
 #, php-format, javascript-format
@@ -676,13 +676,13 @@ msgid_plural "%1$s detections within %2$s min"
 msgstr[0] ""
 msgstr[1] ""
 
-#: modules/AuditLog/AuditLog.php:712
+#: modules/AuditLog/AuditLog.php:716
 #. translators: 1: user label, 2: two-factor method.
 #, php-format
 msgid "%1$s disabled two-factor authentication (%2$s)."
 msgstr ""
 
-#: modules/AuditLog/AuditLog.php:706
+#: modules/AuditLog/AuditLog.php:710
 #. translators: 1: user label, 2: two-factor method.
 #, php-format
 msgid "%1$s enabled two-factor authentication with %2$s."
@@ -732,7 +732,7 @@ msgstr[1] ""
 msgid "%1$s from the last file scan."
 msgstr ""
 
-#: modules/AuditLog/AuditLog.php:718
+#: modules/AuditLog/AuditLog.php:722
 #. translators: 1: user label, 2: available recovery code count.
 #, php-format
 msgid "%1$s generated a new set of recovery codes (%2$d available)."
@@ -771,7 +771,7 @@ msgid_plural "%1$s ignored findings"
 msgstr[0] ""
 msgstr[1] ""
 
-#: modules/AuditLog/AuditLog.php:801
+#: modules/AuditLog/AuditLog.php:805
 #. translators: 1: administrator username, 2: user label.
 #, php-format
 msgid "%1$s imported Wordfence two-factor authentication for %2$s."
@@ -816,7 +816,7 @@ msgid_plural "%1$s issues found"
 msgstr[0] ""
 msgstr[1] ""
 
-#: modules/AuditLog/AuditLog.php:1050
+#: modules/AuditLog/AuditLog.php:1054
 #. translators: 1: user label, 2: failed sign-in attempt count, 3: observation window duration.
 #, php-format
 msgid ""
@@ -1030,7 +1030,7 @@ msgstr ""
 msgid "%1$s requests over %2$s, starting %3$s"
 msgstr ""
 
-#: modules/AuditLog/AuditLog.php:788
+#: modules/AuditLog/AuditLog.php:792
 #. translators: 1: administrator username, 2: user label.
 #, php-format
 msgid "%1$s reset two-factor authentication for %2$s."
@@ -1058,7 +1058,7 @@ msgstr[1] ""
 msgid "%1$s set a new password using the reset link."
 msgstr ""
 
-#: modules/AuditLog/AuditLog.php:794
+#: modules/AuditLog/AuditLog.php:798
 #. translators: 1: administrator username, 2: user label, 3: number of days.
 #, php-format
 msgid "%1$s set the two-factor setup deadline for %2$s to %3$d day from now."
@@ -1066,7 +1066,7 @@ msgid_plural "%1$s set the two-factor setup deadline for %2$s to %3$d days from 
 msgstr[0] ""
 msgstr[1] ""
 
-#: modules/AuditLog/AuditLog.php:939
+#: modules/AuditLog/AuditLog.php:943
 #: admin/app/src/components/AuditLog.tsx:266
 #. translators: 1: setting label, 2: new setting value.
 #. translators: 1: setting label, 2: new value.
@@ -1074,7 +1074,7 @@ msgstr[1] ""
 msgid "%1$s set to \"%2$s\""
 msgstr ""
 
-#: modules/AuditLog/AuditLog.php:740
+#: modules/AuditLog/AuditLog.php:744
 #. translators: 1: user label, 2: two-factor method.
 #, php-format
 msgid "%1$s submitted an invalid %2$s code."
@@ -1172,7 +1172,7 @@ msgid_plural ""
 msgstr[0] ""
 msgstr[1] ""
 
-#: modules/AuditLog/AuditLog.php:961
+#: modules/AuditLog/AuditLog.php:965
 #: admin/app/src/components/AuditLog.tsx:287
 #. translators: 1: setting label, 2: previous setting value, 3: new setting value.
 #. translators: 1: setting label, 2: previous value, 3: new value.
@@ -1198,7 +1198,7 @@ msgstr ""
 msgid "%1$s was granted Super Admin access to the network."
 msgstr ""
 
-#: modules/AuditLog/AuditLog.php:1053
+#: modules/AuditLog/AuditLog.php:1057
 #. translators: 1: user label, 2: failed login attempt count, 3: observation window duration.
 #, php-format
 msgid "%1$s was locked after %2$d failed login attempt within %3$s."
@@ -1229,7 +1229,7 @@ msgid ""
 "configured limit."
 msgstr ""
 
-#: modules/AuditLog/AuditLog.php:1043
+#: modules/AuditLog/AuditLog.php:1047
 #. translators: 1: user label, 2: failed login attempt count, 3: observation window duration.
 #. translators: Keep these technical names/identifiers unchanged: XML-RPC.
 #, php-format
@@ -1247,7 +1247,7 @@ msgid ""
 "%2$s-attempt limit within %3$s."
 msgstr ""
 
-#: modules/AuditLog/AuditLog.php:817
+#: modules/AuditLog/AuditLog.php:821
 #: admin/app/src/components/AuditLog.tsx:169
 #. translators: 1: user label, 2: password-change reason.
 #, php-format, javascript-format
@@ -1295,7 +1295,7 @@ msgstr ""
 msgid "%1$s%% more than the %2$s"
 msgstr ""
 
-#: modules/AuditLog/AuditLog.php:881
+#: modules/AuditLog/AuditLog.php:885
 #: admin/app/src/components/AuditLog.tsx:221
 #. translators: 1: user label, 2: previous role, 3: new role.
 #, php-format, javascript-format
@@ -1308,19 +1308,19 @@ msgstr ""
 msgid "%1$s's role was changed."
 msgstr ""
 
-#: modules/AuditLog/AuditLog.php:761
+#: modules/AuditLog/AuditLog.php:765
 #. translators: 1: user label, 2: previous two-factor method, 3: new two-factor method, 4: fallback or unavailability reason.
 #, php-format
 msgid "%1$s's two-factor challenge switched from %2$s to %3$s because %4$s."
 msgstr ""
 
-#: modules/AuditLog/AuditLog.php:765
+#: modules/AuditLog/AuditLog.php:769
 #. translators: 1: user label, 2: previous two-factor method, 3: new two-factor method.
 #, php-format
 msgid "%1$s's two-factor challenge switched from %2$s to %3$s."
 msgstr ""
 
-#: modules/AuditLog/AuditLog.php:752
+#: modules/AuditLog/AuditLog.php:756
 #. translators: 1: user label, 2: failed verification count.
 #, php-format
 msgid ""
@@ -1405,7 +1405,7 @@ msgid ""
 "(expression size limit)."
 msgstr ""
 
-#: modules/AuditLog/AuditLog.php:1295
+#: modules/AuditLog/AuditLog.php:1299
 #. translators: %d: duration in days.
 #, php-format
 msgid "%d day"
@@ -1421,7 +1421,7 @@ msgid_plural "%d failed login attempts"
 msgstr[0] ""
 msgstr[1] ""
 
-#: modules/AuditLog/AuditLog.php:1300
+#: modules/AuditLog/AuditLog.php:1304
 #. translators: %d: duration in hours.
 #, php-format
 msgid "%d hour"
@@ -1445,7 +1445,7 @@ msgid_plural "%d malware detections"
 msgstr[0] ""
 msgstr[1] ""
 
-#: modules/AuditLog/AuditLog.php:1305
+#: modules/AuditLog/AuditLog.php:1309
 #: modules/TwoFactor/EmailOTPProvider.php:380
 #. translators: %d: duration in minutes.
 #. translators: %d: number of minutes.
@@ -1455,7 +1455,7 @@ msgid_plural "%d minutes"
 msgstr[0] ""
 msgstr[1] ""
 
-#: modules/AuditLog/AuditLog.php:1143
+#: modules/AuditLog/AuditLog.php:1147
 #. translators: %d: number of content changes.
 #, php-format
 msgid ""
@@ -1513,7 +1513,7 @@ msgid_plural "%d scan issues require attention"
 msgstr[0] ""
 msgstr[1] ""
 
-#: modules/AuditLog/AuditLog.php:1308
+#: modules/AuditLog/AuditLog.php:1312
 #: modules/Notifications/templates/scan-complete.php:36
 #. translators: %d: duration in seconds.
 #. translators: %d: number of seconds.
@@ -1621,7 +1621,7 @@ msgid_plural "%s IP entries could not be synced because the Cloudflare limit was
 msgstr[0] ""
 msgstr[1] ""
 
-#: modules/AuditLog/AuditLog.php:1180
+#: modules/AuditLog/AuditLog.php:1184
 #. translators: %s: content change sentence.
 #, php-format
 msgid "%s No user was signed in."
@@ -1731,19 +1731,19 @@ msgid_plural "%s administrator accounts without SiteFort 2FA"
 msgstr[0] ""
 msgstr[1] ""
 
-#: modules/AuditLog/AuditLog.php:777
+#: modules/AuditLog/AuditLog.php:781
 #. translators: %s: user label.
 #, php-format
 msgid "%s bypassed the interactive two-factor challenge using a remembered device."
 msgstr ""
 
-#: modules/AuditLog/AuditLog.php:783
+#: modules/AuditLog/AuditLog.php:787
 #. translators: %s: user label.
 #, php-format
 msgid "%s changed the two-factor method."
 msgstr ""
 
-#: modules/AuditLog/AuditLog.php:820
+#: modules/AuditLog/AuditLog.php:824
 #. translators: %s: user label.
 #, php-format
 msgid "%s changed their own password."
@@ -1757,13 +1757,13 @@ msgid_plural "%s checks passed"
 msgstr[0] ""
 msgstr[1] ""
 
-#: modules/AuditLog/AuditLog.php:726
+#: modules/AuditLog/AuditLog.php:730
 #. translators: %s: user label.
 #, php-format
 msgid "%s completed two-factor verification."
 msgstr ""
 
-#: modules/AuditLog/AuditLog.php:774
+#: modules/AuditLog/AuditLog.php:778
 #. translators: %s: user label.
 #, php-format
 msgid ""
@@ -1779,7 +1779,7 @@ msgid ""
 "the page and try again."
 msgstr ""
 
-#: modules/AuditLog/AuditLog.php:858
+#: modules/AuditLog/AuditLog.php:862
 #. translators: %s: user label.
 #, php-format
 msgid "%s created an application password."
@@ -1823,20 +1823,20 @@ msgstr[1] ""
 msgid "%s deactivated"
 msgstr ""
 
-#: modules/AuditLog/AuditLog.php:864
+#: modules/AuditLog/AuditLog.php:868
 #. translators: %s: user label.
 #, php-format
 msgid "%s deleted an application password."
 msgstr ""
 
-#: modules/AuditLog/AuditLog.php:937
+#: modules/AuditLog/AuditLog.php:941
 #: admin/app/src/components/AuditLog.tsx:265
 #. translators: %s: setting label.
 #, php-format, javascript-format
 msgid "%s disabled"
 msgstr ""
 
-#: modules/AuditLog/AuditLog.php:713
+#: modules/AuditLog/AuditLog.php:717
 #. translators: %s: user label.
 #, php-format
 msgid "%s disabled two-factor authentication."
@@ -1850,14 +1850,14 @@ msgid_plural "%s emails could not be sent. Check the site email delivery setting
 msgstr[0] ""
 msgstr[1] ""
 
-#: modules/AuditLog/AuditLog.php:937
+#: modules/AuditLog/AuditLog.php:941
 #: admin/app/src/components/AuditLog.tsx:265
 #. translators: %s: setting label.
 #, php-format, javascript-format
 msgid "%s enabled"
 msgstr ""
 
-#: modules/AuditLog/AuditLog.php:707
+#: modules/AuditLog/AuditLog.php:711
 #. translators: %s: user label.
 #, php-format
 msgid "%s enabled two-factor authentication."
@@ -1871,7 +1871,7 @@ msgid_plural "%s firewall blocks"
 msgstr[0] ""
 msgstr[1] ""
 
-#: modules/AuditLog/AuditLog.php:719
+#: modules/AuditLog/AuditLog.php:723
 #. translators: %s: user label.
 #, php-format
 msgid "%s generated a new set of recovery codes."
@@ -1922,13 +1922,13 @@ msgid ""
 "so nothing is being blocked."
 msgstr ""
 
-#: modules/AuditLog/AuditLog.php:690
+#: modules/AuditLog/AuditLog.php:694
 #. translators: %s: user label.
 #, php-format
 msgid "%s logged in successfully."
 msgstr ""
 
-#: modules/AuditLog/AuditLog.php:692
+#: modules/AuditLog/AuditLog.php:696
 #. translators: %s: user label.
 #, php-format
 msgid "%s logged out."
@@ -1965,7 +1965,7 @@ msgid_plural "%s minutes remaining"
 msgstr[0] ""
 msgstr[1] ""
 
-#: modules/AuditLog/AuditLog.php:876
+#: modules/AuditLog/AuditLog.php:880
 #. translators: %s: user label.
 #, php-format
 msgid "%s no longer has Super Admin access to the network."
@@ -2031,7 +2031,7 @@ msgid_plural "%s requests"
 msgstr[0] ""
 msgstr[1] ""
 
-#: modules/AuditLog/AuditLog.php:826
+#: modules/AuditLog/AuditLog.php:830
 #. translators: %s: user label.
 #, php-format
 msgid "%s requested a password reset link."
@@ -2063,7 +2063,7 @@ msgstr[1] ""
 msgid "%s scan findings detected"
 msgstr ""
 
-#: modules/AuditLog/AuditLog.php:828
+#: modules/AuditLog/AuditLog.php:832
 #. translators: %s: user label.
 #, php-format
 msgid "%s set a new password using the reset link."
@@ -2077,7 +2077,7 @@ msgid_plural "%s skipped"
 msgstr[0] ""
 msgstr[1] ""
 
-#: modules/AuditLog/AuditLog.php:741
+#: modules/AuditLog/AuditLog.php:745
 #. translators: %s: user label.
 #, php-format
 msgid "%s submitted an invalid two-factor verification code."
@@ -2099,13 +2099,13 @@ msgid_plural "%s unresolved malware findings"
 msgstr[0] ""
 msgstr[1] ""
 
-#: modules/AuditLog/AuditLog.php:871
+#: modules/AuditLog/AuditLog.php:875
 #. translators: %s: user label.
 #, php-format
 msgid "%s updated their email address."
 msgstr ""
 
-#: modules/AuditLog/AuditLog.php:872
+#: modules/AuditLog/AuditLog.php:876
 #. translators: %s: user label.
 #, php-format
 msgid "%s updated their profile."
@@ -2157,25 +2157,25 @@ msgstr[1] ""
 msgid "%s vulnerability detected"
 msgstr ""
 
-#: modules/AuditLog/AuditLog.php:967
+#: modules/AuditLog/AuditLog.php:971
 #. translators: %s: setting label.
 #, php-format
 msgid "%s was changed."
 msgstr ""
 
-#: modules/AuditLog/AuditLog.php:874
+#: modules/AuditLog/AuditLog.php:878
 #. translators: %s: user label.
 #, php-format
 msgid "%s was granted Super Admin access to the network."
 msgstr ""
 
-#: modules/AuditLog/AuditLog.php:1058
+#: modules/AuditLog/AuditLog.php:1062
 #. translators: %s: user label.
 #, php-format
 msgid "%s was locked out after repeated failed login attempts."
 msgstr ""
 
-#: modules/AuditLog/AuditLog.php:1057
+#: modules/AuditLog/AuditLog.php:1061
 #. translators: %s: user label.
 #. translators: Keep these technical names/identifiers unchanged: XML-RPC.
 #, php-format
@@ -2204,19 +2204,19 @@ msgstr ""
 msgid "%s%% of firewall events"
 msgstr ""
 
-#: modules/AuditLog/AuditLog.php:882
+#: modules/AuditLog/AuditLog.php:886
 #. translators: %s: user label.
 #, php-format
 msgid "%s's role was changed."
 msgstr ""
 
-#: modules/AuditLog/AuditLog.php:768
+#: modules/AuditLog/AuditLog.php:772
 #. translators: %s: user label.
 #, php-format
 msgid "%s's two-factor challenge switched to an alternate verification method."
 msgstr ""
 
-#: modules/AuditLog/AuditLog.php:753
+#: modules/AuditLog/AuditLog.php:757
 #. translators: %s: user label.
 #, php-format
 msgid ""
@@ -2260,7 +2260,7 @@ msgstr ""
 msgid "%ss"
 msgstr ""
 
-#: modules/AuditLog/AuditLog.php:1146
+#: modules/AuditLog/AuditLog.php:1150
 msgid "(no title)"
 msgstr ""
 
@@ -2275,7 +2275,7 @@ msgstr ""
 msgid "+%1$s more"
 msgstr ""
 
-#: modules/Scanner/Scanner.php:3080
+#: modules/Scanner/Scanner.php:3106
 #. translators: Keep these technical names/identifiers unchanged: .htaccess.
 msgid ".htaccess is not writable. Update permissions and retry."
 msgstr ""
@@ -2677,7 +2677,7 @@ msgid ""
 "early-loader fallback."
 msgstr ""
 
-#: modules/Scanner/Cloud/CloudScanService.php:1627
+#: modules/Scanner/Cloud/CloudScanService.php:1651
 #. translators: %s: plugin name.
 #, php-format
 msgid ""
@@ -2738,27 +2738,27 @@ msgstr ""
 msgid "A newer scan completed. Latest results loaded."
 msgstr ""
 
-#: modules/AuditLog/AuditLog.php:978
+#: modules/AuditLog/AuditLog.php:982
 msgid "A pending Console connection request was approved."
 msgstr ""
 
-#: modules/AuditLog/AuditLog.php:980
+#: modules/AuditLog/AuditLog.php:984
 msgid "A pending Console connection request was dismissed."
 msgstr ""
 
-#: modules/AuditLog/AuditLog.php:888
+#: modules/AuditLog/AuditLog.php:892
 #: admin/app/src/components/AuditLog.tsx:227
 #. translators: %s: plugin name.
 msgid "A plugin was activated."
 msgstr ""
 
-#: modules/AuditLog/AuditLog.php:892
+#: modules/AuditLog/AuditLog.php:896
 #: admin/app/src/components/AuditLog.tsx:229
 #. translators: %s: plugin name.
 msgid "A plugin was deactivated."
 msgstr ""
 
-#: modules/AuditLog/AuditLog.php:896
+#: modules/AuditLog/AuditLog.php:900
 #: admin/app/src/components/AuditLog.tsx:231
 #. translators: %s: plugin name.
 msgid "A plugin was updated."
@@ -2818,7 +2818,7 @@ msgid ""
 "automatic block."
 msgstr ""
 
-#: modules/AuditLog/AuditLog.php:958
+#: modules/AuditLog/AuditLog.php:962
 msgid "A site setting"
 msgstr ""
 
@@ -2847,7 +2847,7 @@ msgid ""
 "manually."
 msgstr ""
 
-#: modules/AuditLog/AuditLog.php:904
+#: modules/AuditLog/AuditLog.php:908
 #: admin/app/src/components/AuditLog.tsx:235
 #. translators: %s: theme name.
 msgid "A theme was updated."
@@ -2857,13 +2857,13 @@ msgstr ""
 msgid "A threat list update is already in progress."
 msgstr ""
 
-#: modules/AuditLog/AuditLog.php:797
+#: modules/AuditLog/AuditLog.php:801
 #. translators: %s: user label.
 #, php-format
 msgid "A two-factor setup reminder was emailed to %s."
 msgstr ""
 
-#: modules/AuditLog/AuditLog.php:680
+#: modules/AuditLog/AuditLog.php:684
 #: admin/app/src/components/AuditLog.tsx:139
 msgid "A user"
 msgstr ""
@@ -3105,7 +3105,7 @@ msgstr ""
 msgid "Action Center"
 msgstr ""
 
-#: modules/Scanner/Scanner.php:569
+#: modules/Scanner/Scanner.php:595
 #: admin/app/src/components/scanner/ScanOverview.tsx:149
 msgid "Action completed successfully."
 msgstr ""
@@ -3121,7 +3121,7 @@ msgstr ""
 msgid "Action failed"
 msgstr ""
 
-#: modules/Scanner/Scanner.php:577
+#: modules/Scanner/Scanner.php:603
 msgid "Action failed. Please retry."
 msgstr ""
 
@@ -3310,7 +3310,7 @@ msgstr ""
 msgid "Active or in-use themes cannot be deleted."
 msgstr ""
 
-#: modules/AuditLog/AuditLog.php:955
+#: modules/AuditLog/AuditLog.php:959
 #: admin/app/src/components/AuditLog.tsx:282
 msgid "Active plugins list"
 msgstr ""
@@ -3331,7 +3331,7 @@ msgstr ""
 msgid "Active theme changed to \"%1$s\"."
 msgstr ""
 
-#: modules/AuditLog/AuditLog.php:900
+#: modules/AuditLog/AuditLog.php:904
 #. translators: %s: theme name.
 #, php-format
 msgid "Active theme changed to \"%s\"."
@@ -3464,7 +3464,7 @@ msgstr ""
 msgid "Admin action · %s"
 msgstr ""
 
-#: modules/AuditLog/AuditLog.php:952
+#: modules/AuditLog/AuditLog.php:956
 #: admin/app/src/components/AuditLog.tsx:279
 msgid "Admin email address"
 msgstr ""
@@ -4030,7 +4030,7 @@ msgstr ""
 msgid "An account with this login exists on this site."
 msgstr ""
 
-#: modules/AuditLog/AuditLog.php:794
+#: modules/AuditLog/AuditLog.php:798
 #. translators: 1: administrator username, 2: user label, 3: number of days.
 msgid "An administrator"
 msgstr ""
@@ -4105,7 +4105,7 @@ msgstr ""
 msgid "Analysis could not be completed"
 msgstr ""
 
-#: modules/Scanner/Queue/ScanOrchestrator.php:3304
+#: modules/Scanner/Queue/ScanOrchestrator.php:3318
 msgid "Analysis failed"
 msgstr ""
 
@@ -4313,7 +4313,7 @@ msgstr ""
 msgid "Authentication failed. Please check your credentials and try again."
 msgstr ""
 
-#: modules/AuditLog/AuditLog.php:1342
+#: modules/AuditLog/AuditLog.php:1346
 msgid "Authenticator App"
 msgstr ""
 
@@ -4452,7 +4452,7 @@ msgstr ""
 msgid "Automatic media playback without user interaction"
 msgstr ""
 
-#: modules/Scanner/Scanner.php:3056
+#: modules/Scanner/Scanner.php:3082
 #. translators: %s: public file path without the leading slash. Keep the Nginx directive unchanged.
 #. translators: Keep these technical names/identifiers unchanged: Apache, LiteSpeed, Nginx.
 #, php-format
@@ -4461,7 +4461,7 @@ msgid ""
 "location = /%s { deny all; }"
 msgstr ""
 
-#: modules/Scanner/Scanner.php:1038
+#: modules/Scanner/Scanner.php:1064
 #. translators: %s: filename that cannot be repaired automatically.
 #, php-format
 msgid ""
@@ -4675,7 +4675,7 @@ msgstr ""
 msgid "Blacklist & Link Safety"
 msgstr ""
 
-#: modules/Scanner/Cloud/CloudScanService.php:1233
+#: modules/Scanner/Cloud/CloudScanService.php:1257
 msgid "Blacklist hit: malicious hash"
 msgstr ""
 
@@ -5144,7 +5144,7 @@ msgstr ""
 msgid "Breached Password Detection"
 msgstr ""
 
-#: modules/AuditLog/AuditLog.php:925
+#: modules/AuditLog/AuditLog.php:929
 #: admin/app/src/components/AuditLog.tsx:255
 msgid "Breached password checking"
 msgstr ""
@@ -5200,7 +5200,7 @@ msgstr ""
 msgid "Bulk remediation completed."
 msgstr ""
 
-#: modules/Scanner/Scanner.php:647
+#: modules/Scanner/Scanner.php:673
 #. translators: 1: successful remediation count, 2: failed remediation count.
 #, php-format
 msgid "Bulk remediation completed: %1$d succeeded, %2$d failed."
@@ -5267,7 +5267,7 @@ msgstr ""
 msgid "CAPTCHA keys verified successfully."
 msgstr ""
 
-#: modules/AuditLog/AuditLog.php:926
+#: modules/AuditLog/AuditLog.php:930
 #: admin/app/src/components/AuditLog.tsx:256
 #. translators: Keep these technical names/identifiers unchanged: CAPTCHA.
 msgid "CAPTCHA protection"
@@ -5386,7 +5386,7 @@ msgstr ""
 msgid "Cannot create the encryption key file. Check directory write permissions."
 msgstr ""
 
-#: modules/Scanner/Scanner.php:1133
+#: modules/Scanner/Scanner.php:1159
 msgid "Cannot delete your own account."
 msgstr ""
 
@@ -5408,7 +5408,7 @@ msgid ""
 "Fallback to wp-config.php also failed: %2$s"
 msgstr ""
 
-#: modules/Scanner/Scanner.php:3040
+#: modules/Scanner/Scanner.php:3066
 msgid "Cannot protect a file that does not exist."
 msgstr ""
 
@@ -5835,7 +5835,7 @@ msgstr ""
 msgid "Close setup wizard"
 msgstr ""
 
-#: modules/Scanner/Queue/ScanOrchestrator.php:3464
+#: modules/Scanner/Queue/ScanOrchestrator.php:3478
 #. translators: 1: cloud operation name, 2: error message, 3: optional HTTP status suffix.
 #, php-format
 msgid "Cloud %1$s error: %2$s%3$s"
@@ -5902,19 +5902,19 @@ msgstr ""
 msgid "Cloud credentials could not be read during encryption recovery."
 msgstr ""
 
-#: modules/Scanner/Queue/ScanOrchestrator.php:3343
+#: modules/Scanner/Queue/ScanOrchestrator.php:3357
 msgid "Cloud did not confirm job status; retries exhausted"
 msgstr ""
 
-#: modules/Scanner/Queue/ScanOrchestrator.php:2710
+#: modules/Scanner/Queue/ScanOrchestrator.php:2724
 msgid "Cloud hash registration missing; re-checking hash before upload retry"
 msgstr ""
 
-#: modules/Scanner/Queue/ScanOrchestrator.php:3709
+#: modules/Scanner/Queue/ScanOrchestrator.php:3723
 msgid "Cloud job completed but results could not be retrieved"
 msgstr ""
 
-#: modules/Scanner/Queue/ScanOrchestrator.php:3726
+#: modules/Scanner/Queue/ScanOrchestrator.php:3740
 msgid "Cloud job did not complete within expected timeframe"
 msgstr ""
 
@@ -5928,17 +5928,17 @@ msgid ""
 "support for help."
 msgstr ""
 
-#: modules/Scanner/Scanner.php:2048
+#: modules/Scanner/Scanner.php:2074
 msgid ""
 "Cloud malware analysis is unavailable. Review the cloud analysis notice for "
 "details."
 msgstr ""
 
-#: modules/Scanner/Queue/ScanOrchestrator.php:3553
+#: modules/Scanner/Queue/ScanOrchestrator.php:3567
 msgid "Cloud never acknowledged file receipt after multiple re-uploads"
 msgstr ""
 
-#: modules/Scanner/Queue/ScanOrchestrator.php:2086
+#: modules/Scanner/Queue/ScanOrchestrator.php:2093
 msgid "Cloud policy suppressed this low-confidence integrity finding."
 msgstr ""
 
@@ -5962,7 +5962,7 @@ msgstr ""
 msgid "Cloud scan error"
 msgstr ""
 
-#: modules/Scanner/Queue/ScanOrchestrator.php:3703
+#: modules/Scanner/Queue/ScanOrchestrator.php:3717
 msgid "Cloud scan job failed or timed out"
 msgstr ""
 
@@ -5972,7 +5972,7 @@ msgid ""
 "later."
 msgstr ""
 
-#: modules/Scanner/Scanner.php:2044
+#: modules/Scanner/Scanner.php:2070
 msgid "Cloud service is temporarily unavailable. Please try again in a few minutes."
 msgstr ""
 
@@ -5980,7 +5980,7 @@ msgstr ""
 msgid "Cloud service is temporarily unavailable. Please try again later."
 msgstr ""
 
-#: modules/Scanner/Scanner.php:2045
+#: modules/Scanner/Scanner.php:2071
 msgid ""
 "Cloud service returned an unexpected response. Please try again in a few "
 "minutes."
@@ -5999,7 +5999,7 @@ msgstr ""
 msgid "Cloud services are disabled for this site. Contact support for help."
 msgstr ""
 
-#: modules/Scanner/Scanner.php:2049
+#: modules/Scanner/Scanner.php:2075
 msgid ""
 "Cloud services are disabled for this site. Contact support to restore "
 "access."
@@ -6028,7 +6028,7 @@ msgstr ""
 msgid "Cloud settings database write failed: %1$s"
 msgstr ""
 
-#: modules/Scanner/Queue/ScanOrchestrator.php:2933
+#: modules/Scanner/Queue/ScanOrchestrator.php:2947
 msgid "Cloud upload failed after multiple attempts"
 msgstr ""
 
@@ -6760,7 +6760,7 @@ msgstr ""
 msgid "Configuration Transfer"
 msgstr ""
 
-#: modules/AuditLog/AuditLog.php:686
+#: modules/AuditLog/AuditLog.php:690
 #. translators: 1: import outcome, 2: comma-separated settings sections.
 #, php-format
 msgid "Configuration import: %1$s. Sections: %2$s."
@@ -6931,7 +6931,7 @@ msgid ""
 "this site. %1$s"
 msgstr ""
 
-#: modules/Scanner/Scanner.php:1860
+#: modules/Scanner/Scanner.php:1886
 #. translators: Keep these technical names/identifiers unchanged: SiteFort.
 msgid "Connect SiteFort in Settings to start scanning."
 msgstr ""
@@ -7057,7 +7057,7 @@ msgstr ""
 msgid "Console connection approved."
 msgstr ""
 
-#: modules/AuditLog/AuditLog.php:974
+#: modules/AuditLog/AuditLog.php:978
 msgid "Console connection disabled locally."
 msgstr ""
 
@@ -7094,7 +7094,7 @@ msgstr ""
 msgid "Console rejected the outbound event."
 msgstr ""
 
-#: modules/AuditLog/AuditLog.php:976
+#: modules/AuditLog/AuditLog.php:980
 msgid "Console requested a connection while local approval was required."
 msgstr ""
 
@@ -7132,11 +7132,11 @@ msgstr ""
 msgid "Console site credentials are unavailable."
 msgstr ""
 
-#: modules/AuditLog/AuditLog.php:972
+#: modules/AuditLog/AuditLog.php:976
 msgid "Console was allowed to manage this site's connection."
 msgstr ""
 
-#: modules/AuditLog/AuditLog.php:982
+#: modules/AuditLog/AuditLog.php:986
 msgid "Console withdrew its pending connection request."
 msgstr ""
 
@@ -7287,7 +7287,7 @@ msgstr ""
 msgid "Copy user agent"
 msgstr ""
 
-#: modules/Scanner/Cloud/CloudScanService.php:1778
+#: modules/Scanner/Cloud/CloudScanService.php:1802
 #: admin/app/src/services/IssueClassifier.ts:644
 msgid "Core"
 msgstr ""
@@ -7330,7 +7330,7 @@ msgid ""
 "file."
 msgstr ""
 
-#: modules/Scanner/Scanner.php:3075
+#: modules/Scanner/Scanner.php:3101
 #. translators: Keep these technical names/identifiers unchanged: .htaccess.
 msgid "Could not create .htaccess for protection rules."
 msgstr ""
@@ -7377,7 +7377,7 @@ msgstr ""
 msgid "Could not deploy must-use plugin loader."
 msgstr ""
 
-#: modules/Scanner/Scanner.php:2769
+#: modules/Scanner/Scanner.php:2795
 msgid "Could not derive relative file path."
 msgstr ""
 
@@ -7390,7 +7390,7 @@ msgstr ""
 msgid "Could not determine how visitor IPs arrive."
 msgstr ""
 
-#: modules/Scanner/Scanner.php:456
+#: modules/Scanner/Scanner.php:482
 msgid "Could not fetch original version. Please try again later."
 msgstr ""
 
@@ -7525,7 +7525,7 @@ msgstr ""
 msgid "Could not remove the existing key file. Check file permissions."
 msgstr ""
 
-#: modules/Scanner/Scanner.php:2785
+#: modules/Scanner/Scanner.php:2811
 msgid "Could not resolve file path."
 msgstr ""
 
@@ -8161,7 +8161,7 @@ msgstr ""
 msgid "Deep analysis paused"
 msgstr ""
 
-#: modules/Scanner/Queue/ScanOrchestrator.php:2391
+#: modules/Scanner/Queue/ScanOrchestrator.php:2398
 msgid ""
 "Deep threat analysis requires cloud credits. Credits are exhausted, so this "
 "file was skipped for deep analysis while the rest of the scan continues."
@@ -8199,7 +8199,7 @@ msgstr ""
 msgid "Default prefix is easier to target in automated attacks."
 msgstr ""
 
-#: modules/AuditLog/AuditLog.php:954
+#: modules/AuditLog/AuditLog.php:958
 #: admin/app/src/components/AuditLog.tsx:281
 msgid "Default user role"
 msgstr ""
@@ -8257,7 +8257,7 @@ msgstr ""
 msgid "Delete failed due to an unexpected server response."
 msgstr ""
 
-#: modules/Scanner/Scanner.php:576
+#: modules/Scanner/Scanner.php:602
 msgid "Delete failed due to an unknown file-system error."
 msgstr ""
 
@@ -8267,12 +8267,12 @@ msgid ""
 "protected by policy."
 msgstr ""
 
-#: modules/Scanner/Scanner.php:862
+#: modules/Scanner/Scanner.php:888
 #. translators: Keep these technical names/identifiers unchanged: WordPress.
 msgid "Delete failed: WordPress root path could not be resolved."
 msgstr ""
 
-#: modules/Scanner/Scanner.php:858
+#: modules/Scanner/Scanner.php:884
 msgid "Delete failed: unable to resolve file path."
 msgstr ""
 
@@ -8283,7 +8283,7 @@ msgstr ""
 msgid "Delete inactive theme \"%1$s\"? This action cannot be undone."
 msgstr ""
 
-#: modules/Scanner/Scanner.php:827
+#: modules/Scanner/Scanner.php:853
 msgid ""
 "Delete is not available for this finding. Review the file manually or use "
 "an allowed remediation action."
@@ -8491,7 +8491,7 @@ msgstr ""
 msgid "Didn’t receive a code? Check your spam folder."
 msgstr ""
 
-#: modules/Scanner/Scanner.php:467
+#: modules/Scanner/Scanner.php:493
 msgid "Diff payload is too large for in-app rendering. Open file in browser tab."
 msgstr ""
 
@@ -8550,7 +8550,7 @@ msgstr ""
 msgid "Directories %1$s• files %2$s %3$s"
 msgstr ""
 
-#: modules/AuditLog/AuditLog.php:915
+#: modules/AuditLog/AuditLog.php:919
 #: admin/app/src/components/AuditLog.tsx:245
 msgid "Directory browsing protection"
 msgstr ""
@@ -8842,7 +8842,7 @@ msgstr ""
 msgid "Email Notifications"
 msgstr ""
 
-#: modules/AuditLog/AuditLog.php:1344
+#: modules/AuditLog/AuditLog.php:1348
 msgid "Email Verification"
 msgstr ""
 
@@ -9144,7 +9144,7 @@ msgid ""
 "continuing."
 msgstr ""
 
-#: modules/Scanner/Scanner.php:1852
+#: modules/Scanner/Scanner.php:1878
 msgid "Encryption key issue detected. Visit Settings to resolve."
 msgstr ""
 
@@ -10002,7 +10002,7 @@ msgstr ""
 msgid "Failed"
 msgstr ""
 
-#: modules/AuditLog/AuditLog.php:1036
+#: modules/AuditLog/AuditLog.php:1040
 msgid "Failed 2FA verification · All browsers"
 msgstr ""
 
@@ -10013,14 +10013,14 @@ msgstr ""
 msgid "Failed XML-RPC authentication attempt for \"%1$s\"."
 msgstr ""
 
-#: modules/AuditLog/AuditLog.php:697
+#: modules/AuditLog/AuditLog.php:701
 #. translators: %s: attempted username.
 #. translators: Keep these technical names/identifiers unchanged: XML-RPC.
 #, php-format
 msgid "Failed XML-RPC authentication attempt for \"%s\"."
 msgstr ""
 
-#: modules/AuditLog/AuditLog.php:698
+#: modules/AuditLog/AuditLog.php:702
 #: admin/app/src/components/AuditLog.tsx:152
 #. translators: %s: attempted username.
 #. translators: Keep these technical names/identifiers unchanged: XML-RPC.
@@ -10048,13 +10048,13 @@ msgstr[1] ""
 msgid "Failed login attempt for \"%1$s\"."
 msgstr ""
 
-#: modules/AuditLog/AuditLog.php:701
+#: modules/AuditLog/AuditLog.php:705
 #. translators: %s: attempted username.
 #, php-format
 msgid "Failed login attempt for \"%s\"."
 msgstr ""
 
-#: modules/AuditLog/AuditLog.php:702
+#: modules/AuditLog/AuditLog.php:706
 #: admin/app/src/components/AuditLog.tsx:156
 #. translators: %s: attempted username.
 msgid "Failed login attempt with unknown username."
@@ -10124,15 +10124,15 @@ msgstr ""
 msgid "Failed to connect to MaxMind: %s"
 msgstr ""
 
-#: modules/Scanner/Scanner.php:955
+#: modules/Scanner/Scanner.php:981
 msgid "Failed to deactivate plugin."
 msgstr ""
 
-#: modules/Scanner/Scanner.php:890
+#: modules/Scanner/Scanner.php:916
 msgid "Failed to delete file. Please check file permissions."
 msgstr ""
 
-#: modules/Scanner/Scanner.php:1150
+#: modules/Scanner/Scanner.php:1176
 msgid "Failed to delete user account."
 msgstr ""
 
@@ -10287,11 +10287,11 @@ msgstr ""
 msgid "Failed to obtain site credentials from cloud."
 msgstr ""
 
-#: modules/Scanner/Scanner.php:525
+#: modules/Scanner/Scanner.php:551
 msgid "Failed to open file stream."
 msgstr ""
 
-#: modules/Scanner/Scanner.php:1578
+#: modules/Scanner/Scanner.php:1604
 msgid "Failed to open the temporary download file."
 msgstr ""
 
@@ -10299,7 +10299,7 @@ msgstr ""
 msgid "Failed to overwrite file system."
 msgstr ""
 
-#: modules/Scanner/Scanner.php:3095
+#: modules/Scanner/Scanner.php:3121
 #. translators: Keep these technical names/identifiers unchanged: .htaccess.
 msgid "Failed to persist protection rule to .htaccess."
 msgstr ""
@@ -10317,12 +10317,12 @@ msgstr ""
 msgid "Failed to purge expired entries."
 msgstr ""
 
-#: modules/Scanner/Scanner.php:424
+#: modules/Scanner/Scanner.php:450
 msgid "Failed to read local file content."
 msgstr ""
 
-#: modules/Scanner/Cloud/CloudScanService.php:804
-#: modules/Scanner/Cloud/CloudScanService.php:856
+#: modules/Scanner/Cloud/CloudScanService.php:828
+#: modules/Scanner/Cloud/CloudScanService.php:880
 msgid "Failed to read upload file"
 msgstr ""
 
@@ -10580,7 +10580,7 @@ msgstr ""
 msgid "Failed to update threat intelligence."
 msgstr ""
 
-#: modules/Scanner/Cloud/CloudScanService.php:360
+#: modules/Scanner/Cloud/CloudScanService.php:368
 msgid "Failed to upload all files to S3. Job aborted."
 msgstr ""
 
@@ -10621,7 +10621,7 @@ msgstr ""
 msgid "Feature Permissions"
 msgstr ""
 
-#: modules/Scanner/Cloud/CloudScanService.php:1780
+#: modules/Scanner/Cloud/CloudScanService.php:1804
 #: modules/Scanner/Repository/IssueDisplayContractBuilder.php:137
 #: admin/app/src/components/scanner/RemediationModal.tsx:149
 #: admin/app/src/components/scanner/layouts/MalwareIssueLayout.tsx:59
@@ -10631,7 +10631,7 @@ msgid_plural "Files"
 msgstr[0] ""
 msgstr[1] ""
 
-#: modules/Scanner/Cloud/CloudScanService.php:298
+#: modules/Scanner/Cloud/CloudScanService.php:299
 #. translators: 1: file path, 2: upload size limit in megabytes.
 #, php-format
 msgid "File %1$s exceeds the %2$dMB content upload limit."
@@ -10641,7 +10641,7 @@ msgstr ""
 msgid "File Analysis Skipped"
 msgstr ""
 
-#: modules/AuditLog/AuditLog.php:525
+#: modules/AuditLog/AuditLog.php:529
 msgid "File Deleted"
 msgstr ""
 
@@ -10676,11 +10676,11 @@ msgstr ""
 msgid "File Permissions Audit"
 msgstr ""
 
-#: modules/AuditLog/AuditLog.php:527
+#: modules/AuditLog/AuditLog.php:531
 msgid "File Quarantined"
 msgstr ""
 
-#: modules/AuditLog/AuditLog.php:529
+#: modules/AuditLog/AuditLog.php:533
 msgid "File Repaired"
 msgstr ""
 
@@ -10701,7 +10701,7 @@ msgstr ""
 msgid "File changed before missing batch recovery; re-queued for re-check"
 msgstr ""
 
-#: modules/Scanner/Queue/ScanOrchestrator.php:2280
+#: modules/Scanner/Queue/ScanOrchestrator.php:2287
 msgid "File changed during scan before cloud hash check; rerun after updates finish"
 msgstr ""
 
@@ -10709,11 +10709,11 @@ msgstr ""
 msgid "File changed while it was being hashed; rerun the scan after updates finish"
 msgstr ""
 
-#: modules/Scanner/Queue/ScanOrchestrator.php:2585
+#: modules/Scanner/Queue/ScanOrchestrator.php:2592
 msgid "File changed while verifying upload snapshot; rerun after updates finish"
 msgstr ""
 
-#: modules/Scanner/Queue/ScanOrchestrator.php:2626
+#: modules/Scanner/Queue/ScanOrchestrator.php:2633
 msgid "File content changed between hashing and upload; re-queued for re-check"
 msgstr ""
 
@@ -10722,7 +10722,7 @@ msgstr ""
 msgid "File could not be read"
 msgstr ""
 
-#: modules/Scanner/Scanner.php:918
+#: modules/Scanner/Scanner.php:944
 msgid "File deleted successfully."
 msgstr ""
 
@@ -10742,7 +10742,7 @@ msgstr ""
 msgid "File exceeds the secure upload limit"
 msgstr ""
 
-#: modules/Scanner/Scanner.php:515
+#: modules/Scanner/Scanner.php:541
 #. translators: %d: viewer size limit in megabytes.
 #, php-format
 msgid "File exceeds viewer limit (%d MB)."
@@ -10760,7 +10760,7 @@ msgstr ""
 msgid "File extension does not match parsed image format"
 msgstr ""
 
-#: modules/Scanner/Cloud/CloudScanService.php:1563
+#: modules/Scanner/Cloud/CloudScanService.php:1587
 #: modules/Scanner/Repository/IssueDisplayContractBuilder.php:1269
 #. translators: Keep these technical names/identifiers unchanged: WordPress.
 msgid "File from an Older WordPress Version"
@@ -10770,7 +10770,7 @@ msgstr ""
 msgid "File hash changed during upload; re-queued for re-check"
 msgstr ""
 
-#: modules/Scanner/Queue/ScanOrchestrator.php:3658
+#: modules/Scanner/Queue/ScanOrchestrator.php:3672
 msgid "File in cloud state but no matching job record exists"
 msgstr ""
 
@@ -10778,11 +10778,11 @@ msgstr ""
 msgid "File is empty"
 msgstr ""
 
-#: modules/Scanner/Scanner.php:508
+#: modules/Scanner/Scanner.php:534
 msgid "File is not readable."
 msgstr ""
 
-#: modules/Scanner/Scanner.php:416
+#: modules/Scanner/Scanner.php:442
 msgid "File is too large for in-app diff. Open it in a browser tab."
 msgstr ""
 
@@ -10794,21 +10794,21 @@ msgstr ""
 msgid "File missing during retry after hash mismatch"
 msgstr ""
 
-#: modules/Scanner/Queue/ScanOrchestrator.php:2259
+#: modules/Scanner/Queue/ScanOrchestrator.php:2266
 msgid "File missing or unreadable before cloud hash check"
 msgstr ""
 
-#: modules/Scanner/Queue/ScanOrchestrator.php:2562
+#: modules/Scanner/Queue/ScanOrchestrator.php:2569
 msgid "File missing or unreadable during upload"
 msgstr ""
 
-#: modules/Scanner/Scanner.php:2778
+#: modules/Scanner/Scanner.php:2804
 msgid "File not found on disk."
 msgstr ""
 
-#: modules/Scanner/Scanner.php:791
-#: modules/Scanner/Scanner.php:805
-#: modules/Scanner/Scanner.php:848
+#: modules/Scanner/Scanner.php:817
+#: modules/Scanner/Scanner.php:831
+#: modules/Scanner/Scanner.php:874
 msgid "File not found. Finding removed."
 msgstr ""
 
@@ -10822,19 +10822,19 @@ msgstr ""
 msgid "File protected (not accessible). Skipping."
 msgstr ""
 
-#: modules/Scanner/Scanner.php:906
+#: modules/Scanner/Scanner.php:932
 msgid "File quarantined and deleted successfully."
 msgstr ""
 
-#: modules/Scanner/Scanner.php:1188
+#: modules/Scanner/Scanner.php:1214
 msgid "File ready for download."
 msgstr ""
 
-#: modules/Scanner/Scanner.php:1119
+#: modules/Scanner/Scanner.php:1145
 msgid "File repaired successfully (restored from repository)."
 msgstr ""
 
-#: modules/Scanner/Scanner.php:1108
+#: modules/Scanner/Scanner.php:1134
 msgid "File repaired successfully. Original file saved to quarantine."
 msgstr ""
 
@@ -10846,7 +10846,7 @@ msgstr ""
 msgid "File restored from quarantine to its original location."
 msgstr ""
 
-#: modules/Scanner/Scanner.php:1489
+#: modules/Scanner/Scanner.php:1515
 #: modules/Scanner/Service/QuarantineService.php:104
 msgid "File restored from quarantine."
 msgstr ""
@@ -10946,11 +10946,11 @@ msgstr ""
 msgid "Find and remove the cause, then request removal from each blacklist."
 msgstr ""
 
-#: modules/Scanner/Scanner.php:927
+#: modules/Scanner/Scanner.php:953
 msgid "Finding could not be ignored. Please try again."
 msgstr ""
 
-#: modules/Scanner/Scanner.php:935
+#: modules/Scanner/Scanner.php:961
 msgid "Finding is still ignored. Please try again."
 msgstr ""
 
@@ -10958,12 +10958,12 @@ msgstr ""
 msgid "Finding marked as resolved."
 msgstr ""
 
-#: modules/Scanner/Scanner.php:926
+#: modules/Scanner/Scanner.php:952
 #: admin/app/src/components/scanner/ScanOverview.tsx:112
 msgid "Finding moved to Ignored."
 msgstr ""
 
-#: modules/Scanner/Scanner.php:934
+#: modules/Scanner/Scanner.php:960
 #: admin/app/src/components/scanner/ScanOverview.tsx:113
 msgid "Finding restored to active findings."
 msgstr ""
@@ -11567,14 +11567,14 @@ msgstr ""
 msgid "Hardening settings updated successfully"
 msgstr ""
 
-#: modules/AuditLog/AuditLog.php:942
+#: modules/AuditLog/AuditLog.php:946
 #: admin/app/src/components/AuditLog.tsx:268
 #. translators: %1$s: comma-separated setting changes.
 #, php-format, javascript-format
 msgid "Hardening settings updated: %1$s."
 msgstr ""
 
-#: modules/AuditLog/AuditLog.php:912
+#: modules/AuditLog/AuditLog.php:916
 #: admin/app/src/components/AuditLog.tsx:242
 msgid "Hardening settings were updated."
 msgstr ""
@@ -11725,7 +11725,7 @@ msgstr ""
 msgid "Highest Severity"
 msgstr ""
 
-#: modules/AuditLog/AuditLog.php:951
+#: modules/AuditLog/AuditLog.php:955
 #: admin/app/src/components/AuditLog.tsx:278
 msgid "Home URL"
 msgstr ""
@@ -11804,7 +11804,7 @@ msgstr ""
 msgid "ID %d"
 msgstr ""
 
-#: modules/AuditLog/AuditLog.php:1018
+#: modules/AuditLog/AuditLog.php:1022
 #. translators: 1: IP address, 2: failed login attempt count, 3: observation window duration.
 #, php-format
 msgid "IP %1$s was locked after %2$d failed login attempt within %3$s."
@@ -11850,7 +11850,7 @@ msgid ""
 "configured limit."
 msgstr ""
 
-#: modules/AuditLog/AuditLog.php:1011
+#: modules/AuditLog/AuditLog.php:1015
 #. translators: 1: IP address, 2: failed login attempt count, 3: observation window duration.
 #. translators: Keep these technical names/identifiers unchanged: XML-RPC.
 #, php-format
@@ -11868,13 +11868,13 @@ msgid ""
 "%2$s-attempt limit within %3$s."
 msgstr ""
 
-#: modules/AuditLog/AuditLog.php:1005
+#: modules/AuditLog/AuditLog.php:1009
 #. translators: %s: IP address.
 #, php-format
 msgid "IP %s was locked immediately after a blocked \"admin\" username attempt."
 msgstr ""
 
-#: modules/AuditLog/AuditLog.php:1004
+#: modules/AuditLog/AuditLog.php:1008
 #. translators: %s: IP address.
 #. translators: Keep these technical names/identifiers unchanged: XML-RPC.
 #, php-format
@@ -11883,13 +11883,13 @@ msgid ""
 "attempt."
 msgstr ""
 
-#: modules/AuditLog/AuditLog.php:1027
+#: modules/AuditLog/AuditLog.php:1031
 #. translators: %s: IP address.
 #, php-format
 msgid "IP %s was locked out after repeated failed login attempts."
 msgstr ""
 
-#: modules/AuditLog/AuditLog.php:1026
+#: modules/AuditLog/AuditLog.php:1030
 #. translators: %s: IP address.
 #. translators: Keep these technical names/identifiers unchanged: XML-RPC.
 #, php-format
@@ -12036,7 +12036,7 @@ msgstr[1] ""
 msgid "IP lockout could not be removed."
 msgstr ""
 
-#: modules/AuditLog/AuditLog.php:923
+#: modules/AuditLog/AuditLog.php:927
 #: admin/app/src/components/AuditLog.tsx:253
 msgid "IP lockout threshold"
 msgstr ""
@@ -12249,7 +12249,7 @@ msgstr ""
 msgid "Image could not be parsed"
 msgstr ""
 
-#: modules/Scanner/FileIntegrity/HashService.php:286
+#: modules/Scanner/FileIntegrity/HashService.php:284
 msgid "Image extension/content validation failed; queued for cloud analysis"
 msgstr ""
 
@@ -12257,25 +12257,25 @@ msgstr ""
 msgid "Image header not found"
 msgstr ""
 
-#: modules/Scanner/Queue/ScanOrchestrator.php:1702
+#: modules/Scanner/Queue/ScanOrchestrator.php:1709
 msgid ""
 "Image validation failed locally; modified hash response bypassed for full "
 "cloud analysis"
 msgstr ""
 
-#: modules/Scanner/Queue/ScanOrchestrator.php:1734
+#: modules/Scanner/Queue/ScanOrchestrator.php:1741
 msgid ""
 "Image validation failed locally; safe hash response bypassed for full cloud "
 "analysis"
 msgstr ""
 
-#: modules/Scanner/Queue/ScanOrchestrator.php:1718
+#: modules/Scanner/Queue/ScanOrchestrator.php:1725
 msgid ""
 "Image validation failed locally; unknown hash response bypassed for full "
 "cloud analysis"
 msgstr ""
 
-#: modules/Scanner/Queue/ScanOrchestrator.php:1687
+#: modules/Scanner/Queue/ScanOrchestrator.php:1694
 msgid ""
 "Image validation failed locally; verified hash response bypassed for full "
 "cloud analysis"
@@ -12580,7 +12580,7 @@ msgstr ""
 msgid "Invalid JSON."
 msgstr ""
 
-#: modules/Scanner/Scanner.php:1196
+#: modules/Scanner/Scanner.php:1222
 msgid "Invalid action."
 msgstr ""
 
@@ -12609,7 +12609,7 @@ msgstr ""
 msgid "Invalid expected hash for repair verification."
 msgstr ""
 
-#: modules/Scanner/Scanner.php:2772
+#: modules/Scanner/Scanner.php:2798
 msgid "Invalid file path."
 msgstr ""
 
@@ -12631,7 +12631,7 @@ msgstr ""
 msgid "Invalid multisite super admin metadata row."
 msgstr ""
 
-#: modules/Scanner/Scanner.php:1785
+#: modules/Scanner/Scanner.php:1811
 msgid "Invalid notification email address."
 msgstr ""
 
@@ -12688,7 +12688,7 @@ msgstr ""
 msgid "Invalid settings"
 msgstr ""
 
-#: modules/Scanner/Scanner.php:1773
+#: modules/Scanner/Scanner.php:1799
 #: modules/Settings/Settings.php:131
 msgid "Invalid settings payload."
 msgstr ""
@@ -12715,7 +12715,7 @@ msgstr ""
 msgid "Invalid user ID."
 msgstr ""
 
-#: modules/Scanner/Scanner.php:1131
+#: modules/Scanner/Scanner.php:1157
 msgid "Invalid user account."
 msgstr ""
 
@@ -12762,7 +12762,7 @@ msgstr ""
 msgid "Israel"
 msgstr ""
 
-#: modules/Scanner/Scanner.php:941
+#: modules/Scanner/Scanner.php:967
 msgid "Issue marked as fixed."
 msgstr ""
 
@@ -12789,25 +12789,25 @@ msgstr ""
 msgid "JavaScript execution sources"
 msgstr ""
 
-#: modules/Scanner/Queue/ScanOrchestrator.php:3325
+#: modules/Scanner/Queue/ScanOrchestrator.php:3339
 #. translators: 1: cloud job state, 2: elapsed time in seconds.
 #, php-format
 msgid "Job %1$s for %2$ds; re-queueing upload batch"
 msgstr ""
 
-#: modules/Scanner/Queue/ScanOrchestrator.php:3339
+#: modules/Scanner/Queue/ScanOrchestrator.php:3353
 #. translators: 1: cloud job state, 2: retry limit.
 #, php-format
 msgid "Job %1$s; retries exhausted (%2$d)"
 msgstr ""
 
-#: modules/Scanner/Queue/ScanOrchestrator.php:3372
+#: modules/Scanner/Queue/ScanOrchestrator.php:3386
 #. translators: %d: retry count.
 #, php-format
 msgid "Job failed after %d retries"
 msgstr ""
 
-#: modules/Scanner/Queue/ScanOrchestrator.php:3729
+#: modules/Scanner/Queue/ScanOrchestrator.php:3743
 #. translators: %d: elapsed time in seconds.
 #, php-format
 msgid "Job stale after %ds with no completion"
@@ -12958,7 +12958,7 @@ msgstr ""
 msgid "Laos"
 msgstr ""
 
-#: modules/Scanner/Queue/ScanOrchestrator.php:1902
+#: modules/Scanner/Queue/ScanOrchestrator.php:1909
 #. translators: %d: file size limit in megabytes.
 #, php-format
 msgid ""
@@ -12970,13 +12970,13 @@ msgstr ""
 msgid "Large file fallback"
 msgstr ""
 
-#: modules/Scanner/FileIntegrity/HashService.php:323
+#: modules/Scanner/FileIntegrity/HashService.php:321
 #. translators: %d: file size limit in megabytes.
 #, php-format
 msgid "Large file hash analysis skipped: file exceeds the %dMB limit"
 msgstr ""
 
-#: modules/Scanner/FileIntegrity/HashService.php:364
+#: modules/Scanner/FileIntegrity/HashService.php:362
 #. translators: %s: formatted file size limit.
 #, php-format
 msgid "Large file hash analysis skipped: file exceeds the %s limit."
@@ -13294,7 +13294,7 @@ msgstr ""
 msgid "Loading..."
 msgstr ""
 
-#: modules/Scanner/Scanner.php:407
+#: modules/Scanner/Scanner.php:433
 msgid "Local file is not readable."
 msgstr ""
 
@@ -13432,7 +13432,7 @@ msgstr ""
 msgid "Login URL is now %s"
 msgstr ""
 
-#: modules/AuditLog/AuditLog.php:920
+#: modules/AuditLog/AuditLog.php:924
 #: admin/app/src/components/AuditLog.tsx:250
 msgid "Login URL renaming"
 msgstr ""
@@ -13522,7 +13522,7 @@ msgstr ""
 msgid "Low disk space detected: %s"
 msgstr ""
 
-#: modules/Scanner/Queue/ScanOrchestrator.php:2090
+#: modules/Scanner/Queue/ScanOrchestrator.php:2097
 msgid "Low-priority manifest miss suppressed pending stronger evidence."
 msgstr ""
 
@@ -13624,7 +13624,7 @@ msgstr ""
 msgid "Malware Detected: %1$s"
 msgstr ""
 
-#: modules/Scanner/Cloud/CloudScanService.php:1264
+#: modules/Scanner/Cloud/CloudScanService.php:1288
 #. translators: %s: malware threat type.
 #, php-format
 msgid "Malware Detected: %s"
@@ -13927,7 +13927,7 @@ msgstr ""
 msgid "Missing (%1$s)"
 msgstr ""
 
-#: modules/Scanner/Scanner.php:592
+#: modules/Scanner/Scanner.php:618
 msgid "Missing action."
 msgstr ""
 
@@ -13946,27 +13946,27 @@ msgstr ""
 msgid "Missing exchange code."
 msgstr ""
 
-#: modules/Scanner/Scanner.php:2758
-#: modules/Scanner/Scanner.php:2815
+#: modules/Scanner/Scanner.php:2784
+#: modules/Scanner/Scanner.php:2841
 msgid "Missing file path for this action."
 msgstr ""
 
-#: modules/Scanner/Scanner.php:386
+#: modules/Scanner/Scanner.php:412
 msgid "Missing file target"
 msgstr ""
 
-#: modules/Scanner/Scanner.php:493
+#: modules/Scanner/Scanner.php:519
 msgid "Missing file target."
 msgstr ""
 
-#: modules/Scanner/Scanner.php:562
-#: modules/Scanner/Scanner.php:778
+#: modules/Scanner/Scanner.php:588
+#: modules/Scanner/Scanner.php:804
 msgid "Missing parameters"
 msgstr ""
 
-#: modules/Scanner/Scanner.php:1469
-#: modules/Scanner/Scanner.php:1504
-#: modules/Scanner/Scanner.php:1560
+#: modules/Scanner/Scanner.php:1495
+#: modules/Scanner/Scanner.php:1530
+#: modules/Scanner/Scanner.php:1586
 msgid "Missing quarantine item identifier."
 msgstr ""
 
@@ -13988,7 +13988,7 @@ msgstr ""
 msgid "Mode"
 msgstr ""
 
-#: modules/Scanner/Cloud/CloudScanService.php:1406
+#: modules/Scanner/Cloud/CloudScanService.php:1430
 #. translators: %s: component type, such as Plugin, Theme or Core.
 #, php-format
 msgid "Modified %s File Detected"
@@ -14238,21 +14238,21 @@ msgstr ""
 msgid "New scan recommended"
 msgstr ""
 
-#: modules/AuditLog/AuditLog.php:839
+#: modules/AuditLog/AuditLog.php:843
 #: admin/app/src/components/AuditLog.tsx:190
 #. translators: 1: new user's identity, including email when available, 2: role name.
 #, php-format, javascript-format
 msgid "New user account %1$s registered through the sign-up form with role %2$s."
 msgstr ""
 
-#: modules/AuditLog/AuditLog.php:840
+#: modules/AuditLog/AuditLog.php:844
 #: admin/app/src/components/AuditLog.tsx:191
 #. translators: %s: new user's identity, including email when available.
 #, php-format, javascript-format
 msgid "New user account %s registered through the sign-up form."
 msgstr ""
 
-#: modules/AuditLog/AuditLog.php:849
+#: modules/AuditLog/AuditLog.php:853
 #: admin/app/src/components/AuditLog.tsx:195
 #. translators: 1: new user's identity, including email when available, 2: creator username.
 #. translators: 1: new user's identity, 2: creator username.
@@ -14260,7 +14260,7 @@ msgstr ""
 msgid "New user account created for %1$s by \"%2$s\"."
 msgstr ""
 
-#: modules/AuditLog/AuditLog.php:843
+#: modules/AuditLog/AuditLog.php:847
 #: admin/app/src/components/AuditLog.tsx:193
 #. translators: 1: new user's identity, including email when available, 2: role name, 3: creator username.
 #. translators: 1: new user's identity, 2: role name, 3: creator username.
@@ -14268,7 +14268,7 @@ msgstr ""
 msgid "New user account created for %1$s with role %2$s by \"%3$s\"."
 msgstr ""
 
-#: modules/AuditLog/AuditLog.php:846
+#: modules/AuditLog/AuditLog.php:850
 #: admin/app/src/components/AuditLog.tsx:194
 #. translators: 1: new user's identity, including email when available, 2: role name.
 #. translators: 1: new user's identity, 2: role name.
@@ -14276,7 +14276,7 @@ msgstr ""
 msgid "New user account created for %1$s with role %2$s."
 msgstr ""
 
-#: modules/AuditLog/AuditLog.php:851
+#: modules/AuditLog/AuditLog.php:855
 #: admin/app/src/components/AuditLog.tsx:196
 #. translators: %s: new user's identity, including email when available.
 #. translators: %s: new user's identity.
@@ -14509,8 +14509,8 @@ msgstr ""
 msgid "No active findings require review"
 msgstr ""
 
-#: modules/Scanner/Scanner.php:2500
-#: modules/Scanner/Scanner.php:2632
+#: modules/Scanner/Scanner.php:2526
+#: modules/Scanner/Scanner.php:2658
 msgid "No active scan"
 msgstr ""
 
@@ -14591,7 +14591,7 @@ msgstr ""
 msgid "No file content available"
 msgstr ""
 
-#: modules/Scanner/Cloud/CloudScanService.php:286
+#: modules/Scanner/Cloud/CloudScanService.php:287
 msgid "No files provided for upload"
 msgstr ""
 
@@ -14739,7 +14739,7 @@ msgid ""
 "break analytics and affiliate tracking."
 msgstr ""
 
-#: modules/Scanner/Scanner.php:599
+#: modules/Scanner/Scanner.php:625
 msgid "No remediation targets were supplied."
 msgstr ""
 
@@ -15020,8 +15020,8 @@ msgstr ""
 msgid "Not set up"
 msgstr ""
 
-#: modules/AuditLog/AuditLog.php:295
-#: modules/AuditLog/AuditLog.php:620
+#: modules/AuditLog/AuditLog.php:299
+#: modules/AuditLog/AuditLog.php:624
 msgid "Not signed in"
 msgstr ""
 
@@ -15100,23 +15100,23 @@ msgstr ""
 msgid "Off"
 msgstr ""
 
-#: modules/Scanner/Queue/ScanOrchestrator.php:2157
-#: modules/Scanner/Queue/ScanOrchestrator.php:2316
+#: modules/Scanner/Queue/ScanOrchestrator.php:2164
+#: modules/Scanner/Queue/ScanOrchestrator.php:2323
 #. translators: Keep these technical names/identifiers unchanged: WordPress.
 msgid ""
 "Official WordPress.org baseline refresh did not complete after retry limit; "
 "rechecking hash for deep analysis registration."
 msgstr ""
 
-#: modules/Scanner/Queue/ScanOrchestrator.php:2088
+#: modules/Scanner/Queue/ScanOrchestrator.php:2095
 #. translators: Keep these technical names/identifiers unchanged: WordPress.
 msgid ""
 "Official WordPress.org baseline refresh is pending; rerun scan after "
 "refresh completes."
 msgstr ""
 
-#: modules/Scanner/Queue/ScanOrchestrator.php:2184
-#: modules/Scanner/Queue/ScanOrchestrator.php:2317
+#: modules/Scanner/Queue/ScanOrchestrator.php:2191
+#: modules/Scanner/Queue/ScanOrchestrator.php:2324
 #. translators: Keep these technical names/identifiers unchanged: WordPress.
 msgid ""
 "Official WordPress.org baseline refresh is pending; this file will be "
@@ -15152,7 +15152,7 @@ msgstr ""
 msgid "On shared hosting, another site on the same server can cause this."
 msgstr ""
 
-#: modules/Scanner/Scanner.php:1872
+#: modules/Scanner/Scanner.php:1898
 #: admin/app/src/components/Scanner.tsx:1325
 #: admin/app/src/components/scanner/ScanOverview.tsx:1096
 msgid "On-demand scans are currently unavailable for this site."
@@ -15575,7 +15575,7 @@ msgid ""
 "credentials. The encrypted data has been preserved."
 msgstr ""
 
-#: modules/AuditLog/AuditLog.php:916
+#: modules/AuditLog/AuditLog.php:920
 #: admin/app/src/components/AuditLog.tsx:246
 #. translators: Keep these technical names/identifiers unchanged: PHP.
 msgid "PHP upload blocking"
@@ -15687,7 +15687,7 @@ msgid ""
 "not complete."
 msgstr ""
 
-#: modules/AuditLog/AuditLog.php:922
+#: modules/AuditLog/AuditLog.php:926
 #: admin/app/src/components/AuditLog.tsx:252
 msgid "Password expiration"
 msgstr ""
@@ -15704,13 +15704,13 @@ msgstr ""
 msgid "Password for %1$s was changed."
 msgstr ""
 
-#: modules/AuditLog/AuditLog.php:821
+#: modules/AuditLog/AuditLog.php:825
 #. translators: %s: user label.
 #, php-format
 msgid "Password for %s was changed by the system."
 msgstr ""
 
-#: modules/AuditLog/AuditLog.php:822
+#: modules/AuditLog/AuditLog.php:826
 #. translators: %s: user label.
 #, php-format
 msgid "Password for %s was changed."
@@ -15724,7 +15724,7 @@ msgid ""
 "you can continue."
 msgstr ""
 
-#: modules/AuditLog/AuditLog.php:930
+#: modules/AuditLog/AuditLog.php:934
 #: admin/app/src/components/AuditLog.tsx:260
 msgid "Password policy roles"
 msgstr ""
@@ -15987,7 +15987,7 @@ msgid "Please try again."
 msgstr ""
 
 #: modules/Notifications/templates/vuln-alert.php:23
-#: modules/Scanner/Cloud/CloudScanService.php:1772
+#: modules/Scanner/Cloud/CloudScanService.php:1796
 #: modules/Scanner/Repository/IssueDisplayContractBuilder.php:322
 #: modules/Vulnerability/Vulnerability.php:131
 #: admin/app/src/components/scanner/layouts/VulnerabilityGroupLayout.tsx:111
@@ -16015,19 +16015,19 @@ msgstr ""
 msgid "Plugin \"%1$s\" was updated."
 msgstr ""
 
-#: modules/AuditLog/AuditLog.php:888
+#: modules/AuditLog/AuditLog.php:892
 #. translators: %s: plugin name.
 #, php-format
 msgid "Plugin \"%s\" was activated."
 msgstr ""
 
-#: modules/AuditLog/AuditLog.php:892
+#: modules/AuditLog/AuditLog.php:896
 #. translators: %s: plugin name.
 #, php-format
 msgid "Plugin \"%s\" was deactivated."
 msgstr ""
 
-#: modules/AuditLog/AuditLog.php:896
+#: modules/AuditLog/AuditLog.php:900
 #. translators: %s: plugin name.
 #, php-format
 msgid "Plugin \"%s\" was updated."
@@ -16041,7 +16041,7 @@ msgstr ""
 msgid "Plugin Deactivated"
 msgstr ""
 
-#: modules/AuditLog/AuditLog.php:917
+#: modules/AuditLog/AuditLog.php:921
 #: admin/app/src/components/AuditLog.tsx:247
 #. translators: Keep these technical names/identifiers unchanged: PHP.
 msgid "Plugin PHP blocking"
@@ -16055,7 +16055,7 @@ msgstr ""
 msgid "Plugin content (Flash, Java). Recommended: block all."
 msgstr ""
 
-#: modules/Scanner/Scanner.php:958
+#: modules/Scanner/Scanner.php:984
 msgid "Plugin deactivated."
 msgstr ""
 
@@ -16087,7 +16087,7 @@ msgstr ""
 msgid "Plugin update failed for: %s"
 msgstr ""
 
-#: modules/Scanner/Scanner.php:984
+#: modules/Scanner/Scanner.php:1010
 msgid "Plugin updated successfully."
 msgstr ""
 
@@ -16219,7 +16219,7 @@ msgstr ""
 msgid "Present"
 msgstr ""
 
-#: modules/Scanner/Cloud/CloudScanService.php:617
+#: modules/Scanner/Cloud/CloudScanService.php:641
 #. translators: %1$s: untrusted upload hostname.
 #, php-format
 msgid "Presigned URL points to an untrusted host: %1$s"
@@ -16502,7 +16502,7 @@ msgstr ""
 msgid "Public IP"
 msgstr ""
 
-#: modules/Scanner/Scanner.php:813
+#: modules/Scanner/Scanner.php:839
 #. translators: %s: protected file path.
 #, php-format
 msgid "Public access blocked for %s."
@@ -16609,11 +16609,11 @@ msgstr ""
 msgid "Qatar"
 msgstr ""
 
-#: modules/AuditLog/AuditLog.php:535
+#: modules/AuditLog/AuditLog.php:539
 msgid "Quarantine Purged"
 msgstr ""
 
-#: modules/AuditLog/AuditLog.php:531
+#: modules/AuditLog/AuditLog.php:535
 msgid "Quarantine Restored"
 msgstr ""
 
@@ -16635,12 +16635,12 @@ msgstr ""
 msgid "Quarantine is only available for malware and integrity file findings."
 msgstr ""
 
-#: modules/Scanner/Scanner.php:1519
+#: modules/Scanner/Scanner.php:1545
 #: modules/Scanner/Service/QuarantineService.php:268
 msgid "Quarantine item purged."
 msgstr ""
 
-#: modules/Scanner/Scanner.php:1543
+#: modules/Scanner/Scanner.php:1569
 msgid "Quarantine purge completed."
 msgstr ""
 
@@ -16675,7 +16675,7 @@ msgstr ""
 msgid "REST API call"
 msgstr ""
 
-#: modules/AuditLog/AuditLog.php:928
+#: modules/AuditLog/AuditLog.php:932
 #: admin/app/src/components/AuditLog.tsx:258
 msgid "REST API restriction"
 msgstr ""
@@ -16887,7 +16887,7 @@ msgstr ""
 msgid "Recovered credentials could not be persisted after key restore."
 msgstr ""
 
-#: modules/AuditLog/AuditLog.php:1346
+#: modules/AuditLog/AuditLog.php:1350
 msgid "Recovery Code"
 msgstr ""
 
@@ -17296,7 +17296,7 @@ msgid ""
 "username is a common target for automated login attempts."
 msgstr ""
 
-#: modules/Scanner/Scanner.php:1092
+#: modules/Scanner/Scanner.php:1118
 #. translators: %s: repair error message.
 #, php-format
 msgid "Repair Failed: %s"
@@ -17320,16 +17320,16 @@ msgstr[1] ""
 msgid "Repair Files (%1$s)"
 msgstr ""
 
-#: modules/Scanner/Scanner.php:997
+#: modules/Scanner/Scanner.php:1023
 #: modules/Scanner/Service/RepairService.php:108
 msgid "Repair is available on Pro and Managed plans."
 msgstr ""
 
-#: modules/Scanner/Scanner.php:1044
+#: modules/Scanner/Scanner.php:1070
 msgid "Repair is not available for this file in Intel Cloud Vault."
 msgstr ""
 
-#: modules/Scanner/Scanner.php:1046
+#: modules/Scanner/Scanner.php:1072
 msgid ""
 "Repair metadata unavailable for this finding. Refresh findings and try "
 "again."
@@ -17362,7 +17362,7 @@ msgstr ""
 msgid "Repeat offender settings saved."
 msgstr ""
 
-#: modules/AuditLog/AuditLog.php:1277
+#: modules/AuditLog/AuditLog.php:1281
 msgid "Repeated failed attempts"
 msgstr ""
 
@@ -17497,7 +17497,7 @@ msgstr[1] ""
 msgid "Request timestamp expired."
 msgstr ""
 
-#: modules/Scanner/Scanner.php:2830
+#: modules/Scanner/Scanner.php:2856
 msgid "Requested file does not match the recorded finding."
 msgstr ""
 
@@ -17883,7 +17883,7 @@ msgid ""
 "restored, you can recover from backup or generate a new key."
 msgstr ""
 
-#: modules/Scanner/Scanner.php:1297
+#: modules/Scanner/Scanner.php:1323
 msgid "Restored from quarantine."
 msgstr ""
 
@@ -18696,7 +18696,7 @@ msgstr ""
 msgid "Scan Notice"
 msgstr ""
 
-#: modules/Scanner/Queue/ScanOrchestrator.php:3907
+#: modules/Scanner/Queue/ScanOrchestrator.php:3921
 #. translators: 1: completed file count, 2: total file count.
 #, php-format
 msgid "Scan Progress: %1$s/%2$s files reached a final state."
@@ -18738,13 +18738,13 @@ msgstr ""
 msgid "Scan Timed Out"
 msgstr ""
 
-#: modules/Scanner/Queue/ScanOrchestrator.php:430
+#: modules/Scanner/Queue/ScanOrchestrator.php:431
 msgid ""
 "Scan aborted due to persistent upload failures. Please check your "
 "connection or server logs."
 msgstr ""
 
-#: modules/Scanner/Queue/ScanOrchestrator.php:483
+#: modules/Scanner/Queue/ScanOrchestrator.php:484
 #. translators: %1$s: available disk space in megabytes.
 #, php-format
 msgid "Scan aborted: only %1$sMB disk space available. Minimum 50MB required."
@@ -18754,7 +18754,7 @@ msgstr ""
 msgid "Scan admission state could not be persisted locally."
 msgstr ""
 
-#: modules/Scanner/Scanner.php:1884
+#: modules/Scanner/Scanner.php:1910
 msgid "Scan already in progress"
 msgstr ""
 
@@ -18804,7 +18804,7 @@ msgstr ""
 msgid "Scan in Progress"
 msgstr ""
 
-#: modules/Scanner/Queue/ScanOrchestrator.php:3376
+#: modules/Scanner/Queue/ScanOrchestrator.php:3390
 msgid "Scan job failed after maximum retries"
 msgstr ""
 
@@ -18816,7 +18816,7 @@ msgstr ""
 msgid "Scan results"
 msgstr ""
 
-#: modules/Scanner/Queue/TaskRunner.php:492
+#: modules/Scanner/Queue/TaskRunner.php:520
 msgid "Scan results could not be saved. Please retry the scan."
 msgstr ""
 
@@ -18825,7 +18825,7 @@ msgstr ""
 msgid "Scan settings"
 msgstr ""
 
-#: modules/Scanner/Scanner.php:1946
+#: modules/Scanner/Scanner.php:1972
 msgid "Scan started"
 msgstr ""
 
@@ -18833,7 +18833,7 @@ msgstr ""
 msgid "Scan started..."
 msgstr ""
 
-#: modules/Scanner/Scanner.php:2655
+#: modules/Scanner/Scanner.php:2681
 #: admin/app/src/components/Scanner.tsx:871
 #: admin/app/src/components/Scanner.tsx:1015
 #: admin/app/src/components/Scanner.tsx:1454
@@ -18866,7 +18866,7 @@ msgid ""
 "app shows."
 msgstr ""
 
-#: modules/Scanner/Queue/ScanOrchestrator.php:1398
+#: modules/Scanner/Queue/ScanOrchestrator.php:1399
 #: modules/Scanner/Queue/ScanQueue.php:737
 msgid "Scan time limit exceeded."
 msgstr ""
@@ -18895,7 +18895,7 @@ msgstr ""
 #: admin/Admin.php:441
 #: admin/Admin.php:442
 #: modules/Scanner/Repository/IssueDisplayContractBuilder.php:1308
-#: modules/Scanner/Scanner.php:3102
+#: modules/Scanner/Scanner.php:3128
 #: admin/app/src/components/Settings.tsx:22
 msgid "Scanner"
 msgstr ""
@@ -18930,7 +18930,7 @@ msgstr ""
 msgid "Scanner detection"
 msgstr ""
 
-#: modules/AuditLog/AuditLog.php:1087
+#: modules/AuditLog/AuditLog.php:1091
 #. translators: %s: file path.
 #, php-format
 msgid "Scanner dismissed the finding for %s because the file was already missing."
@@ -18948,61 +18948,61 @@ msgstr ""
 msgid "Scanner page observed a stalled scan; awaiting background recovery."
 msgstr ""
 
-#: modules/AuditLog/AuditLog.php:1089
+#: modules/AuditLog/AuditLog.php:1093
 #. translators: %s: file path.
 #, php-format
 msgid "Scanner permanently deleted %s."
 msgstr ""
 
-#: modules/AuditLog/AuditLog.php:1125
+#: modules/AuditLog/AuditLog.php:1129
 #. translators: %s: file path.
 #, php-format
 msgid "Scanner permanently purged the quarantine record for %s."
 msgstr ""
 
-#: modules/AuditLog/AuditLog.php:1116
+#: modules/AuditLog/AuditLog.php:1120
 #. translators: 1: purged record count, 2: failed record count, 3: remaining record count.
 #, php-format
 msgid "Scanner purged %1$d quarantine records; %2$d failed and %3$d remain."
 msgstr ""
 
-#: modules/AuditLog/AuditLog.php:1118
+#: modules/AuditLog/AuditLog.php:1122
 #. translators: %d: purged record count.
 #, php-format
 msgid "Scanner purged %d quarantine records from the vault."
 msgstr ""
 
-#: modules/AuditLog/AuditLog.php:1123
+#: modules/AuditLog/AuditLog.php:1127
 #. translators: %s: file path.
 #, php-format
 msgid "Scanner purged the expired quarantine record for %s."
 msgstr ""
 
-#: modules/AuditLog/AuditLog.php:1093
+#: modules/AuditLog/AuditLog.php:1097
 #. translators: %s: file path.
 #, php-format
 msgid "Scanner quarantined and deleted %s."
 msgstr ""
 
-#: modules/AuditLog/AuditLog.php:1098
+#: modules/AuditLog/AuditLog.php:1102
 #. translators: %s: file path.
 #, php-format
 msgid "Scanner repaired %s after saving a quarantine snapshot."
 msgstr ""
 
-#: modules/AuditLog/AuditLog.php:1100
+#: modules/AuditLog/AuditLog.php:1104
 #. translators: %s: file path.
 #, php-format
 msgid "Scanner repaired %s using the clean repository version."
 msgstr ""
 
-#: modules/AuditLog/AuditLog.php:1104
+#: modules/AuditLog/AuditLog.php:1108
 #. translators: %s: file path.
 #, php-format
 msgid "Scanner restored %s from quarantine."
 msgstr ""
 
-#: modules/AuditLog/AuditLog.php:1108
+#: modules/AuditLog/AuditLog.php:1112
 #. translators: %s: file path.
 #, php-format
 msgid "Scanner restored %s from the pre-repair backup."
@@ -19012,7 +19012,7 @@ msgstr ""
 msgid "Scanner schedule is not supported."
 msgstr ""
 
-#: modules/Scanner/Scanner.php:1820
+#: modules/Scanner/Scanner.php:1846
 #: admin/app/src/components/settings/ScannerTab.tsx:58
 msgid "Scanner settings saved."
 msgstr ""
@@ -19039,7 +19039,7 @@ msgstr ""
 msgid "Scanning %1$s / %2$s"
 msgstr ""
 
-#: modules/Scanner/Scanner.php:1867
+#: modules/Scanner/Scanner.php:1893
 #: admin/app/src/components/Scanner.tsx:1321
 #: admin/app/src/components/scanner/ScanOverview.tsx:1094
 msgid "Scanning is currently unavailable for this site."
@@ -19166,7 +19166,7 @@ msgstr ""
 msgid "Security & Administration (Recommended)"
 msgstr ""
 
-#: modules/Scanner/Scanner.php:866
+#: modules/Scanner/Scanner.php:892
 #. translators: Keep these technical names/identifiers unchanged: WordPress.
 msgid "Security Check Failed: File is outside WordPress directory."
 msgstr ""
@@ -19670,7 +19670,7 @@ msgstr[1] ""
 msgid "Sensitive file probing"
 msgstr ""
 
-#: modules/AuditLog/AuditLog.php:919
+#: modules/AuditLog/AuditLog.php:923
 #: admin/app/src/components/AuditLog.tsx:249
 msgid "Sensitive file protection"
 msgstr ""
@@ -19731,7 +19731,7 @@ msgstr ""
 msgid "Server config target: %1$s"
 msgstr ""
 
-#: modules/Scanner/Cloud/CloudScanService.php:332
+#: modules/Scanner/Cloud/CloudScanService.php:337
 msgid "Server did not return job_id"
 msgstr ""
 
@@ -19771,7 +19771,7 @@ msgstr ""
 msgid "Server hardening rules will be applied on the next sync."
 msgstr ""
 
-#: modules/Scanner/Queue/ScanOrchestrator.php:3300
+#: modules/Scanner/Queue/ScanOrchestrator.php:3314
 msgid "Server reported failure"
 msgstr ""
 
@@ -20399,13 +20399,13 @@ msgstr ""
 msgid "Settings saved."
 msgstr ""
 
-#: modules/Scanner/Scanner.php:1819
+#: modules/Scanner/Scanner.php:1845
 msgid ""
 "Settings saved. Scheduled scans are not available on this license, so the "
 "schedule was not applied."
 msgstr ""
 
-#: modules/Scanner/Scanner.php:1811
+#: modules/Scanner/Scanner.php:1837
 msgid ""
 "Settings were saved, but scheduled scans could not be enabled. Please try "
 "again."
@@ -20760,7 +20760,7 @@ msgstr ""
 msgid "Site Time"
 msgstr ""
 
-#: modules/AuditLog/AuditLog.php:950
+#: modules/AuditLog/AuditLog.php:954
 #: admin/app/src/components/AuditLog.tsx:277
 msgid "Site URL"
 msgstr ""
@@ -21100,7 +21100,7 @@ msgid ""
 "check."
 msgstr ""
 
-#: modules/Scanner/Queue/ScanOrchestrator.php:3488
+#: modules/Scanner/Queue/ScanOrchestrator.php:3502
 #. translators: 1: cloud operation name, 2: HTTP status code.
 #. translators: Keep these technical names/identifiers unchanged: HTTP, SiteFort.
 #, php-format
@@ -21109,14 +21109,14 @@ msgid ""
 "contact SiteFort support before starting a new scan."
 msgstr ""
 
-#: modules/Scanner/Queue/ScanOrchestrator.php:3462
+#: modules/Scanner/Queue/ScanOrchestrator.php:3476
 #. translators: %s: cloud operation name.
 #. translators: Keep these technical names/identifiers unchanged: SiteFort.
 #, php-format
 msgid "SiteFort could not complete cloud %s. The scan will retry automatically."
 msgstr ""
 
-#: modules/Scanner/Queue/TaskRunner.php:500
+#: modules/Scanner/Queue/TaskRunner.php:528
 #. translators: Keep these technical names/identifiers unchanged: SiteFort.
 msgid ""
 "SiteFort could not complete cloud analysis. Please retry the scan in a few "
@@ -22247,7 +22247,7 @@ msgstr ""
 msgid "Stopped by Console command"
 msgstr ""
 
-#: modules/Scanner/Scanner.php:2640
+#: modules/Scanner/Scanner.php:2666
 msgid "Stopped by user"
 msgstr ""
 
@@ -22291,7 +22291,7 @@ msgstr ""
 msgid "Strong"
 msgstr ""
 
-#: modules/AuditLog/AuditLog.php:921
+#: modules/AuditLog/AuditLog.php:925
 #: admin/app/src/components/AuditLog.tsx:251
 msgid "Strong password enforcement"
 msgstr ""
@@ -22315,7 +22315,7 @@ msgid ""
 "enforce HTTPS before the first visit."
 msgstr ""
 
-#: modules/Scanner/Queue/Handler/UploadBatchHandler.php:179
+#: modules/Scanner/Queue/Handler/UploadBatchHandler.php:182
 #. translators: 1: submitted file count, 2: job count, 3: active cloud jobs, 4: target cloud jobs.
 #, php-format
 msgid ""
@@ -22323,7 +22323,7 @@ msgid ""
 "%3$d/%4$d."
 msgstr ""
 
-#: modules/Scanner/Queue/Handler/UploadBatchHandler.php:186
+#: modules/Scanner/Queue/Handler/UploadBatchHandler.php:189
 #. translators: 1: submitted file count, 2: active cloud jobs, 3: target cloud jobs.
 #, php-format
 msgid "Submitted %1$d file(s) to cloud analysis. Cloud queue: %2$d/%3$d."
@@ -22429,8 +22429,8 @@ msgstr ""
 msgid "Suspicious Image"
 msgstr ""
 
-#: modules/Scanner/FileIntegrity/HashService.php:244
-#: modules/Scanner/FileIntegrity/HashService.php:246
+#: modules/Scanner/FileIntegrity/HashService.php:243
+#: modules/Scanner/FileIntegrity/HashService.php:245
 #: modules/Scanner/Repository/IssueDisplayContractBuilder.php:1260
 msgid "Suspicious Image File Detected"
 msgstr ""
@@ -22589,8 +22589,8 @@ msgstr ""
 msgid "Syria"
 msgstr ""
 
-#: modules/AuditLog/AuditLog.php:295
-#: modules/AuditLog/AuditLog.php:620
+#: modules/AuditLog/AuditLog.php:299
+#: modules/AuditLog/AuditLog.php:624
 msgid "System"
 msgstr ""
 
@@ -22634,7 +22634,7 @@ msgstr ""
 msgid "Target file is not writable."
 msgstr ""
 
-#: modules/Scanner/Scanner.php:2791
+#: modules/Scanner/Scanner.php:2817
 #. translators: Keep these technical names/identifiers unchanged: WordPress.
 msgid "Target file is outside WordPress root."
 msgstr ""
@@ -22877,7 +22877,7 @@ msgstr ""
 msgid "The active sign-in lockouts have been removed. You can try signing in again."
 msgstr ""
 
-#: modules/AuditLog/AuditLog.php:900
+#: modules/AuditLog/AuditLog.php:904
 #: admin/app/src/components/AuditLog.tsx:233
 #. translators: %s: theme name.
 msgid "The active theme was changed."
@@ -22898,7 +22898,7 @@ msgstr ""
 msgid "The allowed action could not be saved."
 msgstr ""
 
-#: modules/AuditLog/AuditLog.php:1080
+#: modules/AuditLog/AuditLog.php:1084
 #: admin/app/src/components/AuditLog.tsx:343
 msgid "The audit log was cleared."
 msgstr ""
@@ -22915,7 +22915,7 @@ msgstr ""
 msgid "The blocked event did not contain a complete action scope."
 msgstr ""
 
-#: modules/Scanner/Queue/ScanOrchestrator.php:3490
+#: modules/Scanner/Queue/ScanOrchestrator.php:3504
 #. translators: Keep these technical names/identifiers unchanged: SiteFort.
 msgid ""
 "The cloud service is temporarily unavailable. SiteFort could not complete "
@@ -23342,7 +23342,7 @@ msgstr ""
 msgid "The login lockout for %1$s was lifted by an administrator."
 msgstr ""
 
-#: modules/AuditLog/AuditLog.php:1068
+#: modules/AuditLog/AuditLog.php:1072
 #. translators: %s: user label.
 #, php-format
 msgid ""
@@ -23350,7 +23350,7 @@ msgid ""
 "failed-attempt counter was reset."
 msgstr ""
 
-#: modules/AuditLog/AuditLog.php:1070
+#: modules/AuditLog/AuditLog.php:1074
 #. translators: %s: user label.
 #, php-format
 msgid "The login lockout for %s was lifted by an administrator."
@@ -23370,7 +23370,7 @@ msgstr ""
 msgid "The login lockout for IP %1$s was lifted by an administrator."
 msgstr ""
 
-#: modules/AuditLog/AuditLog.php:1063
+#: modules/AuditLog/AuditLog.php:1067
 #. translators: %s: IP address.
 #, php-format
 msgid ""
@@ -23378,7 +23378,7 @@ msgid ""
 "failed-attempt counter was reset."
 msgstr ""
 
-#: modules/AuditLog/AuditLog.php:1064
+#: modules/AuditLog/AuditLog.php:1068
 #. translators: %s: IP address.
 #, php-format
 msgid "The login lockout for IP %s was lifted by an administrator."
@@ -23455,7 +23455,7 @@ msgstr ""
 msgid "The plan attached to the license key is applied on verification."
 msgstr ""
 
-#: modules/Scanner/Scanner.php:210
+#: modules/Scanner/Scanner.php:236
 msgid ""
 "The previous scan stalled before background processing could continue. "
 "Start a new scan to retry."
@@ -23599,7 +23599,7 @@ msgid ""
 "guide or contact the hosting provider."
 msgstr ""
 
-#: modules/Scanner/Queue/TaskRunner.php:496
+#: modules/Scanner/Queue/TaskRunner.php:524
 msgid ""
 "The scan could not finish because a background task on your website did not "
 "complete. Please retry the scan. If this happens again, review the "
@@ -23628,7 +23628,7 @@ msgstr ""
 msgid "The scan couldn’t start. Your monthly cloud scan credits are used up."
 msgstr ""
 
-#: modules/Scanner/Queue/TaskRunner.php:503
+#: modules/Scanner/Queue/TaskRunner.php:531
 #. translators: Keep these technical names/identifiers unchanged: SiteFort.
 msgid ""
 "The scan ended before all checks could finish. Please retry the scan. If "
@@ -23648,7 +23648,7 @@ msgid ""
 "retry the scan. If this happens again, review the troubleshooting guide."
 msgstr ""
 
-#: modules/Scanner/Queue/ScanOrchestrator.php:1041
+#: modules/Scanner/Queue/ScanOrchestrator.php:1042
 msgid ""
 "The scan stopped because file results could not be saved. Please retry "
 "after checking the site database."
@@ -24119,7 +24119,7 @@ msgid ""
 msgstr ""
 
 #: modules/Notifications/templates/vuln-alert.php:24
-#: modules/Scanner/Cloud/CloudScanService.php:1775
+#: modules/Scanner/Cloud/CloudScanService.php:1799
 #: modules/Scanner/Repository/IssueDisplayContractBuilder.php:324
 #: modules/Vulnerability/Vulnerability.php:131
 #: admin/app/src/components/scanner/layouts/VulnerabilityGroupLayout.tsx:111
@@ -24135,13 +24135,13 @@ msgstr ""
 msgid "Theme \"%1$s\" was updated."
 msgstr ""
 
-#: modules/AuditLog/AuditLog.php:904
+#: modules/AuditLog/AuditLog.php:908
 #. translators: %s: theme name.
 #, php-format
 msgid "Theme \"%s\" was updated."
 msgstr ""
 
-#: modules/AuditLog/AuditLog.php:918
+#: modules/AuditLog/AuditLog.php:922
 #: admin/app/src/components/AuditLog.tsx:248
 #. translators: Keep these technical names/identifiers unchanged: PHP.
 msgid "Theme PHP blocking"
@@ -24200,7 +24200,7 @@ msgid ""
 "report access problems or you notice unusual patterns."
 msgstr ""
 
-#: modules/Scanner/Cloud/CloudScanService.php:1528
+#: modules/Scanner/Cloud/CloudScanService.php:1552
 #. translators: %s: component type, such as Plugin, Theme or Core.
 #, php-format
 msgid ""
@@ -24521,7 +24521,7 @@ msgid ""
 "IP, and rate-limit protections remain enforced."
 msgstr ""
 
-#: modules/Scanner/Cloud/CloudScanService.php:1566
+#: modules/Scanner/Cloud/CloudScanService.php:1590
 #: modules/Scanner/Repository/IssueDisplayContractBuilder.php:1271
 #. translators: Keep these technical names/identifiers unchanged: WordPress.
 msgid ""
@@ -24530,7 +24530,7 @@ msgid ""
 "version no longer uses it."
 msgstr ""
 
-#: modules/Scanner/Scanner.php:1165
+#: modules/Scanner/Scanner.php:1191
 #. translators: Keep these technical names/identifiers unchanged: SSH.
 msgid ""
 "This file cannot be downloaded here because it contains sensitive "
@@ -24546,7 +24546,7 @@ msgid ""
 "to compromise the site."
 msgstr ""
 
-#: modules/Scanner/Scanner.php:834
+#: modules/Scanner/Scanner.php:860
 #. translators: Keep these technical names/identifiers unchanged: SSH.
 msgid ""
 "This file contains your database credentials and cannot be deleted here. "
@@ -24554,7 +24554,7 @@ msgid ""
 "client."
 msgstr ""
 
-#: modules/Scanner/Scanner.php:1034
+#: modules/Scanner/Scanner.php:1060
 #. translators: Keep these technical names/identifiers unchanged: SSH.
 msgid ""
 "This file contains your site configuration and cannot be automatically "
@@ -24569,8 +24569,8 @@ msgid ""
 "account. Tighten it to 640 or 600 if the site still operates normally."
 msgstr ""
 
-#: modules/Scanner/Cloud/CloudScanService.php:1505
-#: modules/Scanner/Cloud/CloudScanService.php:1514
+#: modules/Scanner/Cloud/CloudScanService.php:1529
+#: modules/Scanner/Cloud/CloudScanService.php:1538
 #. translators: 1: reference file description, 2: optional installed-version clause, including its leading space.
 #, php-format
 msgid ""
@@ -24580,7 +24580,7 @@ msgid ""
 "before marking it safe."
 msgstr ""
 
-#: modules/Scanner/Cloud/CloudScanService.php:1522
+#: modules/Scanner/Cloud/CloudScanService.php:1546
 #. translators: %s: optional installed-version clause, including its leading space.
 #. translators: Keep these technical names/identifiers unchanged: WordPress.
 #, php-format
@@ -24654,7 +24654,7 @@ msgid ""
 "through the hosting file manager, SFTP, or SSH if it is not expected."
 msgstr ""
 
-#: modules/Scanner/Cloud/CloudScanService.php:1573
+#: modules/Scanner/Cloud/CloudScanService.php:1597
 #. translators: Keep these technical names/identifiers unchanged: WordPress.
 msgid ""
 "This file is in a WordPress system directory but is not included in the "
@@ -24663,7 +24663,7 @@ msgid ""
 "removing it or marking it as fixed."
 msgstr ""
 
-#: modules/Scanner/Cloud/CloudScanService.php:1569
+#: modules/Scanner/Cloud/CloudScanService.php:1593
 #. translators: %s: WordPress version.
 #. translators: Keep these technical names/identifiers unchanged: WordPress.
 #, php-format
@@ -24684,7 +24684,7 @@ msgid ""
 "file before removing it or marking the finding as safe."
 msgstr ""
 
-#: modules/Scanner/Scanner.php:2849
+#: modules/Scanner/Scanner.php:2875
 msgid "This file is not associated with a recorded scanner finding."
 msgstr ""
 
@@ -24706,7 +24706,7 @@ msgid ""
 "tab."
 msgstr ""
 
-#: modules/Scanner/Scanner.php:1177
+#: modules/Scanner/Scanner.php:1203
 #. translators: Keep these technical names/identifiers unchanged: SSH.
 msgid ""
 "This file is too large to download here. Please use your hosting file "
@@ -24727,7 +24727,7 @@ msgid ""
 "restore that image from a trusted source."
 msgstr ""
 
-#: modules/Scanner/FileIntegrity/HashService.php:237
+#: modules/Scanner/FileIntegrity/HashService.php:236
 msgid ""
 "This file uses an image extension but contains content that is unexpected "
 "for an image. This can indicate a compromised upload or hidden payload. If "
@@ -24745,7 +24745,7 @@ msgid ""
 "manager, SFTP, or SSH, then rerun the scan to confirm integrity."
 msgstr ""
 
-#: modules/Scanner/Scanner.php:2821
+#: modules/Scanner/Scanner.php:2847
 msgid ""
 "This finding is not file-backed and cannot be opened or remediated as a "
 "file."
@@ -25051,7 +25051,7 @@ msgstr ""
 msgid "This site's domain (%s) is blacklisted."
 msgstr ""
 
-#: modules/AuditLog/AuditLog.php:984
+#: modules/AuditLog/AuditLog.php:988
 msgid ""
 "This site's existing Console connection was preserved when the local "
 "approval control was introduced."
@@ -25336,7 +25336,7 @@ msgstr ""
 msgid "Too many requests."
 msgstr ""
 
-#: modules/Scanner/Scanner.php:2046
+#: modules/Scanner/Scanner.php:2072
 msgid "Too many requests. Please wait a moment before starting another scan."
 msgstr ""
 
@@ -25425,11 +25425,11 @@ msgstr[1] ""
 msgid "Tried %s"
 msgstr ""
 
-#: modules/AuditLog/AuditLog.php:997
+#: modules/AuditLog/AuditLog.php:1001
 msgid "Tried the \"admin\" username"
 msgstr ""
 
-#: modules/AuditLog/AuditLog.php:996
+#: modules/AuditLog/AuditLog.php:1000
 #. translators: Keep these technical names/identifiers unchanged: XML-RPC.
 msgid "Tried the \"admin\" username over XML-RPC"
 msgstr ""
@@ -25818,7 +25818,7 @@ msgstr ""
 msgid "Two-factor authentication required"
 msgstr ""
 
-#: modules/AuditLog/AuditLog.php:927
+#: modules/AuditLog/AuditLog.php:931
 #: admin/app/src/components/AuditLog.tsx:257
 msgid "Two-factor authentication requirement"
 msgstr ""
@@ -25874,7 +25874,7 @@ msgstr ""
 msgid "Two-factor authentication was reset"
 msgstr ""
 
-#: modules/AuditLog/AuditLog.php:789
+#: modules/AuditLog/AuditLog.php:793
 #. translators: %s: user label.
 #, php-format
 msgid "Two-factor authentication was reset for %s."
@@ -25979,7 +25979,7 @@ msgstr ""
 msgid "URL copied to clipboard."
 msgstr ""
 
-#: modules/AuditLog/AuditLog.php:1225
+#: modules/AuditLog/AuditLog.php:1229
 msgid "URL slug"
 msgstr ""
 
@@ -26027,11 +26027,11 @@ msgstr ""
 msgid "Unable to complete the lookup. Please try again."
 msgstr ""
 
-#: modules/Scanner/Cloud/CloudScanService.php:725
+#: modules/Scanner/Cloud/CloudScanService.php:749
 msgid "Unable to configure cURL streamed upload."
 msgstr ""
 
-#: modules/Scanner/Scanner.php:1936
+#: modules/Scanner/Scanner.php:1962
 msgid "Unable to create scan queue. Another scan may already be active."
 msgstr ""
 
@@ -26058,7 +26058,7 @@ msgstr ""
 msgid "Unable to disconnect Cloudflare. Please try again."
 msgstr ""
 
-#: modules/Scanner/Cloud/CloudScanService.php:665
+#: modules/Scanner/Cloud/CloudScanService.php:689
 msgid "Unable to initialize cURL for streamed upload."
 msgstr ""
 
@@ -26121,7 +26121,7 @@ msgstr ""
 msgid "Unable to lock the admin user account before changing the username."
 msgstr ""
 
-#: modules/Scanner/Cloud/CloudScanService.php:659
+#: modules/Scanner/Cloud/CloudScanService.php:683
 msgid "Unable to open upload file for streaming."
 msgstr ""
 
@@ -26129,13 +26129,13 @@ msgstr ""
 msgid "Unable to preserve default multisite super admin metadata."
 msgstr ""
 
-#: modules/Scanner/Scanner.php:2047
+#: modules/Scanner/Scanner.php:2073
 msgid ""
 "Unable to reach the cloud service. Please check your server's internet "
 "connectivity."
 msgstr ""
 
-#: modules/Scanner/Scanner.php:1183
+#: modules/Scanner/Scanner.php:1209
 msgid "Unable to read file contents. Please check file permissions on your server."
 msgstr ""
 
@@ -26147,7 +26147,7 @@ msgstr ""
 msgid "Unable to read the existing tool lock."
 msgstr ""
 
-#: modules/Scanner/Scanner.php:1171
+#: modules/Scanner/Scanner.php:1197
 msgid "Unable to read the file. Please check file permissions on your server."
 msgstr ""
 
@@ -26225,7 +26225,7 @@ msgstr ""
 msgid "Unable to save or verify an imported settings section."
 msgstr ""
 
-#: modules/Scanner/Scanner.php:1799
+#: modules/Scanner/Scanner.php:1825
 #: admin/app/src/components/settings/ScannerTab.tsx:65
 #: admin/app/src/components/settings/ScannerTab.tsx:68
 msgid "Unable to save scanner settings. Please try again."
@@ -26262,7 +26262,7 @@ msgstr ""
 msgid "Unable to start a database transaction for the username change."
 msgstr ""
 
-#: modules/Scanner/Scanner.php:2650
+#: modules/Scanner/Scanner.php:2676
 msgid "Unable to stop the scan. Please try again."
 msgstr ""
 
@@ -26356,23 +26356,23 @@ msgstr ""
 #: modules/Firewall/Firewall.php:421
 #: modules/Notifications/Notifications.php:664
 #: modules/Notifications/Notifications.php:679
-#: modules/Scanner/Scanner.php:374
-#: modules/Scanner/Scanner.php:486
-#: modules/Scanner/Scanner.php:556
-#: modules/Scanner/Scanner.php:586
-#: modules/Scanner/Scanner.php:1438
-#: modules/Scanner/Scanner.php:1463
-#: modules/Scanner/Scanner.php:1498
-#: modules/Scanner/Scanner.php:1528
-#: modules/Scanner/Scanner.php:1555
-#: modules/Scanner/Scanner.php:1713
-#: modules/Scanner/Scanner.php:1730
-#: modules/Scanner/Scanner.php:1761
-#: modules/Scanner/Scanner.php:1831
-#: modules/Scanner/Scanner.php:1844
-#: modules/Scanner/Scanner.php:2305
-#: modules/Scanner/Scanner.php:2568
-#: modules/Scanner/Scanner.php:2626
+#: modules/Scanner/Scanner.php:400
+#: modules/Scanner/Scanner.php:512
+#: modules/Scanner/Scanner.php:582
+#: modules/Scanner/Scanner.php:612
+#: modules/Scanner/Scanner.php:1464
+#: modules/Scanner/Scanner.php:1489
+#: modules/Scanner/Scanner.php:1524
+#: modules/Scanner/Scanner.php:1554
+#: modules/Scanner/Scanner.php:1581
+#: modules/Scanner/Scanner.php:1739
+#: modules/Scanner/Scanner.php:1756
+#: modules/Scanner/Scanner.php:1787
+#: modules/Scanner/Scanner.php:1857
+#: modules/Scanner/Scanner.php:1870
+#: modules/Scanner/Scanner.php:2331
+#: modules/Scanner/Scanner.php:2594
+#: modules/Scanner/Scanner.php:2652
 #: modules/Scanner/Service/ScanLogger.php:683
 #: modules/Settings/Settings.php:109
 #: modules/Settings/Settings.php:119
@@ -26443,7 +26443,7 @@ msgstr ""
 msgid "Unexpected Administrator Privilege Change"
 msgstr ""
 
-#: modules/Scanner/Cloud/CloudScanService.php:1564
+#: modules/Scanner/Cloud/CloudScanService.php:1588
 #: modules/Scanner/Repository/IssueDisplayContractBuilder.php:1273
 #. translators: Keep these technical names/identifiers unchanged: WordPress.
 msgid "Unexpected File in WordPress Core"
@@ -26545,7 +26545,7 @@ msgstr ""
 msgid "Unknown Component"
 msgstr ""
 
-#: modules/Scanner/Cloud/CloudScanService.php:1625
+#: modules/Scanner/Cloud/CloudScanService.php:1649
 #. translators: %s: plugin name.
 #, php-format
 msgid "Unknown File in Plugin: %s"
@@ -26586,8 +26586,8 @@ msgstr ""
 msgid "Unknown component"
 msgstr ""
 
-#: modules/Scanner/Cloud/CloudScanService.php:1079
-#: modules/Scanner/Scanner.php:2009
+#: modules/Scanner/Cloud/CloudScanService.php:1103
+#: modules/Scanner/Scanner.php:2035
 #: admin/app/src/components/Scanner.tsx:1428
 #: admin/app/src/components/Vulnerability.tsx:151
 #: admin/app/src/components/Vulnerability.tsx:198
@@ -26801,7 +26801,7 @@ msgstr ""
 msgid "Update country database"
 msgstr ""
 
-#: modules/Scanner/Scanner.php:986
+#: modules/Scanner/Scanner.php:1012
 msgid "Update failed."
 msgstr ""
 
@@ -26809,7 +26809,7 @@ msgstr ""
 msgid "Update now →"
 msgstr ""
 
-#: modules/Scanner/Scanner.php:991
+#: modules/Scanner/Scanner.php:1017
 msgid "Update result unknown."
 msgstr ""
 
@@ -26900,11 +26900,11 @@ msgstr ""
 msgid "Upload failed repeatedly during cloud retry"
 msgstr ""
 
-#: modules/Scanner/Cloud/CloudScanService.php:626
+#: modules/Scanner/Cloud/CloudScanService.php:650
 msgid "Upload file is empty or unreadable"
 msgstr ""
 
-#: modules/Scanner/Cloud/CloudScanService.php:621
+#: modules/Scanner/Cloud/CloudScanService.php:645
 msgid "Upload file not found"
 msgstr ""
 
@@ -26920,7 +26920,7 @@ msgstr ""
 msgid "Upload retry limit exceeded after missing cloud batch entry"
 msgstr ""
 
-#: modules/Scanner/Queue/ScanOrchestrator.php:889
+#: modules/Scanner/Queue/ScanOrchestrator.php:890
 msgid "Upload stuck for >5 minutes"
 msgstr ""
 
@@ -26928,7 +26928,7 @@ msgstr ""
 msgid "Upload the file to"
 msgstr ""
 
-#: modules/Scanner/Queue/ScanOrchestrator.php:878
+#: modules/Scanner/Queue/ScanOrchestrator.php:879
 msgid "Upload timeout - retrying"
 msgstr ""
 
@@ -27176,17 +27176,17 @@ msgstr ""
 msgid "User account %1$s was permanently deleted."
 msgstr ""
 
-#: modules/AuditLog/AuditLog.php:868
+#: modules/AuditLog/AuditLog.php:872
 #. translators: %s: user label.
 #, php-format
 msgid "User account %s was permanently deleted."
 msgstr ""
 
-#: modules/Scanner/Scanner.php:1148
+#: modules/Scanner/Scanner.php:1174
 msgid "User account deleted successfully."
 msgstr ""
 
-#: modules/Scanner/Scanner.php:1140
+#: modules/Scanner/Scanner.php:1166
 msgid "User account not found. Finding removed."
 msgstr ""
 
@@ -27246,7 +27246,7 @@ msgstr[1] ""
 msgid "User lockout could not be removed."
 msgstr ""
 
-#: modules/AuditLog/AuditLog.php:924
+#: modules/AuditLog/AuditLog.php:928
 #: admin/app/src/components/AuditLog.tsx:254
 msgid "User lockout threshold"
 msgstr ""
@@ -27266,7 +27266,7 @@ msgstr ""
 msgid "User not found."
 msgstr ""
 
-#: modules/AuditLog/AuditLog.php:953
+#: modules/AuditLog/AuditLog.php:957
 #: admin/app/src/components/AuditLog.tsx:280
 msgid "User registration"
 msgstr ""
@@ -27791,12 +27791,12 @@ msgstr ""
 msgid "View vulnerabilities →"
 msgstr ""
 
-#: modules/Scanner/Scanner.php:402
+#: modules/Scanner/Scanner.php:428
 #. translators: Keep these technical names/identifiers unchanged: wp-config.php.
 msgid "Viewing wp-config.php content is not allowed for security reasons."
 msgstr ""
 
-#: modules/Scanner/Scanner.php:505
+#: modules/Scanner/Scanner.php:531
 #. translators: Keep these technical names/identifiers unchanged: wp-config.php.
 msgid "Viewing wp-config.php is blocked for security reasons."
 msgstr ""
@@ -28075,7 +28075,7 @@ msgstr ""
 msgid "Web font sources"
 msgstr ""
 
-#: modules/Scanner/Scanner.php:3070
+#: modules/Scanner/Scanner.php:3096
 #. translators: Keep these technical names/identifiers unchanged: .htaccess.
 msgid "Web root is not writable. Create .htaccess and add deny rules manually."
 msgstr ""
@@ -28092,7 +28092,7 @@ msgstr ""
 msgid "Webhook settings saved."
 msgstr ""
 
-#: modules/AuditLog/AuditLog.php:956
+#: modules/AuditLog/AuditLog.php:960
 #: admin/app/src/components/AuditLog.tsx:283
 msgid "Week start day"
 msgstr ""
@@ -28326,7 +28326,7 @@ msgstr ""
 msgid "WordPress core is not up to date"
 msgstr ""
 
-#: modules/AuditLog/AuditLog.php:907
+#: modules/AuditLog/AuditLog.php:911
 #: admin/app/src/components/AuditLog.tsx:237
 #. translators: Keep these technical names/identifiers unchanged: WordPress.
 msgid "WordPress core was updated."
@@ -28363,7 +28363,7 @@ msgstr ""
 msgid "WordPress security keys updated"
 msgstr ""
 
-#: modules/AuditLog/AuditLog.php:929
+#: modules/AuditLog/AuditLog.php:933
 #: admin/app/src/components/AuditLog.tsx:259
 #. translators: Keep these technical names/identifiers unchanged: WordPress.
 msgid "WordPress version concealment"
@@ -28437,7 +28437,7 @@ msgid ""
 "Authenticator codes may otherwise stop working in SiteFort."
 msgstr ""
 
-#: modules/AuditLog/AuditLog.php:802
+#: modules/AuditLog/AuditLog.php:806
 #. translators: %s: user label.
 #, php-format
 msgid "Wordfence two-factor authentication was imported for %s."
@@ -28561,20 +28561,20 @@ msgid ""
 "the server's country checks.%1$s"
 msgstr ""
 
-#: modules/Scanner/Scanner.php:947
+#: modules/Scanner/Scanner.php:973
 msgid "You do not have permission to deactivate plugins."
 msgstr ""
 
-#: modules/Scanner/Scanner.php:1378
+#: modules/Scanner/Scanner.php:1404
 #. translators: Keep these technical names/identifiers unchanged: WordPress.
 msgid "You do not have permission to delete WordPress core files."
 msgstr ""
 
-#: modules/Scanner/Scanner.php:1370
+#: modules/Scanner/Scanner.php:1396
 msgid "You do not have permission to delete plugin files."
 msgstr ""
 
-#: modules/Scanner/Scanner.php:1374
+#: modules/Scanner/Scanner.php:1400
 msgid "You do not have permission to delete theme files."
 msgstr ""
 
@@ -28582,11 +28582,11 @@ msgstr ""
 msgid "You do not have permission to delete themes."
 msgstr ""
 
-#: modules/Scanner/Scanner.php:1382
+#: modules/Scanner/Scanner.php:1408
 msgid "You do not have permission to delete this file."
 msgstr ""
 
-#: modules/Scanner/Scanner.php:1135
+#: modules/Scanner/Scanner.php:1161
 msgid "You do not have permission to delete this user account."
 msgstr ""
 
@@ -28595,20 +28595,20 @@ msgstr ""
 msgid "You do not have permission to edit the admin user account."
 msgstr ""
 
-#: modules/Scanner/Scanner.php:1379
+#: modules/Scanner/Scanner.php:1405
 #. translators: Keep these technical names/identifiers unchanged: WordPress.
 msgid "You do not have permission to repair WordPress core files."
 msgstr ""
 
-#: modules/Scanner/Scanner.php:1371
+#: modules/Scanner/Scanner.php:1397
 msgid "You do not have permission to repair plugin files."
 msgstr ""
 
-#: modules/Scanner/Scanner.php:1375
+#: modules/Scanner/Scanner.php:1401
 msgid "You do not have permission to repair theme files."
 msgstr ""
 
-#: modules/Scanner/Scanner.php:1383
+#: modules/Scanner/Scanner.php:1409
 msgid "You do not have permission to repair this file."
 msgstr ""
 
@@ -28629,7 +28629,7 @@ msgstr ""
 msgid "You do not have permission to restore this quarantine item."
 msgstr ""
 
-#: modules/Scanner/Scanner.php:964
+#: modules/Scanner/Scanner.php:990
 #: modules/Vulnerability/Vulnerability.php:117
 msgid "You do not have permission to update plugins."
 msgstr ""
@@ -28970,7 +28970,7 @@ msgstr ""
 msgid "allowlist"
 msgstr ""
 
-#: modules/AuditLog/AuditLog.php:813
+#: modules/AuditLog/AuditLog.php:817
 #: admin/app/src/components/AuditLog.tsx:166
 msgid "an administrator required it"
 msgstr ""
@@ -28992,15 +28992,15 @@ msgstr[1] ""
 msgid "authenticator app"
 msgstr ""
 
-#: modules/AuditLog/AuditLog.php:1360
+#: modules/AuditLog/AuditLog.php:1364
 msgid "authenticator app data was unavailable"
 msgstr ""
 
-#: modules/AuditLog/AuditLog.php:1364
+#: modules/AuditLog/AuditLog.php:1368
 msgid "authenticator app verification is not allowed for this site"
 msgstr ""
 
-#: modules/AuditLog/AuditLog.php:1223
+#: modules/AuditLog/AuditLog.php:1227
 msgid "author"
 msgstr ""
 
@@ -29022,15 +29022,15 @@ msgstr ""
 msgid "blocklist"
 msgstr ""
 
-#: modules/Scanner/Cloud/CloudScanService.php:654
+#: modules/Scanner/Cloud/CloudScanService.php:678
 msgid "cURL is not available for streamed upload."
 msgstr ""
 
-#: modules/AuditLog/AuditLog.php:1373
+#: modules/AuditLog/AuditLog.php:1377
 msgid "challenge storage was unavailable"
 msgstr ""
 
-#: modules/Scanner/Queue/ScanOrchestrator.php:3850
+#: modules/Scanner/Queue/ScanOrchestrator.php:3864
 msgid "cloud analysis queue saturated"
 msgstr ""
 
@@ -29042,11 +29042,11 @@ msgstr ""
 msgid "contact support"
 msgstr ""
 
-#: modules/AuditLog/AuditLog.php:1219
+#: modules/AuditLog/AuditLog.php:1223
 msgid "content"
 msgstr ""
 
-#: modules/AuditLog/AuditLog.php:1233
+#: modules/AuditLog/AuditLog.php:1237
 msgid "content type"
 msgstr ""
 
@@ -29068,19 +29068,19 @@ msgstr[1] ""
 msgid "days"
 msgstr ""
 
-#: modules/AuditLog/AuditLog.php:1266
+#: modules/AuditLog/AuditLog.php:1270
 msgid "delete content"
 msgstr ""
 
-#: modules/AuditLog/AuditLog.php:1256
+#: modules/AuditLog/AuditLog.php:1260
 msgid "delete other authors' content"
 msgstr ""
 
-#: modules/AuditLog/AuditLog.php:1260
+#: modules/AuditLog/AuditLog.php:1264
 msgid "delete private content"
 msgstr ""
 
-#: modules/AuditLog/AuditLog.php:1258
+#: modules/AuditLog/AuditLog.php:1262
 msgid "delete published content"
 msgstr ""
 
@@ -29102,23 +29102,23 @@ msgstr ""
 msgid "e.g. sp7k_"
 msgstr ""
 
-#: modules/AuditLog/AuditLog.php:1268
+#: modules/AuditLog/AuditLog.php:1272
 msgid "edit content"
 msgstr ""
 
-#: modules/AuditLog/AuditLog.php:1250
+#: modules/AuditLog/AuditLog.php:1254
 msgid "edit other authors' content"
 msgstr ""
 
-#: modules/AuditLog/AuditLog.php:1254
+#: modules/AuditLog/AuditLog.php:1258
 msgid "edit private content"
 msgstr ""
 
-#: modules/AuditLog/AuditLog.php:1252
+#: modules/AuditLog/AuditLog.php:1256
 msgid "edit published content"
 msgstr ""
 
-#: modules/AuditLog/AuditLog.php:1264
+#: modules/AuditLog/AuditLog.php:1268
 msgid "edit templates and menus"
 msgstr ""
 
@@ -29126,15 +29126,15 @@ msgstr ""
 msgid "email code"
 msgstr ""
 
-#: modules/AuditLog/AuditLog.php:1371
+#: modules/AuditLog/AuditLog.php:1375
 msgid "email delivery failed and no recovery method was available"
 msgstr ""
 
-#: modules/AuditLog/AuditLog.php:1366
+#: modules/AuditLog/AuditLog.php:1370
 msgid "email verification is not allowed for this site"
 msgstr ""
 
-#: modules/AuditLog/AuditLog.php:1369
+#: modules/AuditLog/AuditLog.php:1373
 msgid "email verification was unavailable"
 msgstr ""
 
@@ -29142,7 +29142,7 @@ msgstr ""
 msgid "eval() and similar dynamic code (some plugins require this)"
 msgstr ""
 
-#: modules/AuditLog/AuditLog.php:1221
+#: modules/AuditLog/AuditLog.php:1225
 msgid "excerpt"
 msgstr ""
 
@@ -29200,7 +29200,7 @@ msgstr ""
 msgid "manual host-managed configuration"
 msgstr ""
 
-#: modules/Scanner/Queue/ScanOrchestrator.php:3843
+#: modules/Scanner/Queue/ScanOrchestrator.php:3857
 #. translators: %.1f: average memory usage percentage.
 #, php-format
 msgid "memory usage high (%.1f%% avg)"
@@ -29213,7 +29213,7 @@ msgid_plural "minutes"
 msgstr[0] ""
 msgstr[1] ""
 
-#: modules/AuditLog/AuditLog.php:1207
+#: modules/AuditLog/AuditLog.php:1211
 msgid "navigation menu"
 msgstr ""
 
@@ -29221,7 +29221,7 @@ msgstr ""
 msgid "not blocked"
 msgstr ""
 
-#: modules/Scanner/Queue/ScanOrchestrator.php:3317
+#: modules/Scanner/Queue/ScanOrchestrator.php:3331
 msgid "not returned by cloud poll"
 msgstr ""
 
@@ -29231,7 +29231,7 @@ msgstr ""
 msgid "of %s"
 msgstr ""
 
-#: modules/Scanner/Queue/ScanOrchestrator.php:3853
+#: modules/Scanner/Queue/ScanOrchestrator.php:3867
 #. translators: %d: free PHP memory in megabytes.
 #. translators: Keep these technical names/identifiers unchanged: PHP.
 #, php-format
@@ -29244,15 +29244,15 @@ msgstr ""
 msgid "over %s"
 msgstr ""
 
-#: modules/AuditLog/AuditLog.php:1199
+#: modules/AuditLog/AuditLog.php:1203
 msgid "page"
 msgstr ""
 
-#: modules/AuditLog/AuditLog.php:1229
+#: modules/AuditLog/AuditLog.php:1233
 msgid "parent page"
 msgstr ""
 
-#: modules/AuditLog/AuditLog.php:1227
+#: modules/AuditLog/AuditLog.php:1231
 msgid "password protection"
 msgstr ""
 
@@ -29268,7 +29268,7 @@ msgstr ""
 msgid "past 7 days"
 msgstr ""
 
-#: modules/AuditLog/AuditLog.php:1205
+#: modules/AuditLog/AuditLog.php:1209
 msgid "pattern"
 msgstr ""
 
@@ -29276,7 +29276,7 @@ msgstr ""
 msgid "permanent"
 msgstr ""
 
-#: modules/AuditLog/AuditLog.php:1197
+#: modules/AuditLog/AuditLog.php:1201
 msgid "post"
 msgstr ""
 
@@ -29301,11 +29301,11 @@ msgstr ""
 msgid "previous period"
 msgstr ""
 
-#: modules/AuditLog/AuditLog.php:1262
+#: modules/AuditLog/AuditLog.php:1266
 msgid "publish content"
 msgstr ""
 
-#: modules/AuditLog/AuditLog.php:1231
+#: modules/AuditLog/AuditLog.php:1235
 msgid "publish date"
 msgstr ""
 
@@ -29315,7 +29315,7 @@ msgid_plural "quarantined items"
 msgstr[0] ""
 msgstr[1] ""
 
-#: modules/Scanner/Queue/ScanOrchestrator.php:3856
+#: modules/Scanner/Queue/ScanOrchestrator.php:3870
 msgid "recent upload failures"
 msgstr ""
 
@@ -29325,7 +29325,7 @@ msgid_plural "recorded events"
 msgstr[0] ""
 msgstr[1] ""
 
-#: modules/Scanner/Queue/ScanOrchestrator.php:3866
+#: modules/Scanner/Queue/ScanOrchestrator.php:3880
 msgid "resource pressure"
 msgstr ""
 
@@ -29333,15 +29333,15 @@ msgstr ""
 msgid "setup is not finished"
 msgstr ""
 
-#: modules/Scanner/Queue/ScanOrchestrator.php:3859
+#: modules/Scanner/Queue/ScanOrchestrator.php:3873
 msgid "sustained from earlier readings"
 msgstr ""
 
-#: modules/AuditLog/AuditLog.php:1201
+#: modules/AuditLog/AuditLog.php:1205
 msgid "template"
 msgstr ""
 
-#: modules/AuditLog/AuditLog.php:1203
+#: modules/AuditLog/AuditLog.php:1207
 msgid "template part"
 msgstr ""
 
@@ -29365,24 +29365,24 @@ msgstr ""
 msgid "the connection"
 msgstr ""
 
-#: modules/Scanner/Cloud/CloudScanService.php:1503
+#: modules/Scanner/Cloud/CloudScanService.php:1527
 #. translators: %s: plugin name.
 #, php-format
 msgid "the official %s plugin files"
 msgstr ""
 
-#: modules/Scanner/Cloud/CloudScanService.php:1512
+#: modules/Scanner/Cloud/CloudScanService.php:1536
 #. translators: %s: theme name.
 #, php-format
 msgid "the official %s theme files"
 msgstr ""
 
-#: modules/Scanner/Cloud/CloudScanService.php:1503
+#: modules/Scanner/Cloud/CloudScanService.php:1527
 #. translators: %s: plugin name.
 msgid "the official plugin files"
 msgstr ""
 
-#: modules/Scanner/Cloud/CloudScanService.php:1512
+#: modules/Scanner/Cloud/CloudScanService.php:1536
 #. translators: %s: theme name.
 msgid "the official theme files"
 msgstr ""
@@ -29391,12 +29391,12 @@ msgstr ""
 msgid "the protected resource"
 msgstr ""
 
-#: modules/AuditLog/AuditLog.php:1084
-#: modules/AuditLog/AuditLog.php:1092
+#: modules/AuditLog/AuditLog.php:1088
 #: modules/AuditLog/AuditLog.php:1096
-#: modules/AuditLog/AuditLog.php:1103
+#: modules/AuditLog/AuditLog.php:1100
 #: modules/AuditLog/AuditLog.php:1107
-#: modules/AuditLog/AuditLog.php:1121
+#: modules/AuditLog/AuditLog.php:1111
+#: modules/AuditLog/AuditLog.php:1125
 msgid "the selected file"
 msgstr ""
 
@@ -29422,12 +29422,12 @@ msgstr ""
 msgid "the verified theme files"
 msgstr ""
 
-#: modules/AuditLog/AuditLog.php:814
+#: modules/AuditLog/AuditLog.php:818
 #: admin/app/src/components/AuditLog.tsx:167
 msgid "their password appeared in a data breach"
 msgstr ""
 
-#: modules/AuditLog/AuditLog.php:812
+#: modules/AuditLog/AuditLog.php:816
 #: admin/app/src/components/AuditLog.tsx:165
 msgid "their password had expired"
 msgstr ""
@@ -29449,7 +29449,7 @@ msgid_plural "threat detections"
 msgstr[0] ""
 msgstr[1] ""
 
-#: modules/AuditLog/AuditLog.php:1217
+#: modules/AuditLog/AuditLog.php:1221
 msgid "title"
 msgstr ""
 

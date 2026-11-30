@@ -25,6 +25,7 @@ class TaskRunner {
 
 	private const DEFAULT_LEASE_SECONDS = 30;
 	private const SCAN_WORKER_LEASE_SECONDS = 60;
+	// Renewed before every S3 upload, so it must outlast one CloudScanService::S3_UPLOAD_TIMEOUT_SECONDS.
 	private const UPLOAD_LEASE_SECONDS = 150;
 	// System checks make sequential outbound requests; a short lease re-claims them mid-run.
 	private const SYSTEM_CHECK_LEASE_SECONDS = 120;
@@ -224,7 +225,17 @@ class TaskRunner {
 			}
 
 			$handler = $this->resolve_handler( (string) $task['task_type'] );
-			$result = $handler ? $handler->handle( $task, $scan_id ) : TaskResult::failed( sprintf( 'Unknown task type: %1$s', (string) $task['task_type'] ) );
+			$keep_lease = $this->lease_keeper( $repo, $scan_id, $lease_token, $task, $lease_seconds );
+			$result = $handler ? $handler->handle( $task, $scan_id, $keep_lease ) : TaskResult::failed( sprintf( 'Unknown task type: %1$s', (string) $task['task_type'] ) );
+
+			// Completion, reconciliation and follow-ups belong to whoever owns the scan now.
+			if ( $this->is_scan_active( ScanQueue::get_job( $scan_id ) ) && ! $keep_lease() ) {
+				ScanLogger::log_for_scan( $scan_id, sprintf( '%s task stopped after another task runner took over the scan.', (string) $task['task_type'] ), 2, 'warning' );
+				return [
+					'status'  => 'skipped',
+					'message' => 'Lost the scan lease during task execution',
+				];
+			}
 			$follow_ups = $this->attach_scan_id( $result->enqueue, $scan_id );
 
 			$queue_after = ScanQueue::get_job( $scan_id );
@@ -289,6 +300,23 @@ class TaskRunner {
 		} finally {
 			$repo->release_scan_lease( $scan_id, $lease_token );
 		}
+	}
+
+	/**
+	 * Called before each side effect of a long handler and before any task is completed. It renews
+	 * the scan and task leases and reports whether this runner still owns both; once it does not,
+	 * it never does again, so work another runner has reclaimed is not repeated alongside it.
+	 */
+	private function lease_keeper( TaskQueueRepository $repo, string $scan_id, string $token, array $task, int $lease_seconds ): callable {
+		$owned = true;
+
+		return static function () use ( $repo, $scan_id, $token, $task, $lease_seconds, &$owned ): bool {
+			$owned = $owned
+				&& $repo->extend_scan_lease( $scan_id, $token, $lease_seconds )
+				&& $repo->renew_task_lease( (int) $task['id'], (int) ( $task['attempts'] ?? 0 ), $lease_seconds );
+
+			return $owned;
+		};
 	}
 
 	/** Recreate missing tasks from authoritative scan state. */

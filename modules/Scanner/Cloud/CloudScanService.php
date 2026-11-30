@@ -277,10 +277,11 @@ class CloudScanService {
 	 * Called when upload buffer exceeds 2MB or scan completes.
 	 * Creates CloudScanJob on server and returns presigned S3 URLs.
 	 *
-	 * @param array $files Files to upload (must have hash, size, path).
+	 * @param array         $files      Files to upload (must have hash, size, path).
+	 * @param callable|null $keep_lease Renews the task lease; false once another runner owns the task.
 	 * @return array{job_id: string, batches: array, upload_deadline: string}|\WP_Error
 	 */
-	public function get_secure_link( array $files ) {
+	public function get_secure_link( array $files, ?callable $keep_lease = null ) {
 		try {
 			if ( empty( $files ) ) {
 				return new \WP_Error( 'no_files', __( 'No files provided for upload', 'sitefort' ) );
@@ -306,6 +307,10 @@ class CloudScanService {
 					'hash' => $file['file_hash'] ?? $file['hash'] ?? '',
 					'size' => $file_size,
 				];
+			}
+
+			if ( null !== $keep_lease && ! $keep_lease() ) {
+				return self::lease_lost_error();
 			}
 
 			$response = $this->api->post(
@@ -335,7 +340,10 @@ class CloudScanService {
 			// Upload batches immediately
 			$uploaded_hashes = [];
 			if ( ! empty( $batches ) ) {
-				$uploaded_hashes = $this->upload_zip_batches( $batches, $payload_files );
+				$uploaded_hashes = $this->upload_zip_batches( $batches, $payload_files, $keep_lease );
+				if ( null === $uploaded_hashes ) {
+					return self::lease_lost_error();
+				}
                 
 				// Compare unique hash count (server batches are hash-based).
 				$expected_hashes = [];
@@ -359,6 +367,11 @@ class CloudScanService {
 					) );
 					return new \WP_Error( 'upload_failed', __( 'Failed to upload all files to S3. Job aborted.', 'sitefort' ) );
 				}
+			}
+
+			// Recording the job lets the caller mark files uploaded, so only the lease owner may.
+			if ( null !== $keep_lease && ! $keep_lease() ) {
+				return self::lease_lost_error();
 			}
 
 			// Store job in local database
@@ -385,7 +398,14 @@ class CloudScanService {
 		}
 	}
 
-	private function upload_zip_batches( array $batches, array $files ): array {
+	private static function lease_lost_error(): \WP_Error {
+		return new \WP_Error( 'task_lease_lost', 'Another task runner took over this upload.' );
+	}
+
+	/**
+	 * @return array<int,string>|null Uploaded hashes, or null once the task lease is lost.
+	 */
+	private function upload_zip_batches( array $batches, array $files, ?callable $keep_lease = null ): ?array {
 		try {
 			if ( empty( $batches ) ) {
 				sitefort_log( '[SiteFort] upload_zip_batches: No batches provided' );
@@ -507,6 +527,10 @@ class CloudScanService {
 						continue;
 					}
 
+					// Each upload may take the full S3 timeout, which the renewed lease outlasts.
+					if ( null !== $keep_lease && ! $keep_lease() ) {
+						return null;
+					}
 					$result = $this->upload_to_s3( $batch_url, $zip_file );
 
 					if ( true === $result ) {

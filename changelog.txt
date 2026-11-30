@@ -1,5 +1,11 @@
 == Changelog ==
 
+= 2.1.6 - 2026-12-01 =
+* Fixed the audit log showing successful logins as "Not signed in" and logouts as "unknown".
+* Fixed icons and illustrations shipped with popular plugins being reported as suspicious image files.
+* Deep scans now catch more script and PHP code hidden in SVG and image files.
+* Fixed the Scanner page slowing down, and some files uploading twice, on sites where the background scan worker cannot run.
+
 = 2.1.5 - 2026-11-25 =
 * Fixed white-label logos not being used when the logo was the only branding set.
 * Fixed wide white-label logos looking squashed in lockout and firewall alert emails.

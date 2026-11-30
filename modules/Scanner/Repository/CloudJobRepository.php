@@ -47,10 +47,13 @@ class CloudJobRepository {
 	}
 
 	/**
-	 * Create a new cloud job record.
+	 * Create a cloud job record, or refresh it when the job_id is already recorded.
+	 *
+	 * Intel returns the same open job when a submission is retried, possibly from a later
+	 * scan, so the newest submission's values replace the earlier ones.
 	 *
 	 * @param array $data Job data.
-	 * @return int|false Inserted ID or false on failure.
+	 * @return int|false Row ID or false on failure.
 	 */
 	public function create( array $data ) {
 		$defaults = [
@@ -58,15 +61,25 @@ class CloudJobRepository {
 			'created_at' => time(),
 		];
 
-		$data = array_merge( $defaults, $data );
+		// wpdb::insert() stores null as NULL; leaving the column out keeps that default.
+		$data    = array_filter( array_merge( $defaults, $data ), static fn( $value ) => null !== $value );
+		$columns = array_keys( $data );
+		if ( ! in_array( 'job_id', $columns, true ) || array_filter( $columns, static fn( $column ) => ! preg_match( '/\A[a-z_]+\z/', (string) $column ) ) ) {
+			return false;
+		}
 
-		$result = $this->wpdb->insert(
-			$this->table_name,
-			$data,
-			$this->get_format_array( $data )
+		$updates = [ 'id = LAST_INSERT_ID(id)' ];
+		foreach ( array_diff( $columns, [ 'job_id', 'created_at' ] ) as $column ) {
+			$updates[] = "`{$column}` = VALUES(`{$column}`)";
+		}
+		$result = $this->query_prepared(
+			"INSERT INTO {$this->table_identifier()} (`" . implode( '`, `', $columns ) . '`) VALUES (' . implode( ', ', $this->get_format_array( $data ) ) . ')'
+				. ' ON DUPLICATE KEY UPDATE ' . implode( ', ', $updates ),
+			...array_values( $data )
 		);
 
-		return $result ? $this->wpdb->insert_id : false;
+		// An identical retry changes no row and reports 0, which is still success.
+		return false === $result ? false : (int) $this->wpdb->insert_id;
 	}
 
 	/**

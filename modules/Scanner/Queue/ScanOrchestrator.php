@@ -17,6 +17,7 @@ use SiteFort\Modules\Scanner\Repository\IssueRepository;
 use SiteFort\Modules\Scanner\Service\ScannerSettings;
 use SiteFort\Modules\Scanner\Service\IssueType;
 use SiteFort\Modules\Scanner\Queue\CloudResultProcessor;
+use SiteFort\Modules\Scanner\Security\VerdictReceipt;
 use SiteFort\Includes\InstallationScope;
 
 if ( ! defined( 'ABSPATH' ) ) {
@@ -546,7 +547,7 @@ class ScanOrchestrator {
 	 * @param bool                $refresh_active_jobs
 	 * @return array<string,mixed>
 	 */
-	public function run_upload_batch_task( array $payload = [], bool $refresh_active_jobs = false ): array {
+	public function run_upload_batch_task( array $payload = [], bool $refresh_active_jobs = false, ?callable $keep_lease = null ): array {
 		if ( $this->handle_upload_failure_abort() ) {
 			return [
 				'uploaded_count' => 0,
@@ -601,7 +602,7 @@ class ScanOrchestrator {
 		}
 
 		$previous_job_id = $this->current_job_id;
-		$uploaded_count = $this->run_upload_phase( $files );
+		$uploaded_count = $this->run_upload_phase( $files, $keep_lease );
 		$job_id = null;
 		if ( $uploaded_count > 0 && ! empty( $this->current_job_id ) && $this->current_job_id !== $previous_job_id ) {
 			$job_id = $this->current_job_id;
@@ -1626,6 +1627,12 @@ class ScanOrchestrator {
 
 				$status = $verdict['status'] ?? 'unknown';
 
+				// An exact official copy was not planted, whatever the local image checks say.
+				if ( $is_fake_image_candidate && VerdictReceipt::proves_official_copy( $file, $verdict ) ) {
+					IssueRepository::deleteOccurrencesBySubjects( [ $file_path ], [ IssueType::FAKE_IMAGE ], $this->scan_id );
+					$is_fake_image_candidate = false;
+				}
+
 				// Plain verified/safe verdicts are bulk-finalized after the loop.
 				if (
 					! $is_fake_image_candidate
@@ -2526,7 +2533,7 @@ class ScanOrchestrator {
 	/**
 	 * Upload pending files within the adaptive limit.
 	 */
-	private function run_upload_phase( array $preselected = [] ): int {
+	private function run_upload_phase( array $preselected = [], ?callable $keep_lease = null ): int {
 		if ( $this->guard_deep_analysis_upload_credit_exhausted() ) {
 			return 0;
 		}
@@ -2647,7 +2654,14 @@ class ScanOrchestrator {
 			);
 		}
 
-		$result = $this->cloud_service->get_secure_link( $valid_files );
+		$result = $this->cloud_service->get_secure_link( $valid_files, $keep_lease );
+
+		if ( is_wp_error( $result ) && ( 'task_lease_lost' === $result->get_error_code() || ( null !== $keep_lease && ! $keep_lease() ) ) ) {
+			// Another runner owns the task now and may already hold these files, so write nothing more
+			// and count no cloud error. Its stale-upload recovery reclaims anything left uploading.
+			\SiteFort\Modules\Scanner\Service\ScanLogger::log( 'Upload handed to another task runner after this one lost its lease.', 2, 'warning' );
+			return 0;
+		}
 
 		if ( is_wp_error( $result ) ) {
 			$error_data = $this->normalize_cloud_error_data( $result );

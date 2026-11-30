@@ -98,7 +98,7 @@ final class VerdictReceipt {
                 if ( $values['verdict'] === 'verified' && $values['signature_version'] !== '' ) { return null; }
                 if ( $values['baseline'] === 'exact' && ( $values['hash'] !== $values['expected_hash'] || $values['integrity'] !== 'matched' || $values['authority'] === '' ) ) { return null; }
                 if ( $values['integrity'] === 'matched' && $values['baseline'] !== 'exact' ) { return null; }
-                // Uncompared package files whose baseline cannot appear unannounced: the epoch revokes them.
+                // Unlisted and unavailable baselines apply only to uncompared package files.
                 if ( in_array( $values['baseline'], [ 'unlisted', 'unavailable' ], true ) && ( ! in_array( $values['type'], [ 'core', 'plugin', 'theme' ], true ) || $values['integrity'] !== 'unassessed' || $values['expected_hash'] !== '' ) ) { return null; }
                 // Signature version and epoch keep SAFE and VERIFIED fresh; the lifetime bounds a missed revocation.
                 $ttl = 2592000;
@@ -116,5 +116,15 @@ final class VerdictReceipt {
             }
             return $values + [ 'scope' => $scope, 'key_id' => $key_id, 'issued_at' => $times['issued'], 'expires_at' => $times['expires'] ];
         } catch ( \Throwable $error ) { return null; }
+    }
+
+    /** True when a hash-check result carries signed proof that this file is byte-identical to its official release copy. */
+    public static function proves_official_copy( array $file, array $result ): bool {
+        $receipt = is_string( $result['context_receipt'] ?? null ) ? self::verify( $result['context_receipt'] ) : null;
+        // Crowd consensus can be reached by a widespread infection, so only WordPress.org or an operator vouches.
+        if ( ! $receipt || $receipt['scope'] !== self::CONTEXT || $receipt['baseline'] !== 'exact' || ! in_array( $receipt['authority'], [ 'REPO', 'MANUAL' ], true ) ) { return false; }
+        try { $context = self::context( $file ); } catch ( \Throwable $e ) { return false; }
+        foreach ( $context as $name => $value ) { if ( $receipt[ $name ] !== $value ) { return false; } }
+        return true;
     }
 }

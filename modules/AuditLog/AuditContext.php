@@ -116,8 +116,8 @@ final class AuditContext {
         }
 
         // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Records the AJAX action name only.
-        $action = $_REQUEST['action'] ?? '';
-        return is_string( $action ) ? substr( sanitize_key( wp_unslash( $action ) ), 0, 64 ) : '';
+        $action = isset( $_REQUEST['action'] ) && is_string( $_REQUEST['action'] ) ? sanitize_key( wp_unslash( $_REQUEST['action'] ) ) : '';
+        return substr( $action, 0, 64 );
     }
 
     private static function request_uri(): string {

@@ -43,13 +43,6 @@ class BinaryContentChecker {
         'preg_replace(',
     ];
 
-    private const IMAGE_PAYLOAD_PATTERNS = [
-        '<?php',
-        '<!doctype html',
-        '<html',
-        '<script',
-    ];
-
     // Short PHP tags can occur by chance in binary data, so they need more
     // evidence than the longer signatures above.
     private const SHORT_PHP_OPENERS = [
@@ -58,6 +51,12 @@ class BinaryContentChecker {
     ];
 
     private const SHORT_PHP_TEXT_BYTES = 8;
+
+    // Longest short-tag statement the whole-file scan reads.
+    private const SHORT_PHP_CODE_BYTES = 1024;
+
+    // PHP only opens on '<?php' followed by whitespace; '<?php_version' is text.
+    private const PHP_OPEN_TAG = '/<\?php\s/i';
 
     public static function check( string $file_path ): bool {
         if ( ! is_readable( $file_path ) ) {
@@ -72,7 +71,7 @@ class BinaryContentChecker {
 
         $extension = strtolower( ltrim( (string) pathinfo( $file_path, PATHINFO_EXTENSION ), '.' ) );
         if ( in_array( $extension, self::IMAGE_EXTENSIONS, true ) ) {
-            return self::check_image_file( $file_path, $extension, (int) $size );
+            return self::check_image_file( $file_path, $extension, (int) $size ) || self::file_has_php_code( $file_path );
         }
 
         $head = (string) file_get_contents( $file_path, false, null, 0, self::HEAD_BYTES );
@@ -104,33 +103,9 @@ class BinaryContentChecker {
                 return self::check_webp_file( $file_path, $size );
             case 'ico':
                 return self::check_ico_file( $file_path, $size );
-            case 'svg':
-                return self::check_svg_file( $file_path, $size );
             default:
                 return self::check_head_tail_regions( $file_path, $size );
         }
-    }
-
-    private static function check_svg_file( string $file_path, int $size ): bool {
-        $offset = 0;
-        $carry  = '';
-
-        while ( $offset < $size ) {
-            $chunk = (string) file_get_contents( $file_path, false, null, $offset, min( self::REGION_BYTES, $size - $offset ) );
-            if ( $chunk === '' ) {
-                return false;
-            }
-
-            $content = $carry . $chunk;
-            if ( ImageTypeVerifier::has_active_svg_content( $content ) ) {
-                return true;
-            }
-
-            $carry  = substr( $content, -256 );
-            $offset += strlen( $chunk );
-        }
-
-        return false;
     }
 
     private static function check_png_file( string $file_path, int $size ): bool {
@@ -165,7 +140,7 @@ class BinaryContentChecker {
                 $trailer_length = $size - $next_offset;
                 if ( $trailer_length > 0 ) {
                     $trailer = (string) file_get_contents( $file_path, false, null, $next_offset, min( $trailer_length, self::REGION_BYTES ) );
-                    return self::contains_image_payload_pattern( $trailer );
+                    return self::contains_php_payload( $trailer );
                 }
                 return false;
             }
@@ -177,9 +152,9 @@ class BinaryContentChecker {
     }
 
     private static function is_png_text_payload_suspicious( string $file_path, string $chunk_type, int $data_offset, int $length ): bool {
-        if ( $chunk_type === 'tEXt' ) {
+        if ( $chunk_type === 'tEXt' || $chunk_type === 'eXIf' ) {
             $region = (string) file_get_contents( $file_path, false, null, $data_offset, min( $length, self::REGION_BYTES ) );
-            return self::contains_image_payload_pattern( $region );
+            return self::contains_php_payload( $region );
         }
 
         if ( $chunk_type === 'zTXt' ) {
@@ -195,7 +170,7 @@ class BinaryContentChecker {
             }
 
             $text = @gzuncompress( substr( $parts[1], 1 ), self::REGION_BYTES );
-            return is_string( $text ) && self::contains_image_payload_pattern( $text );
+            return is_string( $text ) && self::contains_php_payload( $text );
         }
 
         if ( $chunk_type === 'iTXt' ) {
@@ -236,7 +211,7 @@ class BinaryContentChecker {
                 return false;
             }
 
-            return self::contains_image_payload_pattern( $text );
+            return self::contains_php_payload( $text );
         }
 
         return false;
@@ -300,7 +275,7 @@ class BinaryContentChecker {
             $segment_length = $length - 2;
             if ( $segment_length > 0 && self::is_jpeg_text_segment( $marker_code, $file_path, $segment_offset, $segment_length ) ) {
                 $segment = (string) file_get_contents( $file_path, false, null, $segment_offset, min( $segment_length, self::REGION_BYTES ) );
-                if ( self::contains_image_payload_pattern( $segment ) ) {
+                if ( self::contains_php_payload( $segment ) ) {
                     return true;
                 }
             }
@@ -321,7 +296,7 @@ class BinaryContentChecker {
         }
 
         $prefix = (string) file_get_contents( $file_path, false, null, $segment_offset, min( $segment_length, 64 ) );
-        return strncmp( $prefix, "http://ns.adobe.com/xap/1.0/\0", 29 ) === 0;
+        return strncmp( $prefix, "http://ns.adobe.com/xap/1.0/\0", 29 ) === 0 || strncmp( $prefix, "Exif\0\0", 6 ) === 0;
     }
 
     private static function check_gif_file( string $file_path, int $size ): bool {
@@ -408,7 +383,7 @@ class BinaryContentChecker {
         $riff_length_data = unpack( 'Vlength', substr( $header, 4, 4 ) );
         $riff_end         = isset( $riff_length_data['length'] ) ? min( $size, 8 + (int) $riff_length_data['length'] ) : $size;
         $offset           = 12;
-        $metadata_chunks  = [ 'XMP ' => true ];
+        $metadata_chunks  = [ 'XMP ' => true, 'EXIF' => true ];
 
         while ( $offset + 8 <= $riff_end ) {
             $chunk_header = (string) file_get_contents( $file_path, false, null, $offset, 8 );
@@ -428,7 +403,7 @@ class BinaryContentChecker {
 
             if ( isset( $metadata_chunks[ $chunk_type ] ) && $length > 0 ) {
                 $region = (string) file_get_contents( $file_path, false, null, $data_offset, min( $length, self::REGION_BYTES ) );
-                if ( self::contains_image_payload_pattern( $region ) ) {
+                if ( self::contains_php_payload( $region ) ) {
                     return true;
                 }
             }
@@ -487,7 +462,7 @@ class BinaryContentChecker {
             $tail = (string) file_get_contents( $file_path, false, null, $tail_offset, self::TAIL_BYTES );
         }
 
-        return self::contains_image_payload_pattern( $head . $tail );
+        return self::contains_php_payload( $head . $tail );
     }
 
     private static function check_trailer( string $file_path, int $size, int $trailer_offset ): bool {
@@ -498,11 +473,47 @@ class BinaryContentChecker {
         $trailer_length = min( $size - $trailer_offset, self::REGION_BYTES );
         $trailer        = (string) file_get_contents( $file_path, false, null, $trailer_offset, $trailer_length );
 
-        return self::contains_image_payload_pattern( $trailer );
+        return self::contains_php_payload( $trailer );
     }
 
-    private static function contains_image_payload_pattern( string $content ): bool {
-        if ( self::contains_pattern( $content, self::IMAGE_PAYLOAD_PATTERNS ) ) {
+    /**
+     * An included image runs PHP from any byte, including EXIF fields and pixel data the
+     * format checks skip. A full '<?php ' tag is too long to occur by chance. A short tag
+     * counts only as a complete statement whose code uses a variable, a command, a call
+     * or a string, which random image bytes do not produce.
+     */
+    private static function file_has_php_code( string $file_path ): bool {
+        // WP_Filesystem reads whole files; keep local image reads bounded.
+        $carry  = '';
+        $offset = 0;
+        while ( true ) {
+            $chunk = @file_get_contents( $file_path, false, null, $offset, self::REGION_BYTES );
+            if ( ! is_string( $chunk ) || '' === $chunk ) {
+                return false;
+            }
+
+            $buffer = $carry . $chunk;
+            if ( preg_match( self::PHP_OPEN_TAG, $buffer ) ) {
+                return true;
+            }
+            if ( preg_match_all( '/<\?[=\s]([\x09\x0A\x0D\x20-\x7E]{0,' . self::SHORT_PHP_CODE_BYTES . '}?)\?>/', $buffer, $statements ) ) {
+                foreach ( $statements[1] as $code ) {
+                    if ( strpbrk( $code, '$`(\'"' ) !== false ) {
+                        return true;
+                    }
+                }
+            }
+            $carry   = substr( $buffer, -( self::SHORT_PHP_CODE_BYTES + 5 ) );
+            $offset += strlen( $chunk );
+        }
+    }
+
+    /**
+     * PHP is what runs from an image file. Servers send rasters with an image type,
+     * so HTML or script inside one never runs in a browser.
+     */
+    public static function contains_php_payload( string $content ): bool {
+        if ( preg_match( self::PHP_OPEN_TAG, $content ) ) {
             return true;
         }
 
@@ -616,7 +627,7 @@ class BinaryContentChecker {
             if ( $scan_payload && $scanned < self::REGION_BYTES ) {
                 $read_length = min( $length, self::REGION_BYTES - $scanned );
                 $payload     = (string) file_get_contents( $file_path, false, null, $offset, $read_length );
-                if ( self::contains_image_payload_pattern( $payload ) ) {
+                if ( self::contains_php_payload( $payload ) ) {
                     $suspicious = true;
                 }
                 $scanned += $read_length;

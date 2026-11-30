@@ -388,8 +388,45 @@ class TaskQueueRepository {
 			$scan_id,
 			$token
 		);
+		if ( false === $result ) {
+			return false;
+		}
 
-		return false !== $result && (int) $result >= 0;
+		// MySQL reports no changed rows for a renewal within the same second, so confirm the token.
+		return (int) $result > 0 || $token === (string) $this->get_var_prepared(
+			"SELECT task_runner_lease_token FROM {$scan_table_identifier} WHERE job_id = %s",
+			$scan_id
+		);
+	}
+
+	/**
+	 * Extend a claimed task's lease while the claim, identified by its attempt number, is still current.
+	 */
+	public function renew_task_lease( int $task_id, int $attempts, int $lease_seconds ): bool {
+		$now = time();
+		$result = $this->query_prepared(
+			"UPDATE {$this->table_identifier()}
+			SET lease_until = %d,
+				updated_at = %d
+			WHERE id = %d
+			AND status = %s
+			AND attempts = %d",
+			$now + max( 1, $lease_seconds ),
+			$now,
+			$task_id,
+			self::STATUS_LEASED,
+			$attempts
+		);
+		if ( false === $result ) {
+			return false;
+		}
+		if ( (int) $result > 0 ) {
+			return true;
+		}
+
+		// Same-second renewals change no row, so confirm the claim directly.
+		$task = $this->get_task( $task_id );
+		return is_array( $task ) && self::STATUS_LEASED === (string) ( $task['status'] ?? '' ) && $attempts === (int) ( $task['attempts'] ?? 0 );
 	}
 
 	/**
@@ -601,7 +638,7 @@ class TaskQueueRepository {
 		}
 
 		$expired_sql = sprintf(
-			"SELECT id, task_type, attempts, max_attempts
+			"SELECT id, task_type, attempts, max_attempts, lease_until
 			FROM %s
 			WHERE status = '%s'
 			AND lease_until > 0
@@ -653,16 +690,18 @@ class TaskQueueRepository {
 				$update_formats[] = '%s';
 			}
 
+			// Match the deadline read above, so a renewal landing in between survives.
 			$result = $this->wpdb->update(
 				$this->table_name,
 				$update_data,
 				[
-					'id'       => (int) $task['id'],
-					'status'   => self::STATUS_LEASED,
-					'attempts' => $attempts,
+					'id'          => (int) $task['id'],
+					'status'      => self::STATUS_LEASED,
+					'attempts'    => $attempts,
+					'lease_until' => (int) ( $task['lease_until'] ?? 0 ),
 				],
 				$update_formats,
-				[ '%d', '%s', '%d' ]
+				[ '%d', '%s', '%d', '%d' ]
 			);
 
 			if ( false !== $result ) {

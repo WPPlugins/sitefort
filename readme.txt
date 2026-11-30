@@ -4,7 +4,7 @@ Tags: security, malware scanner, firewall, 2fa, vulnerability
 Requires at least: 6.0
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 2.1.5
+Stable tag: 2.1.6
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -268,6 +268,12 @@ Some SiteFort checks send loopback requests to the protected site's own public U
 
 == Changelog ==
 
+= 2.1.6 - 2026-12-01 =
+* Fixed the audit log showing successful logins as "Not signed in" and logouts as "unknown".
+* Fixed icons and illustrations shipped with popular plugins being reported as suspicious image files.
+* Deep scans now catch more script and PHP code hidden in SVG and image files.
+* Fixed the Scanner page slowing down, and some files uploading twice, on sites where the background scan worker cannot run.
+
 = 2.1.5 - 2026-11-25 =
 * Fixed white-label logos not being used when the logo was the only branding set.
 * Fixed wide white-label logos looking squashed in lockout and firewall alert emails.
@@ -343,5 +349,5 @@ Some SiteFort checks send loopback requests to the protected site's own public U
 
 == Upgrade Notice ==
 
-= 2.1.4 =
-Improved audit logging, clearer scan and setup messages, and updated German and Brazilian Portuguese translations.
+= 2.1.6 =
+Stops icons from popular plugins being reported as suspicious images, finds more code hidden in SVG and image files, and shows who logged in or out in the audit log.
