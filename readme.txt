@@ -4,7 +4,7 @@ Tags: security, malware scanner, firewall, 2fa, vulnerability
 Requires at least: 6.0
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 2.1.6
+Stable tag: 2.1.7
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -15,6 +15,8 @@ Free WordPress security with dynamic bot detection, network threat intelligence,
 SiteFort is a free WordPress security plugin with a layered firewall that combines dynamic bot detection, exploit protection, rate limiting, and shared threat intelligence to block malicious requests and abusive traffic. Supported firewall rules can also sync with Cloudflare to stop repeat offenders before they reach your server.
 
 SiteFort strengthens WordPress security with site hardening, login protection, and two-factor authentication (2FA). Its malware and security scanner checks for malware, vulnerabilities, hidden administrator accounts, and other security risks, offloading resource-intensive file analysis to the cloud to reduce server load and help scans complete reliably, even on resource-limited hosting.
+
+https://www.youtube.com/watch?v=PmzD6Lg7qL8
 
 **[Try the Live Demo](https://demo.securewp.net/)** | [Features](https://securewp.net/wordpress-security-plugin/) | [Try Online Scanner](https://securewp.net/security-checker/)
 
@@ -268,6 +270,10 @@ Some SiteFort checks send loopback requests to the protected site's own public U
 
 == Changelog ==
 
+= 2.1.7 - 2026-12-01 =
+* Fixed text weights looking different in Chrome and Firefox on Windows.
+* Clearer and easier two-factor setup on profile pages.
+
 = 2.1.6 - 2026-12-01 =
 * Fixed the audit log showing successful logins as "Not signed in" and logouts as "unknown".
 * Fixed icons and illustrations shipped with popular plugins being reported as suspicious image files.
@@ -349,5 +355,5 @@ Some SiteFort checks send loopback requests to the protected site's own public U
 
 == Upgrade Notice ==
 
-= 2.1.6 =
-Stops icons from popular plugins being reported as suspicious images, finds more code hidden in SVG and image files, and shows who logged in or out in the audit log.
+= 2.1.7 =
+Makes text look the same in Chrome and Firefox on Windows, and makes two-factor setup and account management clearer and easier.

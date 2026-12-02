@@ -6,14 +6,14 @@
 msgid ""
 msgstr ""
 "Project-Id-Version: SiteFort Security – Firewall, Malware Scanner & "
-"Hardening 2.1.6\n"
+"Hardening 2.1.7\n"
 "Report-Msgid-Bugs-To: https://wordpress.org/support/plugin/sitefort\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=utf-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"POT-Creation-Date: 2026-11-30T20:48:18+00:00\n"
+"POT-Creation-Date: 2026-12-01T11:26:11+00:00\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "X-Domain: sitefort\n"
 "Language: \n"
@@ -327,7 +327,7 @@ msgstr[1] ""
 msgid "%1$d min %2$ds"
 msgstr ""
 
-#: admin/app/src/components/twoFactor/UserActionDialogs.tsx:117
+#: admin/app/src/components/twoFactor/UserActionDialogs.tsx:133
 #. translators: 1: minimum days, 2: maximum days.
 #, javascript-format
 msgid "%1$d to %2$d days."
@@ -1523,7 +1523,7 @@ msgid_plural "%d seconds"
 msgstr[0] ""
 msgstr[1] ""
 
-#: admin/app/src/components/account/AccountTwoFactor.tsx:167
+#: admin/app/src/components/account/AccountTwoFactor.tsx:175
 #. translators: %d: number of unused recovery codes.
 #, javascript-format
 msgid "%d single-use code remaining. Use it if you can’t access your 2FA method."
@@ -2498,7 +2498,7 @@ msgstr ""
 msgid "5-15 minutes"
 msgstr ""
 
-#: admin/app/src/components/account/SetupDialog.tsx:279
+#: admin/app/src/components/account/SetupDialog.tsx:305
 msgid "6-digit code"
 msgstr ""
 
@@ -2590,13 +2590,13 @@ msgstr ""
 msgid "A %1$s account is requesting to connect this website."
 msgstr ""
 
-#: admin/app/src/components/account/SetupDialog.tsx:299
+#: admin/app/src/components/account/SetupDialog.tsx:325
 #. translators: %s: the signed-in user's email address.
 #, javascript-format
 msgid "A 6-digit code was sent to %s. It expires in 10 minutes."
 msgstr ""
 
-#: admin/app/src/components/account/SetupDialog.tsx:300
+#: admin/app/src/components/account/SetupDialog.tsx:326
 msgid ""
 "A 6-digit code was sent to your account email address. It expires in 10 "
 "minutes."
@@ -3067,7 +3067,7 @@ msgstr ""
 msgid "Account profile may have been created outside the normal WordPress flow"
 msgstr ""
 
-#: admin/app/src/components/account/AccountTwoFactor.tsx:237
+#: admin/app/src/components/account/AccountTwoFactor.tsx:245
 msgid "Account recovery"
 msgstr ""
 
@@ -3566,7 +3566,7 @@ msgstr ""
 msgid "Administrator login detected"
 msgstr ""
 
-#: admin/app/src/components/twoFactor/UserActionDialogs.tsx:52
+#: admin/app/src/components/twoFactor/UserActionDialogs.tsx:56
 msgid "Administrator password"
 msgstr ""
 
@@ -4543,7 +4543,7 @@ msgstr ""
 msgid "Azerbaijan"
 msgstr ""
 
-#: admin/app/src/components/account/SetupDialog.tsx:233
+#: admin/app/src/components/account/SetupDialog.tsx:255
 msgid "Back"
 msgstr ""
 
@@ -5159,7 +5159,7 @@ msgstr ""
 msgid "Browser"
 msgstr ""
 
-#: admin/app/src/components/account/AccountTwoFactor.tsx:252
+#: admin/app/src/components/account/AccountTwoFactor.tsx:260
 msgid "Browser trust"
 msgstr ""
 
@@ -5340,11 +5340,11 @@ msgstr ""
 #: admin/app/src/components/Headers.tsx:713
 #: admin/app/src/components/Tools.tsx:190
 #: admin/app/src/components/Tools.tsx:930
-#: admin/app/src/components/account/AccountDialogs.tsx:94
-#: admin/app/src/components/account/AccountDialogs.tsx:142
-#: admin/app/src/components/account/SetupDialog.tsx:200
-#: admin/app/src/components/account/SetupDialog.tsx:234
-#: admin/app/src/components/account/SetupDialog.tsx:263
+#: admin/app/src/components/account/AccountDialogs.tsx:109
+#: admin/app/src/components/account/AccountDialogs.tsx:181
+#: admin/app/src/components/account/SetupDialog.tsx:222
+#: admin/app/src/components/account/SetupDialog.tsx:256
+#: admin/app/src/components/account/SetupDialog.tsx:289
 #: admin/app/src/components/common/ConfirmModal.tsx:22
 #: admin/app/src/components/common/FilesystemCredentialsModal.tsx:100
 #: admin/app/src/components/dashboard/ActivityRangePicker.tsx:77
@@ -5353,8 +5353,8 @@ msgstr ""
 #: admin/app/src/components/scanner/RemediationModal.tsx:194
 #: admin/app/src/components/settings/KeyErrorBanner.tsx:263
 #: admin/app/src/components/tools/WordfenceTwoFactorImportPanel.tsx:382
-#: admin/app/src/components/twoFactor/UserActionDialogs.tsx:46
-#: admin/app/src/components/twoFactor/UserActionDialogs.tsx:103
+#: admin/app/src/components/twoFactor/UserActionDialogs.tsx:50
+#: admin/app/src/components/twoFactor/UserActionDialogs.tsx:115
 msgid "Cancel"
 msgstr ""
 
@@ -5422,7 +5422,7 @@ msgstr ""
 msgid "Cannot start or end with spaces"
 msgstr ""
 
-#: admin/app/src/components/account/SetupDialog.tsx:281
+#: admin/app/src/components/account/SetupDialog.tsx:307
 msgid "Can’t scan the QR code?"
 msgstr ""
 
@@ -5443,13 +5443,13 @@ msgstr ""
 msgid "Chad"
 msgstr ""
 
-#: admin/app/src/components/twoFactor/UserActionDialogs.tsx:95
+#: admin/app/src/components/twoFactor/UserActionDialogs.tsx:107
 #. translators: %s: user display name.
 #, javascript-format
 msgid "Change 2FA deadline for %s"
 msgstr ""
 
-#: admin/app/src/components/account/SetupDialog.tsx:169
+#: admin/app/src/components/account/SetupDialog.tsx:191
 msgid "Change 2FA method"
 msgstr ""
 
@@ -5679,7 +5679,7 @@ msgstr ""
 msgid "Choose a username other than admin"
 msgstr ""
 
-#: admin/app/src/components/account/AccountTwoFactor.tsx:206
+#: admin/app/src/components/account/AccountTwoFactor.tsx:214
 msgid "Choose a verification method"
 msgstr ""
 
@@ -6545,7 +6545,7 @@ msgstr ""
 msgid "Code expires in 10 minutes."
 msgstr ""
 
-#: admin/app/src/components/account/SetupDialog.tsx:302
+#: admin/app/src/components/account/SetupDialog.tsx:328
 msgid "Code from the email"
 msgstr ""
 
@@ -6659,11 +6659,11 @@ msgid ""
 "you can continue."
 msgstr ""
 
-#: admin/app/src/components/account/AccountTwoFactor.tsx:133
+#: admin/app/src/components/account/AccountTwoFactor.tsx:140
 msgid "Complete setup before continuing to protected pages."
 msgstr ""
 
-#: admin/app/src/components/account/AccountTwoFactor.tsx:131
+#: admin/app/src/components/account/AccountTwoFactor.tsx:136
 #. translators: 1: setup deadline date, time, and timezone. 2: relative time, e.g. "in 3 days".
 #, javascript-format
 msgid "Complete setup by %1$s (%2$s)."
@@ -6677,7 +6677,7 @@ msgid ""
 "protected pages."
 msgstr ""
 
-#: admin/app/src/components/account/AccountTwoFactor.tsx:134
+#: admin/app/src/components/account/AccountTwoFactor.tsx:141
 #. translators: %d: number of days.
 #, javascript-format
 msgid ""
@@ -6849,7 +6849,7 @@ msgstr ""
 msgid "Confirm email codes for two-factor authentication"
 msgstr ""
 
-#: admin/app/src/components/account/SetupDialog.tsx:63
+#: admin/app/src/components/account/SetupDialog.tsx:75
 msgid "Confirm password"
 msgstr ""
 
@@ -6857,7 +6857,7 @@ msgstr ""
 msgid "Confirm server hardening is active"
 msgstr ""
 
-#: admin/app/src/components/account/SetupDialog.tsx:336
+#: admin/app/src/components/twoFactor/RecoveryCodesPanel.tsx:23
 msgid "Confirm that the codes are stored before closing."
 msgstr ""
 
@@ -6874,11 +6874,11 @@ msgstr ""
 msgid "Confirm your 2FA reset"
 msgstr ""
 
-#: admin/app/src/components/account/SetupDialog.tsx:243
+#: admin/app/src/components/account/SetupDialog.tsx:265
 msgid "Confirm your identity before changing your 2FA method."
 msgstr ""
 
-#: admin/app/src/components/account/SetupDialog.tsx:242
+#: admin/app/src/components/account/SetupDialog.tsx:264
 msgid "Confirm your identity before enabling 2FA."
 msgstr ""
 
@@ -7177,8 +7177,8 @@ msgstr ""
 
 #: modules/TwoFactor/SetupInterstitial.php:253
 #: modules/TwoFactor/SetupInterstitial.php:265
-#: admin/app/src/components/account/SetupDialog.tsx:201
-#: admin/app/src/components/account/SetupDialog.tsx:235
+#: admin/app/src/components/account/SetupDialog.tsx:223
+#: admin/app/src/components/account/SetupDialog.tsx:257
 #: admin/app/src/components/settings/LicenseTab.tsx:1913
 msgid "Continue"
 msgstr ""
@@ -7227,7 +7227,7 @@ msgstr ""
 
 #: admin/app/src/components/Hardening.tsx:1837
 #: admin/app/src/components/Hardening.tsx:1865
-#: admin/app/src/components/twoFactor/RecoveryCodesPanel.tsx:74
+#: admin/app/src/components/twoFactor/RecoveryCodesPanel.tsx:79
 msgid "Copied"
 msgstr ""
 
@@ -7239,7 +7239,7 @@ msgstr ""
 #: admin/app/src/components/Hardening.tsx:1866
 #: admin/app/src/components/Tools.tsx:1036
 #: admin/app/src/components/TwoFactor.tsx:323
-#: admin/app/src/components/twoFactor/RecoveryCodesPanel.tsx:74
+#: admin/app/src/components/twoFactor/RecoveryCodesPanel.tsx:79
 msgid "Copy"
 msgstr ""
 
@@ -7275,7 +7275,7 @@ msgstr ""
 msgid "Copy request URI"
 msgstr ""
 
-#: admin/app/src/components/account/SetupDialog.tsx:287
+#: admin/app/src/components/account/SetupDialog.tsx:313
 msgid "Copy setup key"
 msgstr ""
 
@@ -7842,11 +7842,11 @@ msgstr ""
 msgid "Current application version."
 msgstr ""
 
-#: admin/app/src/components/twoFactor/UserActionDialogs.tsx:122
+#: admin/app/src/components/twoFactor/UserActionDialogs.tsx:138
 msgid "Current deadline"
 msgstr ""
 
-#: admin/app/src/components/account/AccountTwoFactor.tsx:156
+#: admin/app/src/components/account/AccountTwoFactor.tsx:164
 msgid "Current method"
 msgstr ""
 
@@ -7854,9 +7854,9 @@ msgstr ""
 msgid "Current page"
 msgstr ""
 
-#: admin/app/src/components/account/AccountDialogs.tsx:101
-#: admin/app/src/components/account/AccountDialogs.tsx:147
-#: admin/app/src/components/account/SetupDialog.tsx:240
+#: admin/app/src/components/account/AccountDialogs.tsx:117
+#: admin/app/src/components/account/AccountDialogs.tsx:187
+#: admin/app/src/components/account/SetupDialog.tsx:262
 msgid "Current password"
 msgstr ""
 
@@ -8663,8 +8663,8 @@ msgstr ""
 msgid "Dominican Republic"
 msgstr ""
 
-#: admin/app/src/components/account/AccountDialogs.tsx:64
-#: admin/app/src/components/account/SetupDialog.tsx:337
+#: admin/app/src/components/account/AccountDialogs.tsx:77
+#: admin/app/src/components/account/SetupDialog.tsx:363
 msgid "Done"
 msgstr ""
 
@@ -8675,7 +8675,7 @@ msgid "Down from %1$s in the %2$s"
 msgstr ""
 
 #: admin/app/src/components/scanner/QuarantineVault.tsx:376
-#: admin/app/src/components/twoFactor/RecoveryCodesPanel.tsx:78
+#: admin/app/src/components/twoFactor/RecoveryCodesPanel.tsx:83
 msgid "Download"
 msgstr ""
 
@@ -8878,7 +8878,7 @@ msgstr ""
 msgid "Email codes are already the sign-in method for this account."
 msgstr ""
 
-#: admin/app/src/components/account/SetupDialog.tsx:308
+#: admin/app/src/components/account/SetupDialog.tsx:334
 msgid "Email codes remain active until you verify the app."
 msgstr ""
 
@@ -8906,7 +8906,7 @@ msgid "Email this user a link to set up 2FA."
 msgstr ""
 
 #: modules/Hardening/Tweaks/CaptchaEmailInterstitial.php:134
-#: admin/app/src/components/account/AccountDialogs.tsx:102
+#: admin/app/src/components/account/AccountDialogs.tsx:128
 msgid "Email verification code"
 msgstr ""
 
@@ -9040,7 +9040,7 @@ msgstr ""
 #: modules/Tools/ToolsApi.php:914
 #: modules/Tools/ToolsApi.php:1291
 #: modules/TwoFactor/UsersScreen.php:100
-#: admin/app/src/components/account/AccountTwoFactor.tsx:121
+#: admin/app/src/components/account/AccountTwoFactor.tsx:122
 #: admin/app/src/components/twoFactor/helpers.ts:34
 msgid "Enabled"
 msgstr ""
@@ -9270,7 +9270,7 @@ msgid ""
 "active, browsers will enforce HTTPS-only connections for 1 year."
 msgstr ""
 
-#: admin/app/src/components/twoFactor/UserActionDialogs.tsx:129
+#: admin/app/src/components/twoFactor/UserActionDialogs.tsx:90
 #. translators: 1: minimum days, 2: maximum days.
 #, javascript-format
 msgid "Enter %1$d to %2$d days."
@@ -9392,6 +9392,8 @@ msgstr ""
 #: modules/TwoFactor/LoginInterstitial.php:828
 #: modules/TwoFactor/ResetInterstitial.php:114
 #: modules/TwoFactor/SetupInterstitial.php:172
+#: admin/app/src/components/account/AccountDialogs.tsx:48
+#: admin/app/src/components/account/SetupDialog.tsx:145
 msgid "Enter the 6-digit code."
 msgstr ""
 
@@ -9410,8 +9412,18 @@ msgstr ""
 msgid "Enter the MaxMind license key"
 msgstr ""
 
+#: admin/app/src/components/twoFactor/UserActionDialogs.tsx:25
+msgid "Enter the administrator password."
+msgstr ""
+
 #: modules/TwoFactor/TwoFactorApi.php:397
 msgid "Enter the current email verification code."
+msgstr ""
+
+#: admin/app/src/components/account/AccountDialogs.tsx:29
+#: admin/app/src/components/account/AccountDialogs.tsx:150
+#: admin/app/src/components/account/SetupDialog.tsx:102
+msgid "Enter the current password."
 msgstr ""
 
 #: admin/app/src/components/settings/IntegrationsTab.tsx:1392
@@ -9435,7 +9447,7 @@ msgstr ""
 msgid "Enter the secret key"
 msgstr ""
 
-#: admin/app/src/components/twoFactor/UserActionDialogs.tsx:53
+#: admin/app/src/components/twoFactor/UserActionDialogs.tsx:57
 msgid "Enter the signed-in administrator’s password to confirm this reset."
 msgstr ""
 
@@ -9447,13 +9459,13 @@ msgstr ""
 msgid "Enter the site key and secret key from the selected provider."
 msgstr ""
 
-#: admin/app/src/components/account/AccountDialogs.tsx:77
+#: admin/app/src/components/account/AccountDialogs.tsx:92
 #. translators: %s: the signed-in user's email address.
 #, javascript-format
 msgid "Enter the verification code sent to %s."
 msgstr ""
 
-#: admin/app/src/components/account/AccountDialogs.tsx:78
+#: admin/app/src/components/account/AccountDialogs.tsx:93
 msgid "Enter the verification code sent to your account email address."
 msgstr ""
 
@@ -9488,7 +9500,7 @@ msgid ""
 "recovery codes."
 msgstr ""
 
-#: admin/app/src/components/account/SetupDialog.tsx:282
+#: admin/app/src/components/account/SetupDialog.tsx:308
 msgid "Enter this setup key in your app."
 msgstr ""
 
@@ -11313,7 +11325,7 @@ msgid ""
 "will be signed out."
 msgstr ""
 
-#: admin/app/src/components/account/AccountDialogs.tsx:96
+#: admin/app/src/components/account/AccountDialogs.tsx:111
 msgid "Generate new codes"
 msgstr ""
 
@@ -11321,8 +11333,8 @@ msgstr ""
 msgid "Generate new key and reconnect site"
 msgstr ""
 
-#: admin/app/src/components/account/AccountDialogs.tsx:73
-#: admin/app/src/components/account/AccountTwoFactor.tsx:246
+#: admin/app/src/components/account/AccountDialogs.tsx:88
+#: admin/app/src/components/account/AccountTwoFactor.tsx:254
 msgid "Generate recovery codes"
 msgstr ""
 
@@ -11356,7 +11368,7 @@ msgstr ""
 msgid "Generated: %1$s"
 msgstr ""
 
-#: admin/app/src/components/account/AccountDialogs.tsx:82
+#: admin/app/src/components/account/AccountDialogs.tsx:97
 msgid "Generating a new set will invalidate your existing recovery codes."
 msgstr ""
 
@@ -11683,6 +11695,10 @@ msgstr ""
 
 #: admin/app/src/components/firewall/ServerLevelWafSection.tsx:911
 msgid "Hide for now"
+msgstr ""
+
+#: admin/app/src/components/twoFactor/fields.tsx:59
+msgid "Hide password"
 msgstr ""
 
 #: modules/Notifications/NotificationService.php:20
@@ -12729,7 +12745,7 @@ msgstr ""
 
 #: modules/TwoFactor/EnrollmentActions.php:118
 #: modules/TwoFactor/TwoFactorApi.php:610
-#: admin/app/src/components/account/SetupDialog.tsx:142
+#: admin/app/src/components/account/SetupDialog.tsx:163
 msgid "Invalid verification code. Please try again."
 msgstr ""
 
@@ -13085,7 +13101,7 @@ msgstr ""
 msgid "Last verified"
 msgstr ""
 
-#: admin/app/src/components/account/AccountTwoFactor.tsx:139
+#: admin/app/src/components/account/AccountTwoFactor.tsx:147
 #. translators: %s: date, time, and timezone of the last 2FA verification.
 #, javascript-format
 msgid "Last verified %s"
@@ -13878,7 +13894,7 @@ msgid "Meets recommended baseline (8.1+)."
 msgstr ""
 
 #: modules/Notifications/NotificationService.php:29
-#: admin/app/src/components/account/SetupDialog.tsx:62
+#: admin/app/src/components/account/SetupDialog.tsx:74
 #: admin/app/src/components/firewall/FirewallLogTab.tsx:584
 #: admin/app/src/components/firewall/FirewallLogTab.tsx:612
 #: admin/app/src/components/twoFactor/TwoFactorUsers.tsx:754
@@ -14216,7 +14232,7 @@ msgstr ""
 msgid "New address:"
 msgstr ""
 
-#: admin/app/src/components/twoFactor/UserActionDialogs.tsx:127
+#: admin/app/src/components/twoFactor/UserActionDialogs.tsx:143
 msgid "New deadline"
 msgstr ""
 
@@ -14725,11 +14741,11 @@ msgstr ""
 msgid "No recorded events in this range."
 msgstr ""
 
-#: admin/app/src/components/account/AccountTwoFactor.tsx:164
+#: admin/app/src/components/account/AccountTwoFactor.tsx:172
 msgid "No recovery codes remaining."
 msgstr ""
 
-#: admin/app/src/components/account/AccountTwoFactor.tsx:163
+#: admin/app/src/components/account/AccountTwoFactor.tsx:171
 msgid "No recovery codes remaining. Generate a new set."
 msgstr ""
 
@@ -14885,7 +14901,7 @@ msgstr ""
 msgid "No users match this search."
 msgstr ""
 
-#: admin/app/src/components/account/AccountTwoFactor.tsx:233
+#: admin/app/src/components/account/AccountTwoFactor.tsx:241
 msgid "No verification methods are available. Contact your site administrator."
 msgstr ""
 
@@ -14937,7 +14953,7 @@ msgstr ""
 msgid "None found"
 msgstr ""
 
-#: admin/app/src/components/account/AccountTwoFactor.tsx:243
+#: admin/app/src/components/account/AccountTwoFactor.tsx:251
 msgid "None left"
 msgstr ""
 
@@ -14988,7 +15004,7 @@ msgstr ""
 msgid "Not connected"
 msgstr ""
 
-#: admin/app/src/components/account/AccountTwoFactor.tsx:127
+#: admin/app/src/components/account/AccountTwoFactor.tsx:128
 msgid "Not enabled"
 msgstr ""
 
@@ -15250,7 +15266,7 @@ msgid ""
 "prevent inconsistent state."
 msgstr ""
 
-#: admin/app/src/components/account/AccountTwoFactor.tsx:166
+#: admin/app/src/components/account/AccountTwoFactor.tsx:174
 #. translators: %d: number of unused recovery codes.
 #, javascript-format
 msgid "Only %d recovery code remaining. Replace it before you run out."
@@ -15637,7 +15653,7 @@ msgstr ""
 msgid "Passed"
 msgstr ""
 
-#: admin/app/src/components/twoFactor/UserActionDialogs.tsx:125
+#: admin/app/src/components/twoFactor/UserActionDialogs.tsx:141
 #. translators: %s: deadline date, time, and timezone.
 #, javascript-format
 msgid "Passed %s"
@@ -15774,7 +15790,7 @@ msgid "Paths with the most blocked requests"
 msgstr ""
 
 #: modules/TwoFactor/UsersScreen.php:101
-#: admin/app/src/components/account/AccountTwoFactor.tsx:122
+#: admin/app/src/components/account/AccountTwoFactor.tsx:123
 #: admin/app/src/components/twoFactor/helpers.ts:36
 msgid "Paused"
 msgstr ""
@@ -16290,7 +16306,7 @@ msgid_plural "Previously Blacklisted URLs"
 msgstr[0] ""
 msgstr[1] ""
 
-#: admin/app/src/components/twoFactor/RecoveryCodesPanel.tsx:82
+#: admin/app/src/components/twoFactor/RecoveryCodesPanel.tsx:87
 msgid "Print"
 msgstr ""
 
@@ -16381,7 +16397,7 @@ msgstr ""
 msgid "Production safety flags and hardening controls."
 msgstr ""
 
-#: admin/app/src/components/account/SetupDialog.tsx:173
+#: admin/app/src/components/account/SetupDialog.tsx:195
 msgid "Progress"
 msgstr ""
 
@@ -16593,7 +16609,7 @@ msgid "Purging Previous Audit Records..."
 msgstr ""
 
 #: modules/TwoFactor/SetupInterstitial.php:159
-#: admin/app/src/components/account/SetupDialog.tsx:274
+#: admin/app/src/components/account/SetupDialog.tsx:300
 msgid "QR code for the authenticator app"
 msgstr ""
 
@@ -16792,8 +16808,8 @@ msgstr ""
 msgid "Recommendations"
 msgstr ""
 
-#: admin/app/src/components/account/AccountTwoFactor.tsx:158
-#: admin/app/src/components/account/SetupDialog.tsx:212
+#: admin/app/src/components/account/AccountTwoFactor.tsx:166
+#: admin/app/src/components/account/SetupDialog.tsx:234
 #: admin/app/src/components/firewall/FirewallBuilderTab.tsx:1332
 #: admin/app/src/components/firewall/SettingsTab.tsx:679
 #: admin/app/src/components/firewall/SettingsTab.tsx:698
@@ -16905,17 +16921,17 @@ msgstr ""
 msgid "Recovery code request details"
 msgstr ""
 
-#: admin/app/src/components/account/AccountTwoFactor.tsx:241
-#: admin/app/src/components/account/SetupDialog.tsx:65
-#: admin/app/src/components/twoFactor/RecoveryCodesPanel.tsx:56
+#: admin/app/src/components/account/AccountTwoFactor.tsx:249
+#: admin/app/src/components/account/SetupDialog.tsx:77
+#: admin/app/src/components/twoFactor/RecoveryCodesPanel.tsx:61
 msgid "Recovery codes"
 msgstr ""
 
-#: admin/app/src/components/twoFactor/RecoveryCodesPanel.tsx:30
+#: admin/app/src/components/twoFactor/RecoveryCodesPanel.tsx:35
 msgid "Recovery codes copied."
 msgstr ""
 
-#: admin/app/src/components/twoFactor/RecoveryCodesPanel.tsx:32
+#: admin/app/src/components/twoFactor/RecoveryCodesPanel.tsx:37
 msgid "Recovery codes could not be copied."
 msgstr ""
 
@@ -16925,7 +16941,7 @@ msgid ""
 "security settings after signing in."
 msgstr ""
 
-#: admin/app/src/components/account/AccountDialogs.tsx:49
+#: admin/app/src/components/account/AccountDialogs.tsx:58
 msgid "Recovery codes could not be replaced."
 msgstr ""
 
@@ -17256,7 +17272,7 @@ msgstr ""
 msgid "Remove this verification method?"
 msgstr ""
 
-#: admin/app/src/components/account/AccountTwoFactor.tsx:254
+#: admin/app/src/components/account/AccountTwoFactor.tsx:262
 msgid "Remove trust"
 msgstr ""
 
@@ -17370,16 +17386,16 @@ msgstr ""
 msgid "Replace Existing Site"
 msgstr ""
 
-#: admin/app/src/components/account/AccountTwoFactor.tsx:149
+#: admin/app/src/components/account/AccountTwoFactor.tsx:157
 msgid "Replace authenticator app"
 msgstr ""
 
-#: admin/app/src/components/account/AccountDialogs.tsx:73
-#: admin/app/src/components/account/AccountTwoFactor.tsx:246
+#: admin/app/src/components/account/AccountDialogs.tsx:88
+#: admin/app/src/components/account/AccountTwoFactor.tsx:254
 msgid "Replace recovery codes"
 msgstr ""
 
-#: admin/app/src/components/account/SetupDialog.tsx:167
+#: admin/app/src/components/account/SetupDialog.tsx:189
 msgid "Replace the authenticator app"
 msgstr ""
 
@@ -17611,6 +17627,10 @@ msgstr ""
 msgid "Required PHP Crypto Provider Is Unavailable"
 msgstr ""
 
+#: admin/app/src/components/account/AccountTwoFactor.tsx:133
+msgid "Required by site policy."
+msgstr ""
+
 #: modules/Tools/ToolsApi.php:785
 msgid "Required for stable external API connectivity."
 msgstr ""
@@ -17654,7 +17674,7 @@ msgstr ""
 msgid "Resend in %ds"
 msgstr ""
 
-#: admin/app/src/components/account/AccountDialogs.tsx:91
+#: admin/app/src/components/account/AccountDialogs.tsx:106
 msgid "Resend verification code"
 msgstr ""
 
@@ -17712,11 +17732,11 @@ msgid "Reset request details"
 msgstr ""
 
 #: modules/TwoFactor/ResetInterstitial.php:239
-#: admin/app/src/components/twoFactor/UserActionDialogs.tsx:47
+#: admin/app/src/components/twoFactor/UserActionDialogs.tsx:51
 msgid "Reset two-factor authentication"
 msgstr ""
 
-#: admin/app/src/components/twoFactor/UserActionDialogs.tsx:37
+#: admin/app/src/components/twoFactor/UserActionDialogs.tsx:41
 #. translators: %s: user display name.
 #, javascript-format
 msgid "Reset two-factor authentication for %s?"
@@ -18364,7 +18384,7 @@ msgid ""
 "risks across the site."
 msgstr ""
 
-#: admin/app/src/components/account/AccountTwoFactor.tsx:244
+#: admin/app/src/components/account/AccountTwoFactor.tsx:252
 msgid "Running low"
 msgstr ""
 
@@ -18568,7 +18588,7 @@ msgstr ""
 msgid "Save changes"
 msgstr ""
 
-#: admin/app/src/components/twoFactor/UserActionDialogs.tsx:104
+#: admin/app/src/components/twoFactor/UserActionDialogs.tsx:116
 msgid "Save deadline"
 msgstr ""
 
@@ -18577,7 +18597,7 @@ msgstr ""
 msgid "Save the URL to copy it"
 msgstr ""
 
-#: admin/app/src/components/account/SetupDialog.tsx:325
+#: admin/app/src/components/account/SetupDialog.tsx:351
 msgid "Save the recovery codes"
 msgstr ""
 
@@ -18585,7 +18605,7 @@ msgstr ""
 msgid "Save webhook"
 msgstr ""
 
-#: admin/app/src/components/account/AccountDialogs.tsx:58
+#: admin/app/src/components/account/AccountDialogs.tsx:68
 msgid "Save your new recovery codes"
 msgstr ""
 
@@ -18598,7 +18618,7 @@ msgstr ""
 msgid "Saved"
 msgstr ""
 
-#: admin/app/src/components/account/AccountTwoFactor.tsx:155
+#: admin/app/src/components/account/AccountTwoFactor.tsx:163
 msgid "Saved method"
 msgstr ""
 
@@ -18856,7 +18876,7 @@ msgstr ""
 msgid "Scan the QR code"
 msgstr ""
 
-#: admin/app/src/components/account/SetupDialog.tsx:278
+#: admin/app/src/components/account/SetupDialog.tsx:304
 msgid "Scan the QR code with your authenticator app, then enter its 6-digit code."
 msgstr ""
 
@@ -19433,7 +19453,7 @@ msgstr ""
 msgid "Send 2FA setup reminder"
 msgstr ""
 
-#: admin/app/src/components/account/SetupDialog.tsx:316
+#: admin/app/src/components/account/SetupDialog.tsx:342
 msgid "Send a new code"
 msgstr ""
 
@@ -19559,7 +19579,7 @@ msgstr ""
 msgid "Send test"
 msgstr ""
 
-#: admin/app/src/components/account/AccountDialogs.tsx:96
+#: admin/app/src/components/account/AccountDialogs.tsx:111
 #: admin/app/src/components/settings/LicenseTab.tsx:1567
 msgid "Send verification code"
 msgstr ""
@@ -20247,7 +20267,7 @@ msgstr ""
 msgid "Session expired. Reload the page to continue, and log in again if prompted."
 msgstr ""
 
-#: admin/app/src/components/twoFactor/UserActionDialogs.tsx:96
+#: admin/app/src/components/twoFactor/UserActionDialogs.tsx:108
 #. translators: %s: user display name.
 #, javascript-format
 msgid "Set 2FA deadline for %s"
@@ -20276,7 +20296,7 @@ msgid ""
 "match the permissions of other files in %3$s."
 msgstr ""
 
-#: admin/app/src/components/account/AccountTwoFactor.tsx:138
+#: admin/app/src/components/account/AccountTwoFactor.tsx:146
 #. translators: %s: setup date.
 #, javascript-format
 msgid "Set up %s"
@@ -20305,13 +20325,13 @@ msgstr ""
 msgid "Set up 2FA again by %s."
 msgstr ""
 
-#: admin/app/src/components/account/AccountTwoFactor.tsx:146
-#: admin/app/src/components/account/SetupDialog.tsx:164
+#: admin/app/src/components/account/AccountTwoFactor.tsx:154
+#: admin/app/src/components/account/SetupDialog.tsx:186
 msgid "Set up an authenticator app"
 msgstr ""
 
-#: admin/app/src/components/account/AccountTwoFactor.tsx:146
-#: admin/app/src/components/account/SetupDialog.tsx:164
+#: admin/app/src/components/account/AccountTwoFactor.tsx:154
+#: admin/app/src/components/account/SetupDialog.tsx:186
 msgid "Set up email codes"
 msgstr ""
 
@@ -20321,7 +20341,7 @@ msgstr ""
 
 #: modules/TwoFactor/AccountNotices.php:92
 #: modules/TwoFactor/SetupInterstitial.php:123
-#: admin/app/src/components/account/SetupDialog.tsx:169
+#: admin/app/src/components/account/SetupDialog.tsx:191
 msgid "Set up two-factor authentication"
 msgstr ""
 
@@ -20454,7 +20474,7 @@ msgstr ""
 msgid "Setup is temporarily unavailable. Try again shortly."
 msgstr ""
 
-#: admin/app/src/components/account/AccountTwoFactor.tsx:125
+#: admin/app/src/components/account/AccountTwoFactor.tsx:126
 #: admin/app/src/components/twoFactor/TwoFactorUsers.tsx:125
 #: admin/app/src/components/twoFactor/TwoFactorUsers.tsx:447
 #: admin/app/src/components/twoFactor/TwoFactorUsers.tsx:567
@@ -20462,7 +20482,7 @@ msgstr ""
 msgid "Setup overdue"
 msgstr ""
 
-#: admin/app/src/components/twoFactor/UserActionDialogs.tsx:109
+#: admin/app/src/components/twoFactor/UserActionDialogs.tsx:121
 msgid "Setup period"
 msgstr ""
 
@@ -20471,7 +20491,7 @@ msgstr ""
 msgid "Setup request details"
 msgstr ""
 
-#: admin/app/src/components/account/AccountTwoFactor.tsx:126
+#: admin/app/src/components/account/AccountTwoFactor.tsx:127
 #: admin/app/src/components/twoFactor/TwoFactorUsers.tsx:124
 #: admin/app/src/components/twoFactor/TwoFactorUsers.tsx:446
 #: admin/app/src/components/twoFactor/TwoFactorUsers.tsx:558
@@ -20586,6 +20606,10 @@ msgstr ""
 
 #: admin/app/src/components/firewall/FirewallLogTab.tsx:1059
 msgid "Show only requests with this user agent"
+msgstr ""
+
+#: admin/app/src/components/twoFactor/fields.tsx:59
+msgid "Show password"
 msgstr ""
 
 #: admin/app/src/components/twoFactor/TwoFactorUsers.tsx:457
@@ -22261,7 +22285,7 @@ msgstr ""
 msgid "Storage: %s"
 msgstr ""
 
-#: admin/app/src/components/account/AccountDialogs.tsx:61
+#: admin/app/src/components/account/AccountDialogs.tsx:71
 msgid ""
 "Store your recovery codes in a safe place so you can sign in if you can’t "
 "use your 2FA method."
@@ -22507,8 +22531,8 @@ msgstr ""
 msgid "Switch to allow-only mode?"
 msgstr ""
 
-#: admin/app/src/components/account/AccountTwoFactor.tsx:150
-#: admin/app/src/components/account/SetupDialog.tsx:167
+#: admin/app/src/components/account/AccountTwoFactor.tsx:158
+#: admin/app/src/components/account/SetupDialog.tsx:189
 msgid "Switch to an authenticator app"
 msgstr ""
 
@@ -22520,8 +22544,8 @@ msgstr ""
 msgid "Switch to block mode?"
 msgstr ""
 
-#: admin/app/src/components/account/AccountTwoFactor.tsx:150
-#: admin/app/src/components/account/SetupDialog.tsx:166
+#: admin/app/src/components/account/AccountTwoFactor.tsx:158
+#: admin/app/src/components/account/SetupDialog.tsx:188
 msgid "Switch to email codes"
 msgstr ""
 
@@ -23273,7 +23297,7 @@ msgid ""
 "start a new rotation."
 msgstr ""
 
-#: admin/app/src/components/account/SetupDialog.tsx:159
+#: admin/app/src/components/account/SetupDialog.tsx:181
 msgid "The key could not be copied."
 msgstr ""
 
@@ -23384,7 +23408,7 @@ msgstr ""
 msgid "The login lockout for IP %s was lifted by an administrator."
 msgstr ""
 
-#: admin/app/src/components/account/SetupDialog.tsx:79
+#: admin/app/src/components/account/SetupDialog.tsx:91
 msgid "The method change couldn’t be canceled. Try again."
 msgstr ""
 
@@ -23461,7 +23485,7 @@ msgid ""
 "Start a new scan to retry."
 msgstr ""
 
-#: admin/app/src/components/twoFactor/RecoveryCodesPanel.tsx:50
+#: admin/app/src/components/twoFactor/RecoveryCodesPanel.tsx:55
 msgid "The print window was blocked by the browser."
 msgstr ""
 
@@ -23823,17 +23847,17 @@ msgid ""
 msgstr ""
 
 #: modules/TwoFactor/EnrollmentActions.php:189
-#: admin/app/src/components/twoFactor/UserActionDialogs.tsx:87
+#: admin/app/src/components/twoFactor/UserActionDialogs.tsx:99
 msgid "The setup deadline could not be changed."
 msgstr ""
 
-#: admin/app/src/components/account/AccountTwoFactor.tsx:198
+#: admin/app/src/components/account/AccountTwoFactor.tsx:206
 msgid ""
 "The setup deadline has passed. Complete setup to continue to protected "
 "pages."
 msgstr ""
 
-#: admin/app/src/components/twoFactor/UserActionDialogs.tsx:97
+#: admin/app/src/components/twoFactor/UserActionDialogs.tsx:109
 msgid ""
 "The setup period starts when you save. After the deadline, this user must "
 "set up 2FA to access protected pages."
@@ -23945,7 +23969,7 @@ msgid ""
 msgstr ""
 
 #: modules/TwoFactor/TwoFactorApi.php:648
-#: admin/app/src/components/account/AccountTwoFactor.tsx:113
+#: admin/app/src/components/account/AccountTwoFactor.tsx:114
 msgid "The trusted browser could not be removed."
 msgstr ""
 
@@ -24190,7 +24214,7 @@ msgstr ""
 msgid "These recovery codes are saved somewhere safe."
 msgstr ""
 
-#: admin/app/src/components/twoFactor/RecoveryCodesPanel.tsx:92
+#: admin/app/src/components/twoFactor/RecoveryCodesPanel.tsx:97
 msgid "These recovery codes are stored in a safe place."
 msgstr ""
 
@@ -25124,14 +25148,14 @@ msgstr ""
 msgid "This user’s 2FA details couldn’t be loaded. Try again."
 msgstr ""
 
-#: admin/app/src/components/twoFactor/UserActionDialogs.tsx:40
+#: admin/app/src/components/twoFactor/UserActionDialogs.tsx:44
 msgid ""
 "This user’s verification method, recovery codes, and trusted browser "
 "settings will be removed. 2FA will remain off until the user sets it up "
 "again. The user will be notified by email."
 msgstr ""
 
-#: admin/app/src/components/twoFactor/UserActionDialogs.tsx:39
+#: admin/app/src/components/twoFactor/UserActionDialogs.tsx:43
 msgid ""
 "This user’s verification method, recovery codes, and trusted browser "
 "settings will be removed. The user must set up 2FA again before continuing "
@@ -25273,13 +25297,13 @@ msgstr ""
 msgid "To"
 msgstr ""
 
-#: admin/app/src/components/account/AccountDialogs.tsx:81
+#: admin/app/src/components/account/AccountDialogs.tsx:96
 msgid ""
 "To generate your recovery codes, confirm your password and enter a "
 "verification code sent to your account email address."
 msgstr ""
 
-#: admin/app/src/components/account/AccountDialogs.tsx:80
+#: admin/app/src/components/account/AccountDialogs.tsx:95
 msgid ""
 "To replace your recovery codes, confirm your password and enter a "
 "verification code sent to your account email address."
@@ -25470,7 +25494,7 @@ msgstr ""
 msgid "Trust Crawler"
 msgstr ""
 
-#: admin/app/src/components/account/AccountTwoFactor.tsx:253
+#: admin/app/src/components/account/AccountTwoFactor.tsx:261
 #. translators: %s: expiry date, time, and timezone.
 #, javascript-format
 msgid "Trust expires %s."
@@ -25566,8 +25590,8 @@ msgstr ""
 msgid "Turkmenistan"
 msgstr ""
 
-#: admin/app/src/components/account/AccountDialogs.tsx:143
-#: admin/app/src/components/account/AccountTwoFactor.tsx:185
+#: admin/app/src/components/account/AccountDialogs.tsx:182
+#: admin/app/src/components/account/AccountTwoFactor.tsx:193
 msgid "Turn off"
 msgstr ""
 
@@ -25575,11 +25599,11 @@ msgstr ""
 msgid "Turn off 2FA for this site?"
 msgstr ""
 
-#: admin/app/src/components/account/AccountTwoFactor.tsx:184
+#: admin/app/src/components/account/AccountTwoFactor.tsx:192
 msgid "Turn off two-factor authentication"
 msgstr ""
 
-#: admin/app/src/components/account/AccountDialogs.tsx:128
+#: admin/app/src/components/account/AccountDialogs.tsx:167
 msgid "Turn off two-factor authentication?"
 msgstr ""
 
@@ -25667,7 +25691,7 @@ msgstr ""
 msgid "Two-Factor Verified"
 msgstr ""
 
-#: admin/app/src/components/account/AccountTwoFactor.tsx:178
+#: admin/app/src/components/account/AccountTwoFactor.tsx:186
 msgid "Two-factor authentication"
 msgstr ""
 
@@ -25691,7 +25715,7 @@ msgstr ""
 msgid "Two-factor authentication could not be enabled. Please try again."
 msgstr ""
 
-#: admin/app/src/components/twoFactor/UserActionDialogs.tsx:30
+#: admin/app/src/components/twoFactor/UserActionDialogs.tsx:34
 msgid "Two-factor authentication could not be reset."
 msgstr ""
 
@@ -25699,7 +25723,7 @@ msgstr ""
 msgid "Two-factor authentication could not be reset. Refresh and try again."
 msgstr ""
 
-#: admin/app/src/components/account/AccountDialogs.tsx:121
+#: admin/app/src/components/account/AccountDialogs.tsx:160
 msgid "Two-factor authentication could not be turned off."
 msgstr ""
 
@@ -25788,13 +25812,13 @@ msgid ""
 "verification method is unavailable. The codes are not shown again."
 msgstr ""
 
-#: admin/app/src/components/account/SetupDialog.tsx:329
+#: admin/app/src/components/account/SetupDialog.tsx:355
 msgid ""
 "Two-factor authentication is on. Save these codes so you can sign in if "
 "your verification method is unavailable."
 msgstr ""
 
-#: admin/app/src/components/account/AccountTwoFactor.tsx:194
+#: admin/app/src/components/account/AccountTwoFactor.tsx:202
 msgid ""
 "Two-factor authentication is paused for this site. The setup is kept and "
 "applies again when it is turned back on."
@@ -25806,7 +25830,7 @@ msgid ""
 "finish signing in."
 msgstr ""
 
-#: admin/app/src/components/account/AccountTwoFactor.tsx:195
+#: admin/app/src/components/account/AccountTwoFactor.tsx:203
 msgid "Two-factor authentication is turned off for this site."
 msgstr ""
 
@@ -25907,7 +25931,7 @@ msgstr[1] ""
 msgid "Two-factor setup could not be saved. Please try again."
 msgstr ""
 
-#: admin/app/src/components/account/SetupDialog.tsx:107
+#: admin/app/src/components/account/SetupDialog.tsx:123
 msgid "Two-factor setup could not start."
 msgstr ""
 
@@ -25929,7 +25953,7 @@ msgstr[1] ""
 msgid "Two-factor sign-in method changed"
 msgstr ""
 
-#: admin/app/src/components/account/AccountTwoFactor.tsx:78
+#: admin/app/src/components/account/AccountTwoFactor.tsx:79
 msgid "Two-factor status could not be loaded."
 msgstr ""
 
@@ -26978,7 +27002,7 @@ msgid ""
 "review sign-in blocks in SiteFort."
 msgstr ""
 
-#: admin/app/src/components/account/AccountTwoFactor.tsx:141
+#: admin/app/src/components/account/AccountTwoFactor.tsx:149
 msgid "Use a verification code in addition to your password."
 msgstr ""
 
@@ -27380,8 +27404,8 @@ msgstr ""
 msgid "Verification code"
 msgstr ""
 
-#: admin/app/src/components/account/AccountDialogs.tsx:34
-#: admin/app/src/components/account/SetupDialog.tsx:119
+#: admin/app/src/components/account/AccountDialogs.tsx:40
+#: admin/app/src/components/account/SetupDialog.tsx:136
 msgid "Verification code could not be sent."
 msgstr ""
 
@@ -27516,8 +27540,8 @@ msgstr ""
 msgid "Verification is temporarily unavailable. Try again shortly."
 msgstr ""
 
-#: admin/app/src/components/account/AccountTwoFactor.tsx:206
-#: admin/app/src/components/account/SetupDialog.tsx:205
+#: admin/app/src/components/account/AccountTwoFactor.tsx:214
+#: admin/app/src/components/account/SetupDialog.tsx:227
 msgid "Verification method"
 msgstr ""
 
@@ -27568,16 +27592,16 @@ msgstr ""
 msgid "Verify and continue"
 msgstr ""
 
-#: admin/app/src/components/account/SetupDialog.tsx:265
+#: admin/app/src/components/account/SetupDialog.tsx:291
 msgid "Verify and switch"
 msgstr ""
 
 #: modules/TwoFactor/SetupInterstitial.php:213
-#: admin/app/src/components/account/SetupDialog.tsx:265
+#: admin/app/src/components/account/SetupDialog.tsx:291
 msgid "Verify and turn on"
 msgstr ""
 
-#: admin/app/src/components/account/SetupDialog.tsx:64
+#: admin/app/src/components/account/SetupDialog.tsx:76
 msgid "Verify app"
 msgstr ""
 
@@ -27585,7 +27609,7 @@ msgstr ""
 msgid "Verify connection"
 msgstr ""
 
-#: admin/app/src/components/account/SetupDialog.tsx:64
+#: admin/app/src/components/account/SetupDialog.tsx:76
 #: admin/app/src/components/settings/LicenseTab.tsx:1662
 msgid "Verify email"
 msgstr ""
@@ -28675,7 +28699,7 @@ msgstr ""
 msgid "You must be <a href=\"%s\">logged in</a> to post a comment."
 msgstr ""
 
-#: admin/app/src/components/account/AccountDialogs.tsx:135
+#: admin/app/src/components/account/AccountDialogs.tsx:174
 msgid "You won’t be asked for a 2FA code until you set it up again."
 msgstr ""
 
@@ -28727,7 +28751,7 @@ msgid ""
 "this site on the Free plan, or upgrade to Pro from the %s."
 msgstr ""
 
-#: admin/app/src/components/account/SetupDialog.tsx:311
+#: admin/app/src/components/account/SetupDialog.tsx:337
 msgid "Your authenticator app remains active until you verify email codes."
 msgstr ""
 
@@ -28748,17 +28772,17 @@ msgid ""
 "currently available. Please contact the site administrator."
 msgstr ""
 
-#: admin/app/src/components/account/SetupDialog.tsx:310
+#: admin/app/src/components/account/SetupDialog.tsx:336
 msgid "Your current app remains active until you verify the new app."
 msgstr ""
 
-#: admin/app/src/components/account/AccountTwoFactor.tsx:209
+#: admin/app/src/components/account/AccountTwoFactor.tsx:217
 msgid ""
 "Your current method is no longer allowed by site policy. Choose another "
 "method."
 msgstr ""
 
-#: admin/app/src/components/account/AccountTwoFactor.tsx:210
+#: admin/app/src/components/account/AccountTwoFactor.tsx:218
 msgid "Your current method is no longer allowed. Contact your site administrator."
 msgstr ""
 
@@ -28838,7 +28862,7 @@ msgstr ""
 msgid "Your password has expired. Please choose a new password."
 msgstr ""
 
-#: admin/app/src/components/account/AccountDialogs.tsx:60
+#: admin/app/src/components/account/AccountDialogs.tsx:70
 msgid ""
 "Your previous recovery codes no longer work. Store your new codes in a safe "
 "place."
@@ -28850,13 +28874,13 @@ msgid ""
 "advisory disclosures were detected."
 msgstr ""
 
-#: admin/app/src/components/account/AccountDialogs.tsx:134
+#: admin/app/src/components/account/AccountDialogs.tsx:173
 msgid ""
 "Your role still requires 2FA. Set it up again before continuing to "
 "protected pages."
 msgstr ""
 
-#: admin/app/src/components/account/AccountDialogs.tsx:133
+#: admin/app/src/components/account/AccountDialogs.tsx:172
 #. translators: %d: number of days to set up 2FA again after turning it off.
 #, javascript-format
 msgid "Your role still requires 2FA. You’ll have %d day to set it up again."
@@ -28905,7 +28929,7 @@ msgid ""
 "valid for 10 minutes after being sent."
 msgstr ""
 
-#: admin/app/src/components/account/AccountDialogs.tsx:130
+#: admin/app/src/components/account/AccountDialogs.tsx:169
 msgid ""
 "Your verification method, recovery codes, and trusted browser settings will "
 "be removed."
@@ -29064,7 +29088,7 @@ msgstr[1] ""
 #: admin/app/src/components/Hardening.tsx:2747
 #: admin/app/src/components/TwoFactor.tsx:56
 #: admin/app/src/components/common/DaysInput.tsx:42
-#: admin/app/src/components/twoFactor/UserActionDialogs.tsx:110
+#: admin/app/src/components/twoFactor/UserActionDialogs.tsx:123
 msgid "days"
 msgstr ""
 

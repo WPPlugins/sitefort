@@ -1,5 +1,9 @@
 == Changelog ==
 
+= 2.1.7 - 2026-12-01 =
+* Fixed text weights looking different in Chrome and Firefox on Windows.
+* Clearer and easier two-factor setup on profile pages.
+
 = 2.1.6 - 2026-12-01 =
 * Fixed the audit log showing successful logins as "Not signed in" and logouts as "unknown".
 * Fixed icons and illustrations shipped with popular plugins being reported as suspicious image files.
